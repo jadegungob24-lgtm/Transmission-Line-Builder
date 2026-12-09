@@ -450,3 +450,31 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); fon
 .imp-grid .seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .imp-busy { color: var(--accent); }
 .import-dlg button:disabled { opacity: 0.45; cursor: default; }
+
+/* imported Google Earth drawings */
+.kmz-pin { display: flex; flex-direction: column; align-items: center; cursor: pointer; pointer-events: auto; }
+.kmz-pin svg { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
+.kmz-pin span {
+  position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 2px; white-space: nowrap;
+  font-size: 11px; font-weight: 600; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000, 0 1px 2px #000; pointer-events: none;
+}
+.kmz-popup .maplibregl-popup-content { background: rgba(16, 24, 34, 0.96); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 26px 8px 10px; }
+.kmz-popup .maplibregl-popup-tip { border-top-color: rgba(16, 24, 34, 0.96); border-bottom-color: rgba(16, 24, 34, 0.96); }
+.kmz-popup .maplibregl-popup-close-button { color: var(--muted); font-size: 16px; }
+.kmz-pop { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.kmz-pop span { color: var(--muted); font-size: 11px; }
+.kmz-sw { display: inline-block; flex: none; margin-top: 3px; }
+.kmz-sw.pin { width: 10px; height: 10px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); border: 1px solid #111; }
+.kmz-sw.line { width: 16px; height: 3px; margin-top: 7px; border-radius: 2px; }
+.kmz-sw.area { width: 14px; height: 10px; border: 2px solid; opacity: 0.85; }
+.kmz-kinds { display: flex; gap: 14px; font-size: 12px; margin: 6px 0; }
+.kmz-kinds label { display: flex; gap: 5px; align-items: center; cursor: pointer; }
+.pick-list.tall { max-height: 300px; }
+.kmz-list { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.kmz-list-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+.kmz-list .small { margin: 2px 0; }
+.kmz-layer { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+.kmz-layer label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.kmz-layer-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kmz-layer.off .kmz-layer-name { opacity: 0.5; }
+.kmz-layer-n { font-size: 11px; font-variant-numeric: tabular-nums; }

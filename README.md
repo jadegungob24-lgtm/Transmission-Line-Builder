@@ -116,10 +116,11 @@ number in the order it is plotted (T-001, SS-002 …). The tower schedule lists 
 live with PRS92 zone, northing/easting, lat/lng, elevation, height, heading, line
 angle and connections, and exports to Excel (.xlsx, with a Spans sheet) or to
 Google Earth (.kmz: a pin per structure with its details, plus the lines).
-**Import** a .kmz/.kml (project menu or schedule) into a new or the current
-project: pins become structures (our own exports come back with types, voltages,
-names, insulator lengths and spans); paths become lines with dead-ends at the ends,
-angle towers at bends, and optional suspension towers filled in at the ruling span.
+**Import** a .kmz/.kml (project menu, schedule or the Network panel) as a reference
+drawing: its pins, lines and areas are shown exactly as in Google Earth, in their own
+colours and widths, with pin names. Nothing is turned into structures or spans. Each
+project keeps its imported layers, which can be hidden, zoomed to or removed from the
+Network panel; click a line or area for its name.
 
 **Phase 3 — conductors:** stringing between towers is automatic while you
 place them, and you can also string between existing structures. Spans follow

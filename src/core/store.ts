@@ -3,13 +3,15 @@ import { DEF_BY_ID, defSupports, getModel, insulatorRange } from '../catalog/str
 import { VOLTAGES, VoltageId } from '../catalog/voltages';
 import { computeNetwork, neighbours, NetworkInfo } from '../network/connectivity';
 import { bearingDeg, distanceM, enuOffset, LL, offsetLL } from './geo';
-import type { ProjectMeta, Selection, Span, Structure, Tool } from './types';
+import type { Overlay, ProjectMeta, Selection, Span, Structure, Tool } from './types';
 
 const D2R = Math.PI / 180;
 /** Single-network save used before projects existed; migrated into the first project. */
 const SAVE_KEY = 'phgrid.save.v1';
 const PROJECTS_KEY = 'phgrid.projects.v1';
 const projectKey = (id: string) => `phgrid.project.${id}`;
+/** Imported Google Earth drawings of a project, kept apart from its network. */
+const overlayKey = (id: string) => `phgrid.overlays.${id}`;
 let idSeq = 0;
 const newId = (p: string) => `${p}${Date.now().toString(36)}${(idSeq++).toString(36)}`;
 
@@ -49,6 +51,11 @@ interface State {
   multi: string[];
   /** The line shown in the Plan & profile panel (any structure or span on it). */
   profileOf: Selection | null;
+  /** Google Earth files shown on the map as reference drawings (this project's). */
+  overlays: Overlay[];
+  addOverlay: (o: Omit<Overlay, 'id'>) => void;
+  setOverlayVisible: (id: string, visible: boolean) => void;
+  removeOverlay: (id: string) => void;
   /**
    * Info-panel edit of one structure: changes show live but stay unsaved until
    * Save; Cancel, closing the panel or selecting something else puts back `base`.
@@ -80,14 +87,6 @@ interface State {
   set: (p: Partial<State>) => void;
   placeStructure: (s: Omit<Structure, 'id' | 'builtAt'>, builtAt?: number) => string;
   connect: (a: string, b: string, builtAt?: number) => string | null;
-  /**
-   * Add many structures and string links between them in one update (imports).
-   * `refs` in links are either an index into `items` or an existing structure id.
-   */
-  addNetwork: (
-    items: { s: Omit<Structure, 'id' | 'builtAt'>; builtAt: number }[],
-    links: { a: number | string; b: number | string; builtAt: number }[],
-  ) => { ids: string[]; failed: { a: string; b: string; reason: string }[]; spans: number };
   removeStructure: (id: string) => void;
   removeSpan: (id: string) => void;
   /** Remove several structures (and their spans) in one step. */
@@ -216,6 +215,11 @@ function writeJson(key: string, v: unknown) {
   }
 }
 
+function loadOverlays(id: string): Overlay[] {
+  const d = readJson(overlayKey(id));
+  return Array.isArray(d) ? d.filter((o) => o && Array.isArray(o.items) && Array.isArray(o.bounds)) : [];
+}
+
 function loadProjectData(id: string): NetData {
   const d = readJson(projectKey(id));
   return d && d.structures && d.spans ? sanitize(d) : { structures: {}, spans: {} };
@@ -331,6 +335,10 @@ export const useStore = create<State>()((set, get) => ({
   selected: null,
   multi: [],
   profileOf: null,
+  overlays: loadOverlays(boot.projectId),
+  addOverlay: (o) => set({ overlays: [...get().overlays, { ...o, id: newId('o') }] }),
+  setOverlayVisible: (id, visible) => set({ overlays: get().overlays.map((o) => (o.id === id ? { ...o, visible } : o)) }),
+  removeOverlay: (id) => set({ overlays: get().overlays.filter((o) => o.id !== id) }),
   edit: null,
   saveEdit: () => {
     const s = get();
@@ -420,6 +428,7 @@ export const useStore = create<State>()((set, get) => ({
     const rest = get().projects.filter((p) => p.id !== id);
     try {
       localStorage.removeItem(projectKey(id));
+      localStorage.removeItem(overlayKey(id));
     } catch {
       /* storage unavailable */
     }
@@ -483,41 +492,6 @@ export const useStore = create<State>()((set, get) => ({
     const structures = reoriented(s.structures, spans, [a, b], s.autoOrient);
     set({ spans, structures, network: computeNetwork(structures, spans) });
     return null;
-  },
-
-  addNetwork: (items, links) => {
-    const s = get();
-    const structures = { ...s.structures };
-    let no = nextNo(structures);
-    const ids = items.map(({ s: it, builtAt }) => {
-      const id = newId('s');
-      structures[id] = { ...it, id, builtAt, no: no++ };
-      return id;
-    });
-    const spans = { ...s.spans };
-    const failed: { a: string; b: string; reason: string }[] = [];
-    const touched = new Set<string>();
-    let made = 0;
-    for (const l of links) {
-      const a = typeof l.a === 'number' ? ids[l.a] : l.a;
-      const b = typeof l.b === 'number' ? ids[l.b] : l.b;
-      const A = structures[a];
-      const B = structures[b];
-      if (!A || !B || a === b) continue;
-      const chk = checkLink(A, B, spans, s.voltage);
-      if (!chk.ok) {
-        if (chk.reason !== 'Already connected') failed.push({ a, b, reason: chk.reason });
-        continue;
-      }
-      const id = newId('c');
-      spans[id] = { id, a, b, voltage: chk.voltage, slotsA: chk.slotsA, slotsB: chk.slotsB, builtAt: l.builtAt };
-      touched.add(a);
-      touched.add(b);
-      made++;
-    }
-    const st2 = reoriented(structures, spans, [...touched], s.autoOrient);
-    set({ structures: st2, spans, network: computeNetwork(st2, spans) });
-    return { ids, failed, spans: made };
   },
 
   removeStructure: (id) => {
@@ -735,7 +709,7 @@ function switchTo(id: string, projects: ProjectMeta[], data: NetData) {
   saveTimer = undefined;
   switching = true;
   useStore.setState({
-    projects, projectId: id, ...data, network: computeNetwork(data.structures, data.spans),
+    projects, projectId: id, ...data, network: computeNetwork(data.structures, data.spans), overlays: loadOverlays(id),
     selected: null, multi: [], profileOf: null, edit: null, chainFrom: null, movingId: null, moveOrigin: null, tool: 'select', buildDefId: null, ghostRot: null, alignUndo: null,
   });
   switching = false;
@@ -773,6 +747,19 @@ useStore.subscribe((s, p) => {
   saveTimer = window.setTimeout(saveNow, 600);
 });
 window.addEventListener('beforeunload', flushSave);
+
+// imported drawings are saved as soon as they change (they are not part of panel edits)
+useStore.subscribe((s, p) => {
+  if (switching || s.overlays === p.overlays) return;
+  if (s.overlays.length) writeJson(overlayKey(s.projectId), s.overlays);
+  else {
+    try {
+      localStorage.removeItem(overlayKey(s.projectId));
+    } catch {
+      /* storage unavailable */
+    }
+  }
+});
 
 /** Cursor read-out; kept in its own store so mouse movement does not re-render the whole UI. */
 export interface Hud {

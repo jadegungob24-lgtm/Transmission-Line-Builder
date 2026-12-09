@@ -11,6 +11,7 @@ import { angleRemark, lineAngle, neighbours } from '../network/connectivity';
 import { SUN } from '../map/environment';
 import { flyTo, runtime, setView } from '../map/runtime';
 import { ToolIcon } from './Icons';
+import { flyToBounds, openKmlImport } from './ImportDialog';
 import { ProjectMenu } from './Projects';
 import { Search } from './Search';
 
@@ -333,6 +334,7 @@ function NetworkPanel() {
             <Toggle label="ROW corridor" v={env.row} on={(v) => setEnv({ row: v })} />
             <Toggle label="Centerline" v={env.centerline} on={(v) => setEnv({ centerline: v })} />
           </div>
+          <OverlayList />
           <div className="legend">
             <span><i className="lg on" /> Energised</span>
             <span><i className="lg off" /> Not connected to a source</span>
@@ -349,6 +351,35 @@ function NetworkPanel() {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/** Google Earth files drawn on the map: show / hide, zoom to, remove. */
+function OverlayList() {
+  const overlays = useStore((s) => s.overlays);
+  return (
+    <div className="kmz-list">
+      <div className="kmz-list-head">
+        <span>Imported layers (Google Earth)</span>
+        <button className="link" onClick={openKmlImport} title="Draw a .kmz / .kml on the map">+ Import KMZ</button>
+      </div>
+      {overlays.length === 0 && <p className="muted small">None yet.</p>}
+      {overlays.map((o) => {
+        const n = { pin: 0, line: 0, area: 0 };
+        o.items.forEach((it) => n[it.kind]++);
+        return (
+          <div key={o.id} className={`kmz-layer ${o.visible ? '' : 'off'}`}>
+            <label title={o.visible ? 'Hide' : 'Show'}>
+              <input type="checkbox" checked={o.visible} onChange={(e) => useStore.getState().setOverlayVisible(o.id, e.target.checked)} />
+              <span className="kmz-layer-name">{o.name}</span>
+            </label>
+            <span className="muted kmz-layer-n" title={`${n.pin} pins · ${n.line} lines · ${n.area} areas`}>{n.pin + n.line + n.area}</span>
+            <button className="proj-icon" onClick={() => flyToBounds(o.bounds)} title="Zoom to it">⌖</button>
+            <button className="proj-icon danger" onClick={() => { if (confirm(`Remove "${o.name}" from the map?`)) useStore.getState().removeOverlay(o.id); }} title="Remove">×</button>
+          </div>
+        );
+      })}
     </div>
   );
 }

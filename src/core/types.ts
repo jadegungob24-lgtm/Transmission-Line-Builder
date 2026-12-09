@@ -21,6 +21,15 @@ export interface Structure {
   name?: string;
 }
 
+/** A Google Earth file shown on the map as-is (a reference drawing, not structures). */
+export interface Overlay {
+  id: string;
+  name: string;
+  visible: boolean;
+  items: import('./kmlImport').OverlayItem[];
+  bounds: [number, number, number, number];
+}
+
 export interface ProjectMeta {
   id: string;
   name: string;

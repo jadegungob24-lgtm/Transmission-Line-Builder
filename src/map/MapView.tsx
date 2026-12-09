@@ -9,6 +9,7 @@ import { useHud, useStore } from '../core/store';
 import { Controller } from './controller';
 import { skyColors, SUN } from './environment';
 import { eyeAltitude, Navigation } from './navigation';
+import { attachOverlays } from './overlayLayer';
 import { runtime } from './runtime';
 import { SceneLayer } from './sceneLayer';
 
@@ -205,6 +206,7 @@ export function MapView() {
     let ctrl: Controller | undefined;
     let nav: Navigation | undefined;
     let ovTimer: number | undefined;
+    let detachOverlays: (() => void) | undefined;
     const pushOverview = () => {
       window.clearTimeout(ovTimer);
       ovTimer = window.setTimeout(() => {
@@ -255,6 +257,7 @@ export function MapView() {
       runtime.ctrl = ctrl;
       nav = new Navigation(map, layer);
       runtime.nav = nav;
+      detachOverlays = attachOverlays(map);
       pushOverview();
       applyEnv();
     });
@@ -276,6 +279,7 @@ export function MapView() {
 
     return () => {
       unsub();
+      detachOverlays?.();
       window.clearTimeout(ovTimer);
       cancelAnimationFrame(camRaf);
       nav?.dispose();

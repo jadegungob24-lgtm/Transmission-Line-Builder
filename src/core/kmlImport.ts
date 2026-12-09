@@ -1,32 +1,43 @@
-// Reading Google Earth files: a .kmz (zip with a .kml inside, usually deflated)
-// or a plain .kml. Pins (Points) and paths (LineStrings) are pulled out with their
-// names and any ExtendedData, including what our own .kmz export writes.
+// Reading Google Earth files (.kmz, a zip with a .kml inside, usually deflated, or a
+// plain .kml) as a drawing to show on the map exactly as it is in Google Earth: every
+// pin, line and area with its name, folder and Google Earth colours. Nothing is turned
+// into structures.
 
-export interface KmlPin {
-  name: string;
-  /** Name of the folder the placemark sits in ('' at the top level). */
-  folder: string;
-  lng: number;
-  lat: number;
-  data: Record<string, string>;
-}
-export interface KmlPath {
+export type OverlayKind = 'pin' | 'line' | 'area';
+
+/** One placemark of the file: what is drawn and how (colours already resolved from the KML styles). */
+export interface OverlayItem {
+  kind: OverlayKind;
   name: string;
   folder: string;
-  coords: { lng: number; lat: number }[];
+  /** pin: [lng, lat]; line: [[lng, lat] …]; area: rings [[[lng, lat] …] …] (outer first). */
+  coords: number[] | number[][] | number[][][];
+  /** Line / outline colour (#rrggbb) and opacity 0–1. */
+  color: string;
+  opacity: number;
+  /** Line width in pixels. */
+  width: number;
+  /** Area fill (colour, opacity; fill false = outline only). */
+  fillColor: string;
+  fillOpacity: number;
+  fill: boolean;
+  outline: boolean;
+  /** Pin colour (Google Earth icon tint) and size. */
+  pinColor: string;
+  pinScale: number;
 }
-export interface KmlContent {
+
+export interface KmlDrawing {
   name: string;
-  pins: KmlPin[];
-  paths: KmlPath[];
+  items: OverlayItem[];
 }
 
 /** Read a .kmz or .kml file. Throws an Error with a readable message if it can't. */
-export async function readKmlFile(file: File): Promise<KmlContent> {
+export async function readKmlDrawing(file: File): Promise<KmlDrawing> {
   const buf = new Uint8Array(await file.arrayBuffer());
   const isZip = buf[0] === 0x50 && buf[1] === 0x4b;
   const text = isZip ? await kmlFromKmz(buf) : new TextDecoder().decode(buf);
-  return parseKml(text, file.name.replace(/\.(kmz|kml)$/i, ''));
+  return parseKmlDrawing(text, file.name.replace(/\.(kmz|kml)$/i, ''));
 }
 
 async function kmlFromKmz(buf: Uint8Array): Promise<string> {
@@ -63,45 +74,139 @@ async function kmlFromKmz(buf: Uint8Array): Promise<string> {
   return await new Response(stream).text();
 }
 
-function coordsOf(el: Element | null): { lng: number; lat: number }[] {
+// ---------------------------------------------------------------- KML parsing
+
+const kids = (el: Element, tag: string) => Array.from(el.children).filter((c) => c.localName === tag);
+const kid = (el: Element | null | undefined, tag: string) => (el ? kids(el, tag)[0] : undefined);
+const text = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+const all = (root: Element | Document, tag: string) => Array.from(root.getElementsByTagNameNS('*', tag));
+
+function coordsOf(el: Element | undefined): number[][] {
   if (!el?.textContent) return [];
   return el.textContent
     .trim()
     .split(/\s+/)
     .map((t) => t.split(',').map(Number))
     .filter((c) => c.length >= 2 && isFinite(c[0]) && isFinite(c[1]))
-    .map(([lng, lat]) => ({ lng, lat }));
+    .map(([lng, lat]) => [lng, lat]);
 }
 
-const byTag = (root: Element | Document, tag: string) => Array.from(root.getElementsByTagNameNS('*', tag));
-const firstText = (root: Element, tag: string) => byTag(root, tag)[0]?.textContent?.trim() ?? '';
+/** KML "aabbggrr" → { color: "#rrggbb", opacity }. */
+function kmlColor(v: string | undefined, fallback: { color: string; opacity: number }) {
+  const h = (v ?? '').trim().replace(/^#/, '');
+  if (!/^[0-9a-f]{8}$/i.test(h)) return fallback;
+  return { color: `#${h.slice(6, 8)}${h.slice(4, 6)}${h.slice(2, 4)}`, opacity: parseInt(h.slice(0, 2), 16) / 255 };
+}
 
-export function parseKml(text: string, fallbackName = 'Imported'): KmlContent {
-  const doc = new DOMParser().parseFromString(text, 'application/xml');
+interface StyleInfo {
+  line: { color: string; opacity: number };
+  width: number;
+  poly: { color: string; opacity: number };
+  fill: boolean;
+  outline: boolean;
+  pin: { color: string; opacity: number };
+  pinScale: number;
+}
+
+// Google Earth's look when a placemark has no style
+const DEFAULTS: StyleInfo = {
+  line: { color: '#ffffff', opacity: 1 }, width: 1,
+  poly: { color: '#ffffff', opacity: 1 }, fill: true, outline: true,
+  pin: { color: '#ffd23d', opacity: 1 }, pinScale: 1,
+};
+
+function readStyle(st: Element | undefined, base: StyleInfo): StyleInfo {
+  if (!st) return base;
+  const s = { ...base };
+  const ls = kid(st, 'LineStyle');
+  if (ls) {
+    s.line = kmlColor(text(kid(ls, 'color')), s.line);
+    const w = parseFloat(text(kid(ls, 'width')));
+    if (isFinite(w) && w > 0) s.width = w;
+  }
+  const ps = kid(st, 'PolyStyle');
+  if (ps) {
+    s.poly = kmlColor(text(kid(ps, 'color')), s.poly);
+    if (kid(ps, 'fill')) s.fill = text(kid(ps, 'fill')) !== '0';
+    if (kid(ps, 'outline')) s.outline = text(kid(ps, 'outline')) !== '0';
+  }
+  const is = kid(st, 'IconStyle');
+  if (is) {
+    s.pin = kmlColor(text(kid(is, 'color')), s.pin);
+    const sc = parseFloat(text(kid(is, 'scale')));
+    if (isFinite(sc) && sc > 0) s.pinScale = sc;
+  }
+  return s;
+}
+
+export function parseKmlDrawing(kml: string, fallbackName = 'Imported'): KmlDrawing {
+  const doc = new DOMParser().parseFromString(kml, 'application/xml');
   if (doc.getElementsByTagName('parsererror').length) throw new Error('The file is not valid KML');
-  const pins: KmlPin[] = [];
-  const paths: KmlPath[] = [];
-  for (const pm of byTag(doc, 'Placemark')) {
-    const name = (Array.from(pm.children).find((c) => c.localName === 'name')?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+  // shared styles: <Style id> and <StyleMap id> (whose "normal" pair is what Google Earth draws)
+  const styles = new Map<string, Element>();
+  for (const s of all(doc, 'Style')) if (s.getAttribute('id')) styles.set(s.getAttribute('id')!, s);
+  const maps = new Map<string, string>();
+  for (const m of all(doc, 'StyleMap')) {
+    const id = m.getAttribute('id');
+    const normal = kids(m, 'Pair').find((p) => text(kid(p, 'key')) === 'normal');
+    if (id && normal) maps.set(id, text(kid(normal, 'styleUrl')));
+  }
+  const byUrl = (url: string, depth = 0): Element | undefined => {
+    const id = url.split('#').pop() ?? '';
+    if (maps.has(id) && depth < 4) return byUrl(maps.get(id)!, depth + 1);
+    return styles.get(id);
+  };
+
+  const items: OverlayItem[] = [];
+  for (const pm of all(doc, 'Placemark')) {
+    const name = text(kid(pm, 'name'));
     let f: Element | null = pm.parentElement;
     while (f && f.localName !== 'Folder' && f.localName !== 'Document') f = f.parentElement;
-    const folder = f?.localName === 'Folder' ? (Array.from(f.children).find((c) => c.localName === 'name')?.textContent ?? '').replace(/\s+/g, ' ').trim() : '';
-    const data: Record<string, string> = {};
-    for (const d of byTag(pm, 'Data')) {
-      const k = d.getAttribute('name');
-      if (k) data[k] = firstText(d, 'value');
+    const folder = f?.localName === 'Folder' ? text(kid(f, 'name')) : '';
+    const url = text(kid(pm, 'styleUrl'));
+    // shared style first, then the placemark's own inline style on top
+    const st = readStyle(kid(pm, 'Style'), readStyle(url ? byUrl(url) : undefined, DEFAULTS));
+    const base = {
+      name, folder, color: st.line.color, opacity: st.line.opacity, width: Math.min(12, Math.max(1, st.width)),
+      fillColor: st.poly.color, fillOpacity: st.poly.opacity, fill: st.fill, outline: st.outline,
+      pinColor: st.pin.color, pinScale: st.pinScale,
+    };
+    for (const pt of all(pm, 'Point')) {
+      const c = coordsOf(kid(pt, 'coordinates'))[0];
+      if (c) items.push({ ...base, kind: 'pin', coords: c });
     }
-    for (const pt of byTag(pm, 'Point')) {
-      const c = coordsOf(byTag(pt, 'coordinates')[0])[0];
-      if (c) pins.push({ name, folder, ...c, data });
+    for (const ls of all(pm, 'LineString')) {
+      const c = coordsOf(kid(ls, 'coordinates'));
+      if (c.length >= 2) items.push({ ...base, kind: 'line', coords: c });
     }
-    for (const ls of byTag(pm, 'LineString')) {
-      const coords = coordsOf(byTag(ls, 'coordinates')[0]);
-      if (coords.length >= 2) paths.push({ name, folder, coords });
+    for (const lr of all(pm, 'LinearRing')) {
+      // rings that belong to a Polygon are handled with the polygon
+      if (lr.parentElement && /Boundary/.test(lr.parentElement.localName)) continue;
+      const c = coordsOf(kid(lr, 'coordinates'));
+      if (c.length >= 2) items.push({ ...base, kind: 'line', coords: c });
+    }
+    for (const pg of all(pm, 'Polygon')) {
+      const outer = coordsOf(kid(kid(kid(pg, 'outerBoundaryIs'), 'LinearRing'), 'coordinates'));
+      if (outer.length < 3) continue;
+      const inner = kids(pg, 'innerBoundaryIs').map((b) => coordsOf(kid(kid(b, 'LinearRing'), 'coordinates'))).filter((r) => r.length >= 3);
+      items.push({ ...base, kind: 'area', coords: [outer, ...inner] });
     }
   }
-  const docName = byTag(doc, 'Document')[0];
-  const name = (docName && Array.from(docName.children).find((c) => c.localName === 'name')?.textContent?.trim()) || fallbackName;
-  if (!pins.length && !paths.length) throw new Error('No pins or paths found in this file');
-  return { name, pins, paths };
+  const docEl = all(doc, 'Document')[0];
+  const name = (docEl && text(kid(docEl, 'name'))) || fallbackName;
+  if (!items.length) throw new Error('No pins, lines or areas found in this file');
+  return { name, items };
+}
+
+/** Bounding box [west, south, east, north] of some items. */
+export function itemsBounds(items: OverlayItem[]): [number, number, number, number] | null {
+  let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
+  const visit = (c: number[]) => { w = Math.min(w, c[0]); e = Math.max(e, c[0]); s = Math.min(s, c[1]); n = Math.max(n, c[1]); };
+  for (const it of items) {
+    if (it.kind === 'pin') visit(it.coords as number[]);
+    else if (it.kind === 'line') (it.coords as number[][]).forEach(visit);
+    else (it.coords as number[][][])[0].forEach(visit);
+  }
+  return isFinite(w) ? [w, s, e, n] : null;
 }

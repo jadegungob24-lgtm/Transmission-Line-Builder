@@ -9,6 +9,7 @@ import { autoTag, MAX_NAME, nameProblem, structureTag, useStore } from '../core/
 import type { Span, Structure } from '../core/types';
 import { lineAngle, neighbours } from '../network/connectivity';
 import { runtime } from '../map/runtime';
+import { openKmlImport } from './ImportDialog';
 
 // Tower schedule: every structure in the current project, numbered in the order it
 // was plotted, with PRS92 coordinates. Updates live and exports to Excel (.xlsx).
@@ -180,6 +181,7 @@ export function SchedulePanel({ onClose }: { onClose: () => void }) {
           <button className="primary" onClick={doExport} disabled={busy || rows.length === 0} title="Download as an Excel workbook (.xlsx)">
             {busy ? 'Exporting…' : 'Export to Excel'}
           </button>
+          <button className="ghost-btn" onClick={openKmlImport} title="Import pins and paths from a Google Earth .kmz / .kml">Import KMZ</button>
           <button className="primary earth" onClick={exportKmz} disabled={rows.length === 0} title="Download pins for every structure (and the lines) as a Google Earth .kmz">
             Export to Google Earth
           </button>

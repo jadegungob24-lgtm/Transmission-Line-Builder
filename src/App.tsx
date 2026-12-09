@@ -6,6 +6,7 @@ import { northUp, resetTilt, resetView } from './map/navigation';
 import { runtime, setView } from './map/runtime';
 import { NavWidget } from './ui/NavWidget';
 import { Hud, InfoPanel, Rain, Settings, SideTools, TopBar, Welcome } from './ui/Panels';
+import { ImportDialog } from './ui/ImportDialog';
 import { ProfilePanel } from './ui/Profile';
 import { SchedulePanel } from './ui/Schedule';
 import { focusSearch } from './ui/Search';
@@ -152,6 +153,7 @@ export default function App() {
       <Hud />
       <Toolbar />
       <ProfilePanel />
+      <ImportDialog />
       {settings && <Settings onClose={() => setSettings(false)} />}
       {showWelcome && <Welcome onClose={() => set({ showWelcome: false })} />}
     </div>

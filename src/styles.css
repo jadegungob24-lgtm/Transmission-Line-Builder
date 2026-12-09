@@ -446,3 +446,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); fon
 .pick-row input { margin-top: 2px; }
 .pick-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .pick-info { white-space: nowrap; font-size: 11px; font-variant-numeric: tabular-nums; }
+.modal-bg.imp-bg { z-index: 60; }
+.imp-grid .seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.imp-busy { color: var(--accent); }
+.import-dlg button:disabled { opacity: 0.45; cursor: default; }

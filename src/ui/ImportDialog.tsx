@@ -85,6 +85,7 @@ export function ImportDialog() {
         pinSel: kml.pins.map(() => true), pathSel, fill: true,
       });
       setFile({ name: f.name, kml });
+      useStore.getState().set({ showWelcome: false }); // never leave the import under the welcome window
     } catch (e) {
       setFile(null);
       setErr(e instanceof Error ? e.message : 'Could not read that file');
@@ -94,13 +95,30 @@ export function ImportDialog() {
   const preview = useMemo(() => (file && opts ? planImport(file.kml, opts) : null), [file, opts]);
   const typed = file ? file.kml.pins.filter((p) => STRUCTURE_DEFS.some((d) => d.name === p.data['Structure'])).length : 0;
   const close = () => { setFile(null); setErr(null); setResult(null); setOpts(null); };
+  const open = !!(file || err);
+  const nothing = !!opts && !opts.pinSel.some(Boolean) && !opts.pathSel.some(Boolean);
+
+  // Esc closes the window (unless an import is running) without reaching the map's own Esc handling
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      if (!busy) close();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open, busy]);
 
   const go = async () => {
     if (!file || !opts) return;
     setBusy(true);
     setErr(null);
     try {
-      setResult(await runImport(file.kml, opts));
+      // never leave the window locked on "Importing…"
+      const watchdog = new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error('The import took too long. Try ticking fewer paths, then import again.')), 60000));
+      setResult(await Promise.race([runImport(file.kml, opts), watchdog]));
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Import failed');
     }
@@ -115,7 +133,7 @@ export function ImportDialog() {
       <input ref={input} type="file" accept=".kmz,.kml,application/vnd.google-earth.kmz,application/vnd.google-earth.kml+xml" hidden
         onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
       {(file || err) && (
-        <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && !busy && close()}>
+        <div className="modal-bg imp-bg" onMouseDown={(e) => e.target === e.currentTarget && !busy && close()}>
           <div className="modal panel import-dlg">
             <div className="info-head">
               <b>Import from Google Earth</b>
@@ -175,14 +193,17 @@ export function ImportDialog() {
                     Add suspension towers between the path's points (about every {fillSpacing(opts.defId, opts.voltage).toFixed(0)} m)
                   </label>
                 )}
-                {preview && (
+                {nothing ? (
+                  <p className="small bad">Nothing is ticked: tick at least one pin or path to import.</p>
+                ) : preview && (
                   <p className="small muted">
                     Will create {preview.nodes.length - preview.reused} structures and about {preview.links.length} spans
                     {preview.reused > 0 && `, reusing ${preview.reused} existing structures`}. Points outside the Philippines are skipped.
                   </p>
                 )}
+                {busy && <p className="small imp-busy">Importing: bringing the area into view, reading the terrain and placing towers…</p>}
                 <div className="info-actions imp-actions">
-                  <button className="primary" onClick={go} disabled={busy || !preview || preview.nodes.length === 0}>{busy ? 'Importing…' : 'Import'}</button>
+                  <button className="primary" onClick={go} disabled={busy || nothing || !preview || preview.nodes.length === 0}>{busy ? 'Importing…' : 'Import'}</button>
                   <button onClick={close} disabled={busy}>Cancel</button>
                 </div>
               </>

@@ -47,7 +47,8 @@ export function buildKml(project: string, structures: Record<string, Structure>,
     const ins = insulatorRange(st.defId, st.voltage) ? (st.insLen ?? insulatorRange(st.defId, st.voltage)!.std) : null;
     const rows: [string, string][] = [
       ['Structure', def.name],
-      ...(def.voltages === 'any' ? [] : [['Voltage', VOLTAGES[st.voltage].label] as [string, string]]),
+      // stations too: their size depends on the voltage, and an import reads it back
+      ['Voltage', VOLTAGES[st.voltage].label],
       ...(def.areaHa != null && def.footprint ? [['Land area', `${def.areaHa.toFixed(1)} ha (${def.footprint[0]} × ${def.footprint[1]} m)`] as [string, string]] : []),
       ['PRS92 zone', `PTM Zone ${c.zone.roman}`],
       ['Northing', `${c.northing.toFixed(3)} m`],

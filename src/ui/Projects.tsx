@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../core/store';
 import { flyHome } from '../map/navigation';
 import { runtime } from '../map/runtime';
+import { openKmlImport } from './ImportDialog';
 
 // Project switcher in the top bar: each project is its own network (and its own
 // tower schedule), saved separately in this browser.
@@ -74,6 +75,7 @@ export function ProjectMenu() {
               <button className="primary" onClick={create}>Create</button>
             </div>
           )}
+          <button className="proj-import" onClick={() => { close(); openKmlImport(); }}>⇪ Import Google Earth file (.kmz / .kml)</button>
           <p className="muted small">A new project starts with an empty map. Your current project is saved automatically.</p>
           <div className="proj-list">
             {projects.map((p) => (

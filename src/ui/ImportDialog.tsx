@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { DEF_BY_ID, STRUCTURE_DEFS } from '../catalog/structures';
+import { DEF_BY_ID, defSupports, STRUCTURE_DEFS } from '../catalog/structures';
 import { VOLTAGES, VoltageId } from '../catalog/voltages';
 import { KmlContent, readKmlFile } from '../core/kmlImport';
 import { useStore } from '../core/store';
-import { fillSpacing, ImportOptions, ImportResult, planImport, runImport } from '../map/importer';
+import { defaultPathSel, fillSpacing, ImportOptions, ImportResult, pathLengthM, planImport, runImport } from '../map/importer';
 
 // Import a Google Earth .kmz / .kml: pick the file, review what's in it and how it
 // will be turned into structures, then import into a new or the current project.
@@ -15,6 +15,36 @@ export function openKmlImport() {
 }
 
 const LINE_DEFS = STRUCTURE_DEFS.filter((d) => d.role === 'line');
+
+/** A ticked list of the file's pins or paths, with their Google Earth folder. */
+function PickList({ title, note, rows, sel, onChange }: {
+  title: string; note?: string; rows: { name: string; folder: string; info: string }[]; sel: boolean[]; onChange: (s: boolean[]) => void;
+}) {
+  const n = sel.filter(Boolean).length;
+  return (
+    <div className="pick">
+      <div className="pick-head">
+        <b>{title}</b>
+        <span className="muted">{n}/{rows.length}</span>
+        <button className="link" onClick={() => onChange(rows.map(() => true))}>All</button>
+        <button className="link" onClick={() => onChange(rows.map(() => false))}>None</button>
+      </div>
+      {note && <p className="muted small pick-note">{note}</p>}
+      <div className="pick-list">
+        {rows.map((r, i) => (
+          <label key={i} className={`pick-row ${sel[i] ? 'on' : ''}`}>
+            <input type="checkbox" checked={!!sel[i]} onChange={(e) => onChange(sel.map((v, j) => (j === i ? e.target.checked : v)))} />
+            <span className="pick-name">
+              {r.name}
+              {r.folder && <span className="muted"> · {r.folder}</span>}
+            </span>
+            {r.info && <span className="muted pick-info">{r.info}</span>}
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export function ImportDialog() {
   const input = useRef<HTMLInputElement>(null);
@@ -38,14 +68,21 @@ export function ImportDialog() {
     try {
       const kml = await readKmlFile(f);
       // pins from our own export carry their type; otherwise default to DC suspension at the current voltage
-      const v = useStore.getState().voltage;
+      const pathSel = defaultPathSel(kml.paths);
+      // voltage: one named in the file ("Proposed 230kV …"), else the current one
+      const text = [f.name, kml.name, ...kml.paths.filter((_, i) => pathSel[i]).map((p) => `${p.folder} ${p.name}`)].join(' ');
+      const kvs = [...text.matchAll(/(\d{2,3}(?:\.\d)?)\s*kv/gi)].map((m) => parseFloat(m[1]));
+      const named = (Object.keys(VOLTAGES) as VoltageId[]).find((id) => kvs.includes(VOLTAGES[id].kv) && defSupports(DEF_BY_ID['dc-suspension'], id));
+      const cur = useStore.getState().voltage;
+      const voltage = named ?? (defSupports(DEF_BY_ID['dc-suspension'], cur) ? cur : 'v230');
+      // project name from the file name (Google Earth's document name is often "…_export.kmz")
+      const base = f.name.replace(/\.(kmz|kml)$/i, '').trim() || kml.name || 'Imported';
       const names = new Set(useStore.getState().projects.map((p) => p.name.toLowerCase()));
-      let projectName = kml.name || 'Imported';
-      for (let k = 2; names.has(projectName.toLowerCase()); k++) projectName = `${kml.name} (${k})`;
+      let projectName = base;
+      for (let k = 2; names.has(projectName.toLowerCase()); k++) projectName = `${base} (${k})`;
       setOpts({
-        target: hasStructures ? 'new' : 'current', projectName, defId: 'dc-suspension',
-        voltage: DEF_BY_ID['dc-suspension'].voltages !== 'any' && DEF_BY_ID['dc-suspension'].voltages.includes(v) ? v : 'v230',
-        pins: kml.pins.length > 0, paths: kml.paths.length > 0, fill: false,
+        target: hasStructures ? 'new' : 'current', projectName, defId: 'dc-suspension', voltage,
+        pinSel: kml.pins.map(() => true), pathSel, fill: true,
       });
       setFile({ name: f.name, kml });
     } catch (e) {
@@ -117,23 +154,30 @@ export function ImportDialog() {
                     {volts.map((v) => <option key={v} value={v}>{VOLTAGES[v].label}</option>)}
                   </select>
                 </div>
-                <label className="imp-check">
-                  <input type="checkbox" checked={opts.pins} disabled={!file.kml.pins.length} onChange={(e) => setOpts({ ...opts, pins: e.target.checked })} />
-                  Pins become structures{typed > 0 && typed === file.kml.pins.length ? ' (types and voltages from the file)' : ' (pins without details use the type above)'}
-                </label>
-                <label className="imp-check">
-                  <input type="checkbox" checked={opts.paths} disabled={!file.kml.paths.length} onChange={(e) => setOpts({ ...opts, paths: e.target.checked })} />
-                  Paths become lines: towers at each vertex (dead-ends at the ends, angle towers at bends) strung together
-                </label>
-                {opts.paths && (
-                  <label className="imp-check sub">
+                {file.kml.pins.length > 0 && (
+                  <PickList
+                    title={`Pins → structures${typed > 0 && typed === file.kml.pins.length ? ' (types from the file)' : ' (substations / solar plants recognised by name, others use the type above)'}`}
+                    rows={file.kml.pins.map((p) => ({ name: p.name || 'Pin', folder: p.folder, info: '' }))}
+                    sel={opts.pinSel} onChange={(pinSel) => setOpts({ ...opts, pinSel })}
+                  />
+                )}
+                {file.kml.paths.length > 0 && (
+                  <PickList
+                    title="Paths → transmission lines (dead-ends at the ends, angle towers at bends, strung together)"
+                    note="Only proposed line routes are ticked; roads, ROW edges, boundaries and existing lines are left out. Tick any you want."
+                    rows={file.kml.paths.map((p) => ({ name: p.name || 'Path', folder: p.folder, info: `${(pathLengthM(p) / 1000).toFixed(2)} km · ${p.coords.length} pts` }))}
+                    sel={opts.pathSel} onChange={(pathSel) => setOpts({ ...opts, pathSel })}
+                  />
+                )}
+                {opts.pathSel.some(Boolean) && typed === 0 && (
+                  <label className="imp-check">
                     <input type="checkbox" checked={opts.fill} onChange={(e) => setOpts({ ...opts, fill: e.target.checked })} />
-                    Add suspension towers between vertices (about every {fillSpacing(opts.defId, opts.voltage).toFixed(0)} m)
+                    Add suspension towers between the path's points (about every {fillSpacing(opts.defId, opts.voltage).toFixed(0)} m)
                   </label>
                 )}
                 {preview && (
                   <p className="small muted">
-                    Will create {preview.nodes.length - preview.reused} structures and {preview.links.length} spans
+                    Will create {preview.nodes.length - preview.reused} structures and about {preview.links.length} spans
                     {preview.reused > 0 && `, reusing ${preview.reused} existing structures`}. Points outside the Philippines are skipped.
                   </p>
                 )}

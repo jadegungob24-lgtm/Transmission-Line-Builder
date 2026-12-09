@@ -4,12 +4,15 @@
 
 export interface KmlPin {
   name: string;
+  /** Name of the folder the placemark sits in ('' at the top level). */
+  folder: string;
   lng: number;
   lat: number;
   data: Record<string, string>;
 }
 export interface KmlPath {
   name: string;
+  folder: string;
   coords: { lng: number; lat: number }[];
 }
 export interface KmlContent {
@@ -79,7 +82,10 @@ export function parseKml(text: string, fallbackName = 'Imported'): KmlContent {
   const pins: KmlPin[] = [];
   const paths: KmlPath[] = [];
   for (const pm of byTag(doc, 'Placemark')) {
-    const name = Array.from(pm.children).find((c) => c.localName === 'name')?.textContent?.trim() ?? '';
+    const name = (Array.from(pm.children).find((c) => c.localName === 'name')?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    let f: Element | null = pm.parentElement;
+    while (f && f.localName !== 'Folder' && f.localName !== 'Document') f = f.parentElement;
+    const folder = f?.localName === 'Folder' ? (Array.from(f.children).find((c) => c.localName === 'name')?.textContent ?? '').replace(/\s+/g, ' ').trim() : '';
     const data: Record<string, string> = {};
     for (const d of byTag(pm, 'Data')) {
       const k = d.getAttribute('name');
@@ -87,11 +93,11 @@ export function parseKml(text: string, fallbackName = 'Imported'): KmlContent {
     }
     for (const pt of byTag(pm, 'Point')) {
       const c = coordsOf(byTag(pt, 'coordinates')[0])[0];
-      if (c) pins.push({ name, ...c, data });
+      if (c) pins.push({ name, folder, ...c, data });
     }
     for (const ls of byTag(pm, 'LineString')) {
       const coords = coordsOf(byTag(ls, 'coordinates')[0]);
-      if (coords.length >= 2) paths.push({ name, coords });
+      if (coords.length >= 2) paths.push({ name, folder, coords });
     }
   }
   const docName = byTag(doc, 'Document')[0];

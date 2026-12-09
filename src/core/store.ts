@@ -80,6 +80,14 @@ interface State {
   set: (p: Partial<State>) => void;
   placeStructure: (s: Omit<Structure, 'id' | 'builtAt'>, builtAt?: number) => string;
   connect: (a: string, b: string, builtAt?: number) => string | null;
+  /**
+   * Add many structures and string links between them in one update (imports).
+   * `refs` in links are either an index into `items` or an existing structure id.
+   */
+  addNetwork: (
+    items: { s: Omit<Structure, 'id' | 'builtAt'>; builtAt: number }[],
+    links: { a: number | string; b: number | string; builtAt: number }[],
+  ) => { ids: string[]; failed: { a: string; b: string; reason: string }[]; spans: number };
   removeStructure: (id: string) => void;
   removeSpan: (id: string) => void;
   /** Remove several structures (and their spans) in one step. */
@@ -475,6 +483,41 @@ export const useStore = create<State>()((set, get) => ({
     const structures = reoriented(s.structures, spans, [a, b], s.autoOrient);
     set({ spans, structures, network: computeNetwork(structures, spans) });
     return null;
+  },
+
+  addNetwork: (items, links) => {
+    const s = get();
+    const structures = { ...s.structures };
+    let no = nextNo(structures);
+    const ids = items.map(({ s: it, builtAt }) => {
+      const id = newId('s');
+      structures[id] = { ...it, id, builtAt, no: no++ };
+      return id;
+    });
+    const spans = { ...s.spans };
+    const failed: { a: string; b: string; reason: string }[] = [];
+    const touched = new Set<string>();
+    let made = 0;
+    for (const l of links) {
+      const a = typeof l.a === 'number' ? ids[l.a] : l.a;
+      const b = typeof l.b === 'number' ? ids[l.b] : l.b;
+      const A = structures[a];
+      const B = structures[b];
+      if (!A || !B || a === b) continue;
+      const chk = checkLink(A, B, spans, s.voltage);
+      if (!chk.ok) {
+        if (chk.reason !== 'Already connected') failed.push({ a, b, reason: chk.reason });
+        continue;
+      }
+      const id = newId('c');
+      spans[id] = { id, a, b, voltage: chk.voltage, slotsA: chk.slotsA, slotsB: chk.slotsB, builtAt: l.builtAt };
+      touched.add(a);
+      touched.add(b);
+      made++;
+    }
+    const st2 = reoriented(structures, spans, [...touched], s.autoOrient);
+    set({ structures: st2, spans, network: computeNetwork(st2, spans) });
+    return { ids, failed, spans: made };
   },
 
   removeStructure: (id) => {

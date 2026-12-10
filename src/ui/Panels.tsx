@@ -3,9 +3,9 @@ import { DEF_BY_ID, defSupports, insulatorRange, modelOf, STRUCTURE_DEFS } from 
 import { VOLTAGES, VoltageId } from '../catalog/voltages';
 import { layoutSpan, wireHeightAt } from '../conductors/spanWires';
 import { makeCatenary, wireLength } from '../conductors/catenary';
-import { bearingDeg } from '../core/geo';
+import { bearingDeg, distanceM } from '../core/geo';
 import { formatPrs92, fromPrs92, PTM_ZONES, toPrs92 } from '../core/prs92';
-import { autoTag, editDirty, MAX_NAME, nameProblem, structureTag, useHud, useStore } from '../core/store';
+import { autoTag, editDirty, MAX_NAME, nameProblem, redo, structureTag, undo, useHud, useStore } from '../core/store';
 import type { Structure } from '../core/types';
 import { angleRemark, lineAngle, neighbours } from '../network/connectivity';
 import { SUN } from '../map/environment';
@@ -72,6 +72,7 @@ function Stat({ label, value, color }: { label: string; value: string; color?: s
 // ------------------------------------------------------------------ left tool column
 
 export function SideTools() {
+  const hist = useStore((s) => s.history);
   const tool = useStore((s) => s.tool);
   const setTool = useStore((s) => s.setTool);
   const tools: { id: 'select' | 'move' | 'bulldoze'; label: string; key: string }[] = [
@@ -92,6 +93,10 @@ export function SideTools() {
         <button className="icon-btn" onClick={() => setView('top')} title="Top-down view (1)"><ToolIcon name="top" /></button>
         <button className="icon-btn" onClick={() => setView('iso')} title="Isometric view (2)"><ToolIcon name="iso" /></button>
         <button className="icon-btn" onClick={() => setView('ground')} title="Ground-level view (3)"><ToolIcon name="ground" /></button>
+      </div>
+      <div className="panel col">
+        <button className="icon-btn undo-btn" disabled={!hist.undo} onClick={() => { if (undo()) runtime.ctrl?.refresh(); }} title={`Undo (Ctrl+Z)${hist.undo ? ` · ${hist.undo} step${hist.undo > 1 ? 's' : ''}` : ''}`}>↶</button>
+        <button className="icon-btn undo-btn" disabled={!hist.redo} onClick={() => { if (redo()) runtime.ctrl?.refresh(); }} title={`Redo (Ctrl+Y)${hist.redo ? ` · ${hist.redo} step${hist.redo > 1 ? 's' : ''}` : ''}`}>↷</button>
       </div>
     </div>
   );
@@ -159,6 +164,7 @@ export function InfoPanel() {
         <Row k="Ground elevation" v={`${(st.elev / ex).toFixed(0)} m`} />
         <Row k="Heading" v={`${st.rotation.toFixed(0)}°${st.manualRot ? ' (manual)' : ''}`} />
         <Row k="Connections" v={`${nb.length}`} />
+        <SpanRows st={st} />
         {ang != null && <Row k="Line angle" v={<span className={remark ? 'bad' : ''}>{ang.toFixed(1)}°</span>} />}
         {remark && <Row k="Remarks" v={<span className="bad">⚠ {remark}</span>} />}
         {def.capacityMW && <Row k="Capacity" v={`${def.capacityMW} MW`} />}
@@ -177,6 +183,10 @@ export function InfoPanel() {
               {st.manualRot && <button onClick={() => useStore.getState().patchStructure(st.id, { manualRot: false }, true)}>Auto-orient</button>}
               <button onClick={() => { const s = useStore.getState(); s.setTool('move'); s.set({ movingId: st.id, moveOrigin: { lng: st.lng, lat: st.lat, rotation: st.rotation } }); }}>Move</button>
               <button onClick={() => { const s = useStore.getState(); s.setTool(def.role === 'line' ? 'build' : 'connect', def.role === 'line' ? def.id : null); s.set({ chainFrom: st.id }); }}>Extend</button>
+              <button
+                onClick={() => { const s = useStore.getState(); s.setTool('connect'); s.set({ chainFrom: st.id }); runtime.ctrl?.refresh(); }}
+                title="String conductors from this structure to another existing one: click the other tower or substation (C)"
+              >String to…</button>
               <button className="danger" onClick={() => useStore.getState().removeStructure(st.id)}>Demolish</button>
             </>
           )}
@@ -355,6 +365,58 @@ function NetworkPanel() {
   );
 }
 
+/**
+ * The spans at a structure: back span (to the lower-numbered neighbour) and ahead
+ * span (higher-numbered), or every connection at a station. While the structure is
+ * being moved or edited, each shows how much it changed from the saved length, and
+ * turns red when it is outside the span limits for its voltage and structures.
+ */
+function SpanRows({ st }: { st: Structure }) {
+  const spans = useStore((s) => s.spans);
+  const structures = useStore((s) => s.structures);
+  const base = useStore((s) => (s.edit && (s.edit.id === st.id) ? s.edit.base : null));
+  const rows = useMemo(() => {
+    const out = neighbours(st.id, spans)
+      .map((n) => ({ n, o: structures[n.other] }))
+      .filter((r) => r.o)
+      .map(({ n, o }) => {
+        const len = distanceM(st, o);
+        const b0 = base?.[st.id];
+        const b1 = base?.[o.id];
+        const was = b0 && b1 ? distanceM(b0, b1) : len;
+        const V = VOLTAGES[n.span.voltage];
+        const max = V.maxSpan * Math.min(DEF_BY_ID[st.defId].spanFactor, DEF_BY_ID[o.defId].spanFactor);
+        const min = Math.max(V.minSpan, modelOf(st).radius + modelOf(o).radius);
+        return { o, len, delta: len - was, max, min, ahead: (o.no ?? 0) > (st.no ?? 0) };
+      })
+      .sort((a, b) => Number(a.ahead) - Number(b.ahead) || (a.o.no ?? 0) - (b.o.no ?? 0));
+    return out;
+  }, [st, spans, structures, base]);
+  if (!rows.length) return null;
+  const isLine = DEF_BY_ID[st.defId].role === 'line' && rows.length <= 2;
+  return (
+    <div className="span-rows">
+      {rows.map((r) => {
+        const bad = r.len > r.max ? `Over the ${r.max.toFixed(0)} m maximum` : r.len < r.min ? `Under the ${r.min.toFixed(0)} m minimum` : '';
+        return (
+          <div key={r.o.id} className={`row span-row${bad ? ' bad-span' : ''}`} title={bad || `Allowed ${r.min.toFixed(0)}–${r.max.toFixed(0)} m`}>
+            <span className="muted">
+              {isLine ? (r.ahead ? 'Ahead span' : 'Back span') : 'Span'} →{' '}
+              <button className="link" onClick={() => useStore.getState().set({ selected: { kind: 'structure', id: r.o.id }, multi: [] })} title="Select it">
+                {structureTag(r.o)}
+              </button>
+            </span>
+            <span className="span-len">
+              <b>{r.len.toFixed(1)} m</b>
+              {Math.abs(r.delta) >= 0.05 && <span className={`span-delta ${r.delta > 0 ? 'up' : 'down'}`}>{r.delta > 0 ? '+' : '−'}{Math.abs(r.delta).toFixed(1)} m</span>}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Google Earth files drawn on the map: show / hide, zoom to, remove. */
 function OverlayList() {
   const overlays = useStore((s) => s.overlays);
@@ -491,6 +553,17 @@ function MultiPanel() {
   const demolish = () => {
     if (confirm(`Demolish ${sts.length} structures and their conductors?`)) useStore.getState().removeStructures(sts.map((s) => s.id));
   };
+  // string the selected structures together in number order (T-003 → T-004 → …)
+  const stringThem = () => {
+    let made = 0;
+    const errs: string[] = [];
+    for (let i = 0; i < sts.length - 1; i++) {
+      const err = useStore.getState().connect(sts[i].id, sts[i + 1].id);
+      if (!err) made++;
+      else if (err !== 'Already connected') errs.push(`${structureTag(sts[i])} – ${structureTag(sts[i + 1])}: ${err}`);
+    }
+    setMsg({ text: `${made ? `Strung ${made} span${made > 1 ? 's' : ''}` : 'No new spans'}${errs.length ? ` · ${errs.join(' · ')}` : ''}`, ok: !errs.length });
+  };
 
   return (
     <div className="info panel">
@@ -523,6 +596,9 @@ function MultiPanel() {
         <button onClick={() => runtime.ctrl?.rotate(-15)} title="Rotate all (Shift+T)">⟲ 15°</button>
         <button onClick={() => runtime.ctrl?.rotate(15)} title="Rotate all (T)">⟳ 15°</button>
         {sts.some((st) => st.manualRot) && <button onClick={autoOrient}>Auto-orient</button>}
+        <button onClick={stringThem} title={`String conductors ${sts.map((s) => structureTag(s)).join(' → ')}`}>
+          {sts.length === 2 ? 'String between these' : 'String in order'}
+        </button>
         <button className="danger" onClick={demolish}>Demolish all</button>
       </div>
       <p className="muted small">Ctrl+click structures to add or remove them · Delete removes all · Esc clears</p>

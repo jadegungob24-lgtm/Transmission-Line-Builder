@@ -10,6 +10,7 @@ import { Controller } from './controller';
 import { skyColors, SUN } from './environment';
 import { eyeAltitude, Navigation } from './navigation';
 import { attachOverlays } from './overlayLayer';
+import { attachSpanLabels } from './spanLabels';
 import { runtime } from './runtime';
 import { SceneLayer } from './sceneLayer';
 
@@ -207,6 +208,7 @@ export function MapView() {
     let nav: Navigation | undefined;
     let ovTimer: number | undefined;
     let detachOverlays: (() => void) | undefined;
+    let detachSpanLabels: (() => void) | undefined;
     const pushOverview = () => {
       window.clearTimeout(ovTimer);
       ovTimer = window.setTimeout(() => {
@@ -258,6 +260,7 @@ export function MapView() {
       nav = new Navigation(map, layer);
       runtime.nav = nav;
       detachOverlays = attachOverlays(map);
+      detachSpanLabels = attachSpanLabels(map);
       pushOverview();
       applyEnv();
     });
@@ -280,6 +283,7 @@ export function MapView() {
     return () => {
       unsub();
       detachOverlays?.();
+      detachSpanLabels?.();
       window.clearTimeout(ovTimer);
       cancelAnimationFrame(camRaf);
       nav?.dispose();

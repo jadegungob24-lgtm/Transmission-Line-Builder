@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { TRANSMISSION_VOLTAGES } from './catalog/voltages';
-import { editDirty, useStore } from './core/store';
+import { editDirty, redo, undo, useHud, useStore } from './core/store';
 import { MapView } from './map/MapView';
 import { northUp, resetTilt, resetView } from './map/navigation';
 import { runtime, setView } from './map/runtime';
@@ -63,6 +63,18 @@ export default function App() {
       if ((e.ctrlKey || e.metaKey) && k === 'f') {
         e.preventDefault();
         focusSearch();
+        return;
+      }
+      // Ctrl+Z undo · Ctrl+Y / Ctrl+Shift+Z redo
+      if ((e.ctrlKey || e.metaKey) && (k === 'z' || k === 'y')) {
+        e.preventDefault();
+        const done = k === 'y' || e.shiftKey ? redo() : undo();
+        if (done) runtime.ctrl?.refresh();
+        useHud.setState({ msg: done ? (k === 'y' || e.shiftKey ? 'Redone · Ctrl+Z to undo' : 'Undone · Ctrl+Y to redo') : k === 'y' || e.shiftKey ? 'Nothing to redo' : 'Nothing to undo', ok: done });
+        window.setTimeout(() => {
+          const h = useHud.getState();
+          if (/^(Undone|Redone|Nothing to)/.test(h.msg)) useHud.setState({ msg: '', ok: true });
+        }, 1800);
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return;

@@ -101,6 +101,17 @@ insulator, coordinates, name, straighten) show live but stay unsaved until
 **Save** (or Enter); **Cancel**, closing the panel or selecting something else
 puts everything back, and unsaved changes are never autosaved.
 
+**Undo / redo:** Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z), plus ↶ ↷ buttons on the left.
+Each action is one step (a whole move, a route, a straighten); discarded panel edits
+are not kept as steps.
+
+**Spans at a structure:** the info panel lists the back and ahead spans (or every
+connection at a station) with their lengths; while a structure is moved or edited
+each shows the change from the saved length and turns red outside the span limits,
+and the spans are labelled live on the map. **String to…** strings conductors from a
+structure to any other; with several selected, **String in order** strings them by
+number.
+
 **Multi-select:** Ctrl+click structures (on the map or in the schedule) to select
 several, then rotate, set insulator length, auto-orient or demolish them together.
 

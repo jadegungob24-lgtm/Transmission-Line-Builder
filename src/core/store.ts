@@ -60,7 +60,9 @@ interface State {
    * Info-panel edit of one structure: changes show live but stay unsaved until
    * Save; Cancel, closing the panel or selecting something else puts back `base`.
    */
-  edit: { id: string; base: Record<string, Structure> } | null;
+  edit: { id: string; base: Record<string, Structure>; hist?: number } | null;
+  /** How many undo / redo steps are available (for the buttons). */
+  history: { undo: number; redo: number };
   saveEdit: () => void;
   cancelEdit: () => void;
   /** Rename right away (schedule table), outside any pending info-panel edit. */
@@ -340,20 +342,26 @@ export const useStore = create<State>()((set, get) => ({
   setOverlayVisible: (id, visible) => set({ overlays: get().overlays.map((o) => (o.id === id ? { ...o, visible } : o)) }),
   removeOverlay: (id) => set({ overlays: get().overlays.filter((o) => o.id !== id) }),
   edit: null,
+  history: { undo: 0, redo: 0 },
   saveEdit: () => {
     const s = get();
-    if (s.edit) set({ edit: { id: s.edit.id, base: s.structures }, alignUndo: null });
+    if (s.edit) set({ edit: { id: s.edit.id, base: s.structures, hist: past.length }, alignUndo: null });
   },
   cancelEdit: () => {
     const s = get();
     if (!s.edit) return;
     const structures = committed(s);
     const moving = s.movingId === s.edit.id;
-    set({
-      structures, network: structures === s.structures ? s.network : computeNetwork(structures, s.spans),
-      edit: { id: s.edit.id, base: structures }, alignUndo: null,
-      ...(moving ? { movingId: null, moveOrigin: null, tool: 'select' as Tool, selected: { kind: 'structure' as const, id: s.edit.id } } : {}),
-    });
+    const depth = s.edit.hist;
+    silently(() =>
+      set({
+        structures, network: structures === s.structures ? s.network : computeNetwork(structures, s.spans),
+        edit: { id: s.edit!.id, base: structures, hist: depth }, alignUndo: null,
+        ...(moving ? { movingId: null, moveOrigin: null, tool: 'select' as Tool, selected: { kind: 'structure' as const, id: s.edit!.id } } : {}),
+      }),
+    );
+    // the cancelled changes are not steps to undo any more
+    dropStepsSince(depth);
   },
   renameStructure: (id, name) => {
     const s = get();
@@ -590,7 +598,8 @@ export const useStore = create<State>()((set, get) => ({
         structures[id] = { ...st, elev };
       }
     }
-    if (structures !== s.structures) set({ structures });
+    // terrain re-sampling is housekeeping, not an undo step
+    if (structures !== s.structures) silently(() => set({ structures }));
   },
 
   rotateSelected: (deg) => {
@@ -708,14 +717,116 @@ function switchTo(id: string, projects: ProjectMeta[], data: NetData) {
   window.clearTimeout(saveTimer);
   saveTimer = undefined;
   switching = true;
+  past.length = 0;
+  future.length = 0;
   useStore.setState({
     projects, projectId: id, ...data, network: computeNetwork(data.structures, data.spans), overlays: loadOverlays(id),
     selected: null, multi: [], profileOf: null, edit: null, chainFrom: null, movingId: null, moveOrigin: null, tool: 'select', buildDefId: null, ghostRot: null, alignUndo: null,
+    history: { undo: 0, redo: 0 },
   });
   switching = false;
   writeJson(PROJECTS_KEY, { current: id, list: projects });
 }
 let switching = false;
+
+// ---------------------------------------------------------------- undo / redo
+// Every change to the network (structures and spans) is one step. A burst of
+// changes from one action (a route placing many towers, a straighten, a bulk edit)
+// is one step, and a whole move (pick up → drop) is one step. Background updates
+// (terrain elevations) and project switches are not recorded.
+
+type Snap = { structures: Record<string, Structure>; spans: Record<string, Span> };
+const past: Snap[] = [];
+const future: Snap[] = [];
+const MAX_HISTORY = 100;
+let quiet = false;
+let lastPush = 0;
+
+/** Run a store change that must not be recorded as an undo step. */
+function silently(fn: () => void) {
+  const q = quiet;
+  quiet = true;
+  try {
+    fn();
+  } finally {
+    quiet = q;
+  }
+}
+
+function publishHistory() {
+  const h = useStore.getState().history;
+  if (h.undo !== past.length || h.redo !== future.length) silently(() => useStore.setState({ history: { undo: past.length, redo: future.length } }));
+}
+
+function pushStep(snap: Snap) {
+  past.push(snap);
+  if (past.length > MAX_HISTORY) past.shift();
+  future.length = 0;
+  lastPush = performance.now();
+  publishHistory();
+}
+
+/** Drop the steps recorded since `depth` (an unsaved panel edit that was cancelled or discarded). */
+function dropStepsSince(depth: number | undefined) {
+  if (depth == null || past.length <= depth) return;
+  past.length = depth;
+  publishHistory();
+}
+
+/** Restore a snapshot (undo / redo) and tidy anything that pointed at what changed. */
+function restore(snap: Snap) {
+  const s = useStore.getState();
+  const sel = s.selected;
+  const selOk = !sel || (sel.kind === 'structure' ? !!snap.structures[sel.id] : !!snap.spans[sel.id]);
+  silently(() =>
+    useStore.setState({
+      structures: snap.structures, spans: snap.spans, network: computeNetwork(snap.structures, snap.spans),
+      selected: selOk ? sel : null, multi: s.multi.filter((id) => snap.structures[id]),
+      movingId: null, moveOrigin: null, chainFrom: s.chainFrom && snap.structures[s.chainFrom] ? s.chainFrom : null,
+      // the panel shows the restored state as saved
+      edit: s.edit && snap.structures[s.edit.id] ? { id: s.edit.id, base: snap.structures, hist: past.length } : null,
+      alignUndo: null,
+    }),
+  );
+  publishHistory();
+}
+
+export function undo(): boolean {
+  const s = useStore.getState();
+  if (!past.length || s.movingId) return false;
+  future.push({ structures: s.structures, spans: s.spans });
+  restore(past.pop()!);
+  return true;
+}
+
+export function redo(): boolean {
+  const s = useStore.getState();
+  if (!future.length || s.movingId) return false;
+  past.push({ structures: s.structures, spans: s.spans });
+  restore(future.pop()!);
+  return true;
+}
+
+useStore.subscribe((s, p) => {
+  if (switching || quiet) return;
+  // a move is one step: remember the network as it was when the structure was picked up
+  if (s.movingId && !p.movingId) {
+    pushStep({ structures: p.structures, spans: p.spans });
+    return;
+  }
+  // a cancelled move put everything back: forget the step it recorded
+  if (!s.movingId && p.movingId) {
+    const top = past[past.length - 1];
+    const a = top?.structures[p.movingId];
+    const b = s.structures[p.movingId];
+    if (a && b && a.lng === b.lng && a.lat === b.lat && a.rotation === b.rotation) { past.pop(); publishHistory(); }
+    return;
+  }
+  if (s.movingId) return; // mid-drag
+  if (s.structures === p.structures && s.spans === p.spans) return;
+  if (performance.now() - lastPush < 250) { lastPush = performance.now(); return; } // same action
+  pushStep({ structures: p.structures, spans: p.spans });
+});
 
 // A plain selection change (click, Esc, inspecting a span…) ends a multi-selection;
 // toggleMulti changes both together, so it is left alone.
@@ -727,13 +838,18 @@ useStore.subscribe((s, p) => {
   const shown = s.movingId ?? (s.selected?.kind === 'structure' && s.multi.length < 2 ? s.selected.id : null);
   if (s.edit && s.edit.id !== shown) {
     const restored = committed(s);
-    useStore.setState({
-      edit: null, alignUndo: null,
-      ...(restored !== s.structures ? { structures: restored, network: computeNetwork(restored, s.spans) } : {}),
-    });
+    const depth = s.edit.hist;
+    silently(() =>
+      useStore.setState({
+        edit: null, alignUndo: null,
+        ...(restored !== s.structures ? { structures: restored, network: computeNetwork(restored, s.spans) } : {}),
+      }),
+    );
+    // the discarded changes are not steps to undo any more
+    if (restored !== s.structures) dropStepsSince(depth);
   }
   const cur = useStore.getState();
-  if (shown && !cur.edit && cur.structures[shown]) useStore.setState({ edit: { id: shown, base: cur.structures } });
+  if (shown && !cur.edit && cur.structures[shown]) useStore.setState({ edit: { id: shown, base: cur.structures, hist: past.length } });
 });
 
 useStore.subscribe((s, p) => {

@@ -1,5 +1,12 @@
 import { useStore } from '../core/store';
-import { DRAW_COLORS, DrawMode, fmtLen, removeDrawnItem, useDraw } from '../map/drawTools';
+import { DRAW_COLORS, DrawMode, fmtLen, removeDrawnItem, removeRulers, selectRuler, useDraw } from '../map/drawTools';
+import type { LL } from '../core/geo';
+
+function rulerBounds(pts: LL[]): [number, number, number, number] {
+  const lngs = pts.map((p) => p.lng);
+  const lats = pts.map((p) => p.lat);
+  return [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)];
+}
 import { runtime } from '../map/runtime';
 import { flyToBounds } from './ImportDialog';
 import { itemsBounds } from '../core/kmlImport';
@@ -29,15 +36,41 @@ export function DrawPanel() {
           <button className="x" onClick={close} title="Close (Esc)">×</button>
         </div>
         <div className="ruler-total">
-          <span className="muted">Total</span>
+          <span className="muted">{d.points.length ? 'Measuring' : 'New ruler line'}</span>
           <b>{d.points.length >= 2 ? fmtLen(d.total) : '—'}</b>
         </div>
         <p className="muted small">
-          {d.points.length === 0 ? 'Click on the map to start measuring.' : d.done ? 'Click to start a new measurement.' : `${d.points.length} point${d.points.length > 1 ? 's' : ''} · double-click or Enter to finish`}
-          <br />Segment lengths and bearings are shown on the map. Backspace removes the last point, Esc clears.
+          {d.points.length === 0
+            ? 'Click on the map to start a ruler line.'
+            : `${d.points.length} point${d.points.length > 1 ? 's' : ''} · double-click, Enter or Esc to finish (it stays on the map)`}
+          <br />Backspace removes the last point.
         </p>
         {d.points.length > 0 && (
-          <div className="info-actions"><button onClick={() => runtime.draw?.clear()}>Clear</button></div>
+          <div className="info-actions"><button onClick={() => runtime.draw?.clear()}>Discard this line</button></div>
+        )}
+        {d.rulers.length > 0 && (
+          <div className="draw-list">
+            <div className="kmz-list-head">
+              <span>Ruler lines ({d.rulers.length})</span>
+              <span className="ruler-sel-n muted">{d.rulerSel.length ? `${d.rulerSel.length} selected` : ''}</span>
+            </div>
+            {d.rulers.map((r) => {
+              const on = d.rulerSel.includes(r.id);
+              return (
+                <label key={r.id} className={`kmz-layer ruler-item ${on ? 'on' : ''}`}>
+                  <input type="checkbox" checked={on} onChange={() => selectRuler(r.id, true)} />
+                  <button className="link draw-item" onClick={(e) => { e.preventDefault(); selectRuler(r.id, e.ctrlKey || e.metaKey); flyToBounds(rulerBounds(r.points)); }} title="Select and zoom to it (Ctrl+click: add to the selection)">
+                    Ruler {r.n} — {fmtLen(r.total)}
+                  </button>
+                </label>
+              );
+            })}
+            <p className="muted small">Click a ruler line on the map to select it, Ctrl+click to select several. Delete removes the selected ones.</p>
+            <div className="info-actions">
+              <button className="danger" disabled={!d.rulerSel.length} onClick={() => removeRulers('selected')}>Remove selected{d.rulerSel.length ? ` (${d.rulerSel.length})` : ''}</button>
+              <button onClick={() => { if (confirm(`Remove all ${d.rulers.length} ruler lines?`)) removeRulers('all'); }}>Clear all</button>
+            </div>
+          </div>
         )}
       </div>
     );

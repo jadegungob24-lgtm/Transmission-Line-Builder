@@ -525,3 +525,9 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); fon
   font-size: 11.5px; font-weight: 700; color: #ffe9a0; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums;
 }
 .ruler-tag.total { background: #ffd23d; color: #111; border-color: #ffd23d; transform: translateY(-16px); }
+.ruler-tag.sel { border-color: #3dd6ff; color: #bff1ff; }
+.ruler-tag.total.sel { background: #3dd6ff; border-color: #3dd6ff; color: #04202a; }
+.ruler-item { cursor: pointer; }
+.ruler-item.on { background: rgba(61, 214, 255, 0.12); border-radius: 4px; }
+.ruler-sel-n { font-weight: 500; font-size: 11px; }
+.draw-panel .info-actions button.danger:disabled { opacity: 0.4; cursor: default; }

@@ -102,7 +102,10 @@ insulator, coordinates, name, straighten) show live but stay unsaved until
 puts everything back, and unsaved changes are never autosaved.
 
 **Ruler, drawing and unstring (left toolbar):** the **Ruler** (L) measures a path
-click by click, with each segment's length and bearing and the total. **Draw** (P)
+click by click, with each segment's length and bearing and the total. Finished ruler
+lines (double-click, Enter or Esc) stay on the map and are saved with the project;
+click one to select it, Ctrl+click for several, and Delete or "Remove selected"
+removes them. **Draw** (P)
 adds lines, areas, rectangles and circles in a chosen colour and width, labelled with
 their length / area and kept per project in "My drawings". **Unstring** (K) removes
 the conductors of a clicked span and leaves both towers standing.

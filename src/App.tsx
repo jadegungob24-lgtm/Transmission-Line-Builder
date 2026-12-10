@@ -118,7 +118,7 @@ export default function App() {
           break;
         case 'delete':
         case 'backspace':
-          if (s.tool === 'ruler' || s.tool === 'draw') { runtime.draw?.undoPoint(); break; }
+          if (s.tool === 'ruler' || s.tool === 'draw') { runtime.draw?.deleteKey(); break; }
           if (s.multi.length > 1) s.removeStructures(s.multi);
           else if (s.selected?.kind === 'structure') s.removeStructure(s.selected.id);
           else if (s.selected?.kind === 'span') s.removeSpan(s.selected.id);

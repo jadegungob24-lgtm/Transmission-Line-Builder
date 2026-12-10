@@ -8,7 +8,7 @@ import { formatPrs92, fromPrs92, PTM_ZONES, toPrs92 } from '../core/prs92';
 import { autoTag, editDirty, MAX_NAME, nameProblem, redo, structureTag, undo, useHud, useStore } from '../core/store';
 import type { Structure } from '../core/types';
 import { angleRemark, lineAngle, neighbours } from '../network/connectivity';
-import { findRowOverlaps } from '../network/rowOverlap';
+import { findTowersInRow } from '../network/rowOverlap';
 import { SUN } from '../map/environment';
 import { flyTo, runtime, setView } from '../map/runtime';
 import { ToolIcon } from './Icons';
@@ -424,25 +424,24 @@ function SpanRows({ st }: { st: Structure }) {
   );
 }
 
-/** Warning when the right-of-way corridors of two lines overlap (click one to select its span). */
+/** Warning when a tower's centre stands inside another line's right-of-way (click one to select it). */
 function RowOverlapWarning() {
   const spans = useStore((s) => s.spans);
   const structures = useStore((s) => s.structures);
-  const overlaps = useMemo(() => findRowOverlaps(spans, structures), [spans, structures]);
-  if (!overlaps.length) return null;
+  const hits = useMemo(() => findTowersInRow(spans, structures), [spans, structures]);
+  if (!hits.length) return null;
   return (
     <div className="row-warn">
-      <b>⚠ ROW overlap{overlaps.length > 1 ? `s (${overlaps.length}${overlaps.length >= 50 ? '+' : ''})` : ''}</b>
-      <span className="small">These lines' right-of-way corridors overlap. Move a tower or re-route to clear it.</span>
-      {overlaps.slice(0, 5).map((o) => (
-        <button key={o.a + o.b} className="link" onClick={() => {
-          const sp = useStore.getState().spans[o.a];
-          useStore.getState().set({ selected: { kind: 'span', id: o.a }, multi: [] });
-          const A = sp && useStore.getState().structures[sp.a];
-          if (A) { runtime.nav?.interrupt(); runtime.map?.easeTo({ center: [A.lng, A.lat], zoom: Math.max(runtime.map.getZoom(), 15.5), duration: 800 }); }
+      <b>⚠ Tower inside another line's ROW{hits.length > 1 ? ` (${hits.length}${hits.length >= 50 ? '+' : ''})` : ''}</b>
+      <span className="small">Move the tower so its centre is outside the other line's right-of-way.</span>
+      {hits.slice(0, 5).map((o) => (
+        <button key={o.structure} className="link" onClick={() => {
+          const st = useStore.getState().structures[o.structure];
+          useStore.getState().set({ selected: { kind: 'structure', id: o.structure }, multi: [] });
+          if (st) { runtime.nav?.interrupt(); runtime.map?.easeTo({ center: [st.lng, st.lat], zoom: Math.max(runtime.map.getZoom(), 16), duration: 800 }); }
         }} title="Select and fly to it">{o.text}</button>
       ))}
-      {overlaps.length > 5 && <span className="small muted">… and {overlaps.length - 5} more</span>}
+      {hits.length > 5 && <span className="small muted">… and {hits.length - 5} more</span>}
     </div>
   );
 }

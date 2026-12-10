@@ -111,10 +111,10 @@ their length / area and kept per project in "My drawings". **Unstring** (K) remo
 the conductors of a clicked span and leaves both towers standing.
 
 **Tower names & ROW overlaps:** each structure's name floats above it (toggle "Tower
-names" in the Network panel). New towers, spans, routes, stringing and moves are
-blocked when they would stand in or cross another line's right-of-way (NGCP half
-widths per voltage); spans sharing a structure are not counted. Existing overlaps are
-listed as a warning in the Network panel. **String to** (C) is on the left toolbar.
+names" in the Network panel). A tower can't be placed, routed or moved so that its
+centre stands inside another line's right-of-way (NGCP half widths per voltage);
+overlapping or crossing ROW corridors are allowed. Towers whose centre is inside
+another line's ROW are listed as a warning in the Network panel. **String to** (C) is on the left toolbar.
 
 **Undo / redo:** Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z), plus ↶ ↷ buttons on the left.
 Each action is one step (a whole move, a route, a straighten); discarded panel edits

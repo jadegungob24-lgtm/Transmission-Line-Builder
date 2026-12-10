@@ -5,7 +5,7 @@ import { bearingDeg, distanceM, enuOffset, inPhilippines, LL, offsetLL } from '.
 import { checkLink, structureTag, useHud, useStore } from '../core/store';
 import type { Span, Structure } from '../core/types';
 import { neighbours } from '../network/connectivity';
-import { pointRowProblem, spanRowProblem } from '../network/rowOverlap';
+import { pointRowProblem } from '../network/rowOverlap';
 import { runtime } from './runtime';
 import { GhostState, SceneLayer } from './sceneLayer';
 
@@ -128,26 +128,15 @@ export class Controller {
   }
 
   /**
-   * Right-of-way check for a structure at `st` strung to `links`: the structure must
-   * not stand inside another line's ROW, and none of its new spans may overlap the ROW
-   * of another line. Spans that share a structure with these don't count.
+   * Right-of-way check for a structure at `st`: its centre must not stand inside the
+   * ROW of another transmission line. Overlapping or crossing ROW corridors are fine;
+   * only the tower centre counts. Spans of the structures it connects to (`links`)
+   * don't count, since that is the line it belongs to.
    */
   private rowProblem(st: LL & { id?: string }, links: { other: Structure; voltage: VoltageId }[], extraSkip: string[] = []): string | null {
     const { structures, spans } = useStore.getState();
     const skip = new Set<string>([...(st.id ? [st.id] : []), ...links.map((l) => l.other.id), ...extraSkip]);
-    const p = pointRowProblem(st, skip, spans, structures);
-    if (p) return p;
-    for (const l of links) {
-      const r = spanRowProblem(st, l.other, l.voltage, new Set([...(st.id ? [st.id] : []), l.other.id, ...extraSkip]), spans, structures);
-      if (r) return r;
-    }
-    return null;
-  }
-
-  /** ROW check for stringing a new span between two existing structures. */
-  private stringRowProblem(A: Structure, B: Structure, v: VoltageId): string | null {
-    const { structures, spans } = useStore.getState();
-    return spanRowProblem(A, B, v, new Set([A.id, B.id]), spans, structures);
+    return pointRowProblem(st, skip, spans, structures);
   }
 
   /** Validity of an existing structure at a new position (site + its spans' lengths and ROW). */
@@ -352,10 +341,8 @@ export class Controller {
     const spans: GhostState['spans'] = [];
     for (let i = 0; i < nodes.length - 1; i++) {
       const g = this.ghostSpan(nodes[i], nodes[i + 1]);
-      const row = g.chk.ok ? spanRowProblem(nodes[i], nodes[i + 1], g.span.voltage, new Set(ends), s.spans, s.structures) : null;
-      spans.push({ A: nodes[i], B: nodes[i + 1], span: g.span, valid: g.chk.ok && !row });
+      spans.push({ A: nodes[i], B: nodes[i + 1], span: g.span, valid: g.chk.ok });
       if (!g.chk.ok && !problem) problem = g.chk.reason;
-      if (row && !problem) problem = `Span ${i + 1}: ${row}`;
     }
     return { problem, structs: newOnes, valid, spans, nodes, len, count };
   }
@@ -435,9 +422,8 @@ export class Controller {
         this.layer.setHighlight(hitSt ? { kind: 'structure', id: hitSt.id, mode: 'hover' } : from ? { kind: 'structure', id: from.id, mode: 'select' } : null);
         if (from && hitSt && hitSt.id !== from.id) {
           const g = this.ghostSpan(from, hitSt);
-          const row = g.chk.ok ? this.stringRowProblem(from, hitSt, g.span.voltage) : null;
-          this.layer.setGhost({ structures: [], valid: [], spans: [{ A: from, B: hitSt, span: g.span, valid: g.chk.ok && !row }] });
-          this.msg(!g.chk.ok ? g.chk.reason : row ?? `Click to string ${VOLTAGES[g.chk.voltage].label} conductors · ${g.chk.dist.toFixed(0)} m`, g.chk.ok && !row);
+          this.layer.setGhost({ structures: [], valid: [], spans: [{ A: from, B: hitSt, span: g.span, valid: g.chk.ok }] });
+          this.msg(g.chk.ok ? `Click to string ${VOLTAGES[g.chk.voltage].label} conductors · ${g.chk.dist.toFixed(0)} m` : g.chk.reason, g.chk.ok);
         } else {
           this.layer.setGhost(null);
           this.msg(from ? 'Click the next structure to string conductors · right-click to stop' : 'Click a structure to start stringing conductors');
@@ -474,9 +460,8 @@ export class Controller {
           this.layer.setHighlight({ kind: 'structure', id: hitSt.id, mode: 'hover' });
           if (from && s.autoConnect) {
             const g = this.ghostSpan(from, hitSt);
-            const row = g.chk.ok ? this.stringRowProblem(from, hitSt, g.span.voltage) : null;
-            this.layer.setGhost({ structures: [], valid: [], spans: [{ A: from, B: hitSt, span: g.span, valid: g.chk.ok && !row }] });
-            this.msg(!g.chk.ok ? g.chk.reason : row ?? `Click to connect to ${DEF_BY_ID[hitSt.defId].short} · ${g.chk.dist.toFixed(0)} m`, g.chk.ok && !row);
+            this.layer.setGhost({ structures: [], valid: [], spans: [{ A: from, B: hitSt, span: g.span, valid: g.chk.ok }] });
+            this.msg(g.chk.ok ? `Click to connect to ${DEF_BY_ID[hitSt.defId].short} · ${g.chk.dist.toFixed(0)} m` : g.chk.reason, g.chk.ok);
           } else {
             this.layer.setGhost(null);
             this.msg(`Click to continue the line from this ${DEF_BY_ID[hitSt.defId].short}`);
@@ -495,9 +480,9 @@ export class Controller {
         const spans: GhostState['spans'] = [];
         if (from && s.autoConnect) {
           const gs = this.ghostSpan(from, g);
-          // the tower must not stand in, nor its span cross, another line's right-of-way
+          // the tower's centre must not stand inside another line's right-of-way
           const row = gs.chk.ok ? this.rowProblem(g, [{ other: from, voltage: gs.span.voltage }]) : null;
-          spans.push({ A: from, B: g, span: gs.span, valid: gs.chk.ok && !row });
+          spans.push({ A: from, B: g, span: gs.span, valid: gs.chk.ok });
           if (!prob && !gs.chk.ok) prob = gs.chk.reason;
           if (!prob && row) prob = row;
           if (!prob) {
@@ -550,10 +535,6 @@ export class Controller {
       case 'connect':
         if (!hitSt) return;
         if (s.chainFrom && s.chainFrom !== hitSt.id) {
-          const from = s.structures[s.chainFrom];
-          const chk = from ? this.ghostSpan(from, hitSt) : null;
-          const row = from && chk?.chk.ok ? this.stringRowProblem(from, hitSt, chk.span.voltage) : null;
-          if (row) return this.msg(row, false); // clear the overlap first
           const err = s.connect(s.chainFrom, hitSt.id);
           if (err) return this.msg(err, false);
         }
@@ -595,10 +576,6 @@ export class Controller {
         if (!def) return;
         if (hitSt && hitSt.id !== s.chainFrom) {
           if (s.chainFrom && s.autoConnect) {
-            const from = s.structures[s.chainFrom];
-            const chk = from ? this.ghostSpan(from, hitSt) : null;
-            const row = from && chk?.chk.ok ? this.stringRowProblem(from, hitSt, chk.span.voltage) : null;
-            if (row) return this.msg(row, false); // clear the overlap first
             const err = s.connect(s.chainFrom, hitSt.id);
             if (err) return this.msg(err, false);
           }

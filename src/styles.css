@@ -535,13 +535,13 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); fon
 
 /* structure names floating above the towers */
 .tower-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
+/* text only: a dark halo around the letters keeps them readable on imagery */
 .tower-label {
   position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform;
-  background: rgba(10, 16, 24, 0.78); border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 5px;
-  padding: 1px 6px; font-size: 11px; font-weight: 700; color: #fff; letter-spacing: 0.2px;
-  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+  font-size: 12px; font-weight: 700; color: #fff; letter-spacing: 0.3px;
+  text-shadow: 0 0 2px #000, 0 0 3px #000, 0 1px 2px rgba(0, 0, 0, 0.9), 1px 0 2px rgba(0, 0, 0, 0.9), -1px 0 2px rgba(0, 0, 0, 0.9);
 }
-.tower-label.on { background: var(--accent); border-color: var(--accent); }
+.tower-label.on { color: #8fd3ff; }
 
 /* ROW overlap warning */
 .row-warn {

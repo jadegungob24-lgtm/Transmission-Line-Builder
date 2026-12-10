@@ -426,28 +426,31 @@ function SpanRows({ st }: { st: Structure }) {
 }
 
 /**
- * "ROW sharing allowed": how far (m, in from the ROW edge) a tower centre may stand
- * inside another line's ROW before it is blocked / warned. 0 = any entry counts.
+ * Minimum distance (m) from another line's centerline to a tower centre. A tower
+ * centre closer than this is blocked / warned. 0 = use that line's ROW half-width.
  */
 function RowTriggerInput() {
-  const allowM = useStore((s) => s.env.rowTriggerM);
-  const [txt, setTxt] = useState(String(allowM));
-  useEffect(() => setTxt(String(allowM)), [allowM]);
+  const minM = useStore((s) => s.env.rowMinCenterM);
+  const [txt, setTxt] = useState(String(minM));
+  useEffect(() => setTxt(String(minM)), [minM]);
   const apply = () => {
-    const v = Number(txt);
-    if (txt.trim() === '' || !Number.isFinite(v) || v < 0) return setTxt(String(allowM));
-    useStore.getState().setEnv({ rowTriggerM: Math.round(v * 10) / 10 });
+    const v = txt.trim() === '' ? 0 : Number(txt);
+    if (!Number.isFinite(v) || v < 0) return setTxt(String(minM));
+    useStore.getState().setEnv({ rowMinCenterM: Math.round(v * 10) / 10 });
   };
   return (
-    <label className="row-trigger" title="A tower centre may stand this far inside another line's right-of-way (measured in from the ROW edge) before it is blocked. 0 = blocked as soon as the centre enters the ROW.">
-      <span>ROW sharing allowed</span>
-      <input
-        type="number" min={0} step={0.5} value={txt}
-        onChange={(e) => setTxt(e.target.value)} onBlur={apply}
-        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-      />
-      <span className="muted">m</span>
-    </label>
+    <div className="row-trigger-wrap">
+      <label className="row-trigger" title="Minimum distance from another transmission line's centerline to a tower centre. A tower centre closer than this is blocked. 0 = use that line's ROW half-width (the centre may not enter its ROW).">
+        <span>Min. distance to other centerline</span>
+        <input
+          type="number" min={0} step={0.5} value={txt}
+          onChange={(e) => setTxt(e.target.value)} onBlur={apply}
+          onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+        />
+        <span className="muted">m</span>
+      </label>
+      <span className="muted small">{minM > 0 ? 'Measured centerline to tower centre.' : "0 = the other line's ROW half-width."}</span>
+    </div>
   );
 }
 
@@ -455,15 +458,15 @@ function RowTriggerInput() {
 function RowOverlapWarning() {
   const spans = useStore((s) => s.spans);
   const structures = useStore((s) => s.structures);
-  const allowM = useStore((s) => s.env.rowTriggerM);
-  const hits = useMemo(() => findTowersInRow(spans, structures, allowM), [spans, structures, allowM]);
+  const minM = useStore((s) => s.env.rowMinCenterM);
+  const hits = useMemo(() => findTowersInRow(spans, structures, minM), [spans, structures, minM]);
   if (!hits.length) return null;
   return (
     <div className="row-warn">
-      <b>⚠ Tower inside another line's ROW{hits.length > 1 ? ` (${hits.length}${hits.length >= 50 ? '+' : ''})` : ''}</b>
+      <b>⚠ Tower too close to another line{hits.length > 1 ? ` (${hits.length}${hits.length >= 50 ? '+' : ''})` : ''}</b>
       <span className="small">
-        {allowM > 0
-          ? `Move the tower so its centre is no more than ${allowM} m inside the other line's right-of-way.`
+        {minM > 0
+          ? `Move the tower so its centre is at least ${minM} m from the other line's centerline.`
           : "Move the tower so its centre is outside the other line's right-of-way."}
       </span>
       {hits.slice(0, 5).map((o) => (

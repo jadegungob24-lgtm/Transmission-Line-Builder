@@ -33,16 +33,16 @@ export interface Env {
   /** Show each structure's name floating above it. */
   towerNames: boolean;
   /**
-   * ROW sharing allowed (m): a tower centre may stand up to this far inside another
-   * line's ROW (measured in from the ROW edge) before it is blocked. 0 = any entry.
+   * Min. distance (m) from another line's centerline to a tower centre; closer is
+   * blocked. 0 = use that line's ROW half-width (centre may not enter its ROW).
    */
-  rowTriggerM: number;
+  rowMinCenterM: number;
   exaggeration: number;
 }
 
-const ROW_TRIGGER_KEY = 'phgrid.rowTriggerM';
-function loadRowTrigger(): number {
-  try { return Math.max(0, Number(localStorage.getItem(ROW_TRIGGER_KEY)) || 0); } catch { return 0; }
+const ROW_MIN_CENTER_KEY = 'phgrid.rowMinCenterM';
+function loadRowMinCenter(): number {
+  try { return Math.max(0, Number(localStorage.getItem(ROW_MIN_CENTER_KEY)) || 0); } catch { return 0; }
 }
 
 export type LinkCheck =
@@ -417,7 +417,7 @@ export const useStore = create<State>()((set, get) => ({
   showWelcome: true,
   env: {
     wind: 0.35, rain: false, clouds: true, shadows: true,
-    glow: true, flow: true, orbit: true, basemap: 'satellite', labels: true, row: true, centerline: true, towerNames: true, rowTriggerM: loadRowTrigger(), exaggeration: 1,
+    glow: true, flow: true, orbit: true, basemap: 'satellite', labels: true, row: true, centerline: true, towerNames: true, rowMinCenterM: loadRowMinCenter(), exaggeration: 1,
   },
   projects: boot.projects,
   projectId: boot.projectId,
@@ -492,9 +492,9 @@ export const useStore = create<State>()((set, get) => ({
   },
 
   setEnv: (p) => {
-    if (p.rowTriggerM != null) {
-      p = { ...p, rowTriggerM: Math.max(0, Number(p.rowTriggerM) || 0) };
-      try { localStorage.setItem(ROW_TRIGGER_KEY, String(p.rowTriggerM)); } catch { /* storage blocked */ }
+    if (p.rowMinCenterM != null) {
+      p = { ...p, rowMinCenterM: Math.max(0, Number(p.rowMinCenterM) || 0) };
+      try { localStorage.setItem(ROW_MIN_CENTER_KEY, String(p.rowMinCenterM)); } catch { /* storage blocked */ }
     }
     set({ env: { ...get().env, ...p } });
   },

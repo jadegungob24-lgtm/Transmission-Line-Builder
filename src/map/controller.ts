@@ -136,7 +136,7 @@ export class Controller {
   private rowProblem(st: LL & { id?: string }, links: { other: Structure; voltage: VoltageId }[], extraSkip: string[] = []): string | null {
     const { structures, spans, env } = useStore.getState();
     const skip = new Set<string>([...(st.id ? [st.id] : []), ...links.map((l) => l.other.id), ...extraSkip]);
-    return pointRowProblem(st, skip, spans, structures, env.rowTriggerM);
+    return pointRowProblem(st, skip, spans, structures, env.rowMinCenterM);
   }
 
   /** Validity of an existing structure at a new position (site + its spans' lengths and ROW). */
@@ -333,7 +333,7 @@ export class Controller {
     const ignore = new Set(nodes.map((x) => x.id));
     // the route's own ends may sit on / connect to existing structures: their spans don't count
     const ends = [start.id, ...(endSt ? [endSt.id] : [])];
-    const why = (x: Structure) => this.siteProblem(x, ignore) ?? pointRowProblem(x, new Set(ends), s.spans, s.structures, s.env.rowTriggerM);
+    const why = (x: Structure) => this.siteProblem(x, ignore) ?? pointRowProblem(x, new Set(ends), s.spans, s.structures, s.env.rowMinCenterM);
     const valid = newOnes.map((x) => !why(x));
     let problem: string | null = null;
     const bad = newOnes.findIndex((_, i) => !valid[i]);

@@ -1,10 +1,11 @@
 import type { Map as MLMap, MapMouseEvent } from 'maplibre-gl';
 import { DEF_BY_ID, getModel, StructureDef } from '../catalog/structures';
-import { VOLTAGES } from '../catalog/voltages';
+import { VOLTAGES, VoltageId } from '../catalog/voltages';
 import { bearingDeg, distanceM, enuOffset, inPhilippines, LL, offsetLL } from '../core/geo';
 import { checkLink, structureTag, useHud, useStore } from '../core/store';
 import type { Span, Structure } from '../core/types';
 import { neighbours } from '../network/connectivity';
+import { pointRowProblem, spanRowProblem } from '../network/rowOverlap';
 import { runtime } from './runtime';
 import { GhostState, SceneLayer } from './sceneLayer';
 
@@ -126,11 +127,35 @@ export class Controller {
     return null;
   }
 
-  /** Validity of an existing structure at a new position (site + its spans' lengths). */
+  /**
+   * Right-of-way check for a structure at `st` strung to `links`: the structure must
+   * not stand inside another line's ROW, and none of its new spans may overlap the ROW
+   * of another line. Spans that share a structure with these don't count.
+   */
+  private rowProblem(st: LL & { id?: string }, links: { other: Structure; voltage: VoltageId }[], extraSkip: string[] = []): string | null {
+    const { structures, spans } = useStore.getState();
+    const skip = new Set<string>([...(st.id ? [st.id] : []), ...links.map((l) => l.other.id), ...extraSkip]);
+    const p = pointRowProblem(st, skip, spans, structures);
+    if (p) return p;
+    for (const l of links) {
+      const r = spanRowProblem(st, l.other, l.voltage, new Set([...(st.id ? [st.id] : []), l.other.id, ...extraSkip]), spans, structures);
+      if (r) return r;
+    }
+    return null;
+  }
+
+  /** ROW check for stringing a new span between two existing structures. */
+  private stringRowProblem(A: Structure, B: Structure, v: VoltageId): string | null {
+    const { structures, spans } = useStore.getState();
+    return spanRowProblem(A, B, v, new Set([A.id, B.id]), spans, structures);
+  }
+
+  /** Validity of an existing structure at a new position (site + its spans' lengths and ROW). */
   private moveProblem(moved: Structure): string | null {
     const prob = this.siteProblem(moved);
     if (prob) return prob;
     const { structures, spans } = useStore.getState();
+    const links: { other: Structure; voltage: VoltageId }[] = [];
     for (const nb of neighbours(moved.id, spans)) {
       const other = structures[nb.other];
       if (!other) continue;
@@ -138,8 +163,9 @@ export class Controller {
       const max = V.maxSpan * Math.min(DEF_BY_ID[moved.defId].spanFactor, DEF_BY_ID[other.defId].spanFactor);
       const d = distanceM(moved, other);
       if (d > max) return `Span too long: ${d.toFixed(0)} m (max ${max.toFixed(0)} m)`;
+      links.push({ other, voltage: nb.span.voltage });
     }
-    return null;
+    return this.rowProblem(moved, links);
   }
 
   /**
@@ -316,15 +342,20 @@ export class Controller {
     nodes.push(end);
     const newOnes = nodes.filter((x) => !s.structures[x.id]);
     const ignore = new Set(nodes.map((x) => x.id));
-    const valid = newOnes.map((x) => !this.siteProblem(x, ignore));
+    // the route's own ends may sit on / connect to existing structures: their spans don't count
+    const ends = [start.id, ...(endSt ? [endSt.id] : [])];
+    const why = (x: Structure) => this.siteProblem(x, ignore) ?? pointRowProblem(x, new Set(ends), s.spans, s.structures);
+    const valid = newOnes.map((x) => !why(x));
     let problem: string | null = null;
     const bad = newOnes.findIndex((_, i) => !valid[i]);
-    if (bad >= 0) problem = `Tower ${bad + 1}: ${this.siteProblem(newOnes[bad], ignore)}`;
+    if (bad >= 0) problem = `Tower ${bad + 1}: ${why(newOnes[bad])}`;
     const spans: GhostState['spans'] = [];
     for (let i = 0; i < nodes.length - 1; i++) {
       const g = this.ghostSpan(nodes[i], nodes[i + 1]);
-      spans.push({ A: nodes[i], B: nodes[i + 1], span: g.span, valid: g.chk.ok });
+      const row = g.chk.ok ? spanRowProblem(nodes[i], nodes[i + 1], g.span.voltage, new Set(ends), s.spans, s.structures) : null;
+      spans.push({ A: nodes[i], B: nodes[i + 1], span: g.span, valid: g.chk.ok && !row });
       if (!g.chk.ok && !problem) problem = g.chk.reason;
+      if (row && !problem) problem = `Span ${i + 1}: ${row}`;
     }
     return { problem, structs: newOnes, valid, spans, nodes, len, count };
   }
@@ -404,8 +435,9 @@ export class Controller {
         this.layer.setHighlight(hitSt ? { kind: 'structure', id: hitSt.id, mode: 'hover' } : from ? { kind: 'structure', id: from.id, mode: 'select' } : null);
         if (from && hitSt && hitSt.id !== from.id) {
           const g = this.ghostSpan(from, hitSt);
-          this.layer.setGhost({ structures: [], valid: [], spans: [{ A: from, B: hitSt, span: g.span, valid: g.chk.ok }] });
-          this.msg(g.chk.ok ? `Click to string ${VOLTAGES[g.chk.voltage].label} conductors · ${g.chk.dist.toFixed(0)} m` : g.chk.reason, g.chk.ok);
+          const row = g.chk.ok ? this.stringRowProblem(from, hitSt, g.span.voltage) : null;
+          this.layer.setGhost({ structures: [], valid: [], spans: [{ A: from, B: hitSt, span: g.span, valid: g.chk.ok && !row }] });
+          this.msg(!g.chk.ok ? g.chk.reason : row ?? `Click to string ${VOLTAGES[g.chk.voltage].label} conductors · ${g.chk.dist.toFixed(0)} m`, g.chk.ok && !row);
         } else {
           this.layer.setGhost(null);
           this.msg(from ? 'Click the next structure to string conductors · right-click to stop' : 'Click a structure to start stringing conductors');
@@ -422,7 +454,7 @@ export class Controller {
             this.msg('Click to start the route from this structure');
           } else {
             const g = this.ghostStruct(DEF_BY_ID[ROUTE_END[def.id]], p, this.lastGhostRot);
-            const prob = this.siteProblem(g);
+            const prob = this.siteProblem(g) ?? this.rowProblem(g, []);
             this.layer.setGhost({ structures: [g], valid: [!prob], spans: [] });
             this.msg(prob ?? `Route (${def.short}): click the starting point`, !prob);
           }
@@ -442,8 +474,9 @@ export class Controller {
           this.layer.setHighlight({ kind: 'structure', id: hitSt.id, mode: 'hover' });
           if (from && s.autoConnect) {
             const g = this.ghostSpan(from, hitSt);
-            this.layer.setGhost({ structures: [], valid: [], spans: [{ A: from, B: hitSt, span: g.span, valid: g.chk.ok }] });
-            this.msg(g.chk.ok ? `Click to connect to ${DEF_BY_ID[hitSt.defId].short} · ${g.chk.dist.toFixed(0)} m` : g.chk.reason, g.chk.ok);
+            const row = g.chk.ok ? this.stringRowProblem(from, hitSt, g.span.voltage) : null;
+            this.layer.setGhost({ structures: [], valid: [], spans: [{ A: from, B: hitSt, span: g.span, valid: g.chk.ok && !row }] });
+            this.msg(!g.chk.ok ? g.chk.reason : row ?? `Click to connect to ${DEF_BY_ID[hitSt.defId].short} · ${g.chk.dist.toFixed(0)} m`, g.chk.ok && !row);
           } else {
             this.layer.setGhost(null);
             this.msg(`Click to continue the line from this ${DEF_BY_ID[hitSt.defId].short}`);
@@ -462,14 +495,18 @@ export class Controller {
         const spans: GhostState['spans'] = [];
         if (from && s.autoConnect) {
           const gs = this.ghostSpan(from, g);
-          spans.push({ A: from, B: g, span: gs.span, valid: gs.chk.ok });
+          // the tower must not stand in, nor its span cross, another line's right-of-way
+          const row = gs.chk.ok ? this.rowProblem(g, [{ other: from, voltage: gs.span.voltage }]) : null;
+          spans.push({ A: from, B: g, span: gs.span, valid: gs.chk.ok && !row });
           if (!prob && !gs.chk.ok) prob = gs.chk.reason;
+          if (!prob && row) prob = row;
           if (!prob) {
             const V = VOLTAGES[gs.span.voltage];
             this.msg(`${def.short} · ${V.label} · span ${gs.chk.dist.toFixed(0)} m · click to place, right-click to end line`, true);
           }
         } else if (!prob) {
-          this.msg(`${def.short} · T to rotate · click to place`, true);
+          prob = this.rowProblem(g, []);
+          if (!prob) this.msg(`${def.short} · T to rotate · click to place`, true);
         }
         if (prob) this.msg(prob, false);
         this.layer.setGhost({ structures: [g], valid: [!prob], spans });
@@ -513,6 +550,10 @@ export class Controller {
       case 'connect':
         if (!hitSt) return;
         if (s.chainFrom && s.chainFrom !== hitSt.id) {
+          const from = s.structures[s.chainFrom];
+          const chk = from ? this.ghostSpan(from, hitSt) : null;
+          const row = from && chk?.chk.ok ? this.stringRowProblem(from, hitSt, chk.span.voltage) : null;
+          if (row) return this.msg(row, false); // clear the overlap first
           const err = s.connect(s.chainFrom, hitSt.id);
           if (err) return this.msg(err, false);
         }
@@ -524,7 +565,7 @@ export class Controller {
           else {
             const def = this.routeDef();
             const g = this.ghostStruct(DEF_BY_ID[ROUTE_END[def.id]], p, this.lastGhostRot);
-            if (this.siteProblem(g)) return;
+            if (this.siteProblem(g) || this.rowProblem(g, [])) return;
             const { id: _i, builtAt: _b, ...rest } = g;
             s.set({ chainFrom: s.placeStructure(rest) });
           }
@@ -554,6 +595,10 @@ export class Controller {
         if (!def) return;
         if (hitSt && hitSt.id !== s.chainFrom) {
           if (s.chainFrom && s.autoConnect) {
+            const from = s.structures[s.chainFrom];
+            const chk = from ? this.ghostSpan(from, hitSt) : null;
+            const row = from && chk?.chk.ok ? this.stringRowProblem(from, hitSt, chk.span.voltage) : null;
+            if (row) return this.msg(row, false); // clear the overlap first
             const err = s.connect(s.chainFrom, hitSt.id);
             if (err) return this.msg(err, false);
           }

@@ -110,6 +110,12 @@ adds lines, areas, rectangles and circles in a chosen colour and width, labelled
 their length / area and kept per project in "My drawings". **Unstring** (K) removes
 the conductors of a clicked span and leaves both towers standing.
 
+**Tower names & ROW overlaps:** each structure's name floats above it (toggle "Tower
+names" in the Network panel). New towers, spans, routes, stringing and moves are
+blocked when they would stand in or cross another line's right-of-way (NGCP half
+widths per voltage); spans sharing a structure are not counted. Existing overlaps are
+listed as a warning in the Network panel. **String to** (C) is on the left toolbar.
+
 **Undo / redo:** Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z), plus ↶ ↷ buttons on the left.
 Each action is one step (a whole move, a route, a straighten); discarded panel edits
 are not kept as steps.

@@ -9,9 +9,10 @@ import { chainage, computeProfile, lineRoute, Profile, ProfilePoint } from '../n
 // clearance target, and below it a straightened plan strip with deflection angles
 // and span lengths. Hover for chainage / elevations, click a structure to select it.
 
-const PROFILE_H = 230;
-const PLAN_H = 64;
-const PAD = { l: 58, r: 18, t: 34, b: 8 };
+// kept short so the map stays in view above it
+const PROFILE_H = 150;
+const PLAN_H = 40;
+const PAD = { l: 52, r: 14, t: 22, b: 6 };
 
 export function ProfilePanel() {
   const sel = useStore((s) => s.profileOf);
@@ -25,15 +26,24 @@ export function ProfilePanel() {
   const [width, setWidth] = useState(900);
   const [terrainTick, setTerrainTick] = useState(0);
   const [loading, setLoading] = useState(false);
+  /** Collapsed to its header line, to see more of the map. */
+  const [mini, setMini] = useState(false);
   const [hover, setHover] = useState<{ px: number; pt: ProfilePoint; span: number } | null>(null);
 
+  // measure the panel's drawing width once it is on screen (it isn't until a profile is opened)
+  const open = sel != null;
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setWidth(Math.max(400, el.clientWidth)));
+    const inner = () => {
+      const cs = getComputedStyle(el);
+      return el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    };
+    setWidth(Math.max(400, inner()));
+    const ro = new ResizeObserver(() => setWidth(Math.max(400, inner())));
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [open]);
 
   const route = useMemo(() => (sel ? lineRoute(sel, structures, spans) : null), [sel, structures, spans]);
   const routeKey = route?.join(',') ?? '';
@@ -87,8 +97,8 @@ export function ProfilePanel() {
   lo -= span * 0.08;
   hi += span * 0.06;
   const sy = (z: number) => PAD.t + (1 - (z - lo) / (hi - lo)) * (PROFILE_H - PAD.t - PAD.b);
-  const planY = PROFILE_H + 26 + PLAN_H / 2;
-  const H = PROFILE_H + 26 + PLAN_H + 22;
+  const planY = PROFILE_H + 22 + PLAN_H / 2;
+  const H = PROFILE_H + 22 + PLAN_H + 14;
 
   const groundPts = profile.spans.flatMap((s) => s.pts.map((p) => `${sx(p.x).toFixed(1)},${sy(p.ground).toFixed(1)}`));
   const groundArea = `M${sx(0)},${PROFILE_H - PAD.b} L${groundPts.join(' L')} L${sx(profile.length)},${PROFILE_H - PAD.b} Z`;
@@ -162,10 +172,11 @@ export function ProfilePanel() {
         <div className="schedule-actions">
           <button onClick={refresh} title="Re-sample the terrain along the line">↻ Terrain</button>
           <button onClick={download} title="Download the drawing as an SVG image">Download SVG</button>
+          <button className="x" onClick={() => setMini(!mini)} title={mini ? 'Show the drawing' : 'Collapse to see more of the map'}>{mini ? '▴' : '–'}</button>
           <button className="x" onClick={close} title="Close">×</button>
         </div>
       </div>
-      <svg ref={svgRef} className="pp-svg" viewBox={`0 0 ${W} ${H}`} width={W} height={H} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
+      <svg ref={svgRef} className="pp-svg" style={mini ? { display: 'none' } : undefined} viewBox={`0 0 ${W} ${H}`} width={W} height={H} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
         {/* ---- profile */}
         <text className="pp-label" x={PAD.l} y={14}>PROFILE</text>
         {ticks.map((z) => (
@@ -208,7 +219,7 @@ export function ProfilePanel() {
         ))}
 
         {/* ---- plan (straightened alignment) */}
-        <text className="pp-label" x={PAD.l} y={PROFILE_H + 26}>PLAN</text>
+        <text className="pp-label" x={PAD.l} y={PROFILE_H + 22}>PLAN</text>
         <line className="pp-row" x1={sx(0)} x2={sx(profile.length)} y1={planY} y2={planY} />
         {profile.spans.map((s, i) => {
           const w = sx(s.x0 + s.length) - sx(s.x0);
@@ -257,7 +268,7 @@ export function ProfilePanel() {
           </g>
         )}
       </svg>
-      <div className="pp-legend muted">
+      <div className="pp-legend muted" style={mini ? { display: 'none' } : undefined}>
         <span><i className="lg-ground" /> Ground</span>
         <span><i className="lg-cond" /> Lowest conductor</span>
         <span><i className="lg-gw" /> Earth wire / OPGW</span>

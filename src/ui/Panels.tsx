@@ -350,6 +350,7 @@ function NetworkPanel() {
             <Toggle label="ROW corridor" v={env.row} on={(v) => setEnv({ row: v })} />
             <Toggle label="Centerline" v={env.centerline} on={(v) => setEnv({ centerline: v })} />
             <Toggle label="Tower names" v={env.towerNames} on={(v) => setEnv({ towerNames: v })} />
+            <RowTriggerInput />
           </div>
           <OverlayList />
           <div className="legend">
@@ -424,16 +425,47 @@ function SpanRows({ st }: { st: Structure }) {
   );
 }
 
+/**
+ * "ROW sharing allowed": how far (m, in from the ROW edge) a tower centre may stand
+ * inside another line's ROW before it is blocked / warned. 0 = any entry counts.
+ */
+function RowTriggerInput() {
+  const allowM = useStore((s) => s.env.rowTriggerM);
+  const [txt, setTxt] = useState(String(allowM));
+  useEffect(() => setTxt(String(allowM)), [allowM]);
+  const apply = () => {
+    const v = Number(txt);
+    if (txt.trim() === '' || !Number.isFinite(v) || v < 0) return setTxt(String(allowM));
+    useStore.getState().setEnv({ rowTriggerM: Math.round(v * 10) / 10 });
+  };
+  return (
+    <label className="row-trigger" title="A tower centre may stand this far inside another line's right-of-way (measured in from the ROW edge) before it is blocked. 0 = blocked as soon as the centre enters the ROW.">
+      <span>ROW sharing allowed</span>
+      <input
+        type="number" min={0} step={0.5} value={txt}
+        onChange={(e) => setTxt(e.target.value)} onBlur={apply}
+        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+      />
+      <span className="muted">m</span>
+    </label>
+  );
+}
+
 /** Warning when a tower's centre stands inside another line's right-of-way (click one to select it). */
 function RowOverlapWarning() {
   const spans = useStore((s) => s.spans);
   const structures = useStore((s) => s.structures);
-  const hits = useMemo(() => findTowersInRow(spans, structures), [spans, structures]);
+  const allowM = useStore((s) => s.env.rowTriggerM);
+  const hits = useMemo(() => findTowersInRow(spans, structures, allowM), [spans, structures, allowM]);
   if (!hits.length) return null;
   return (
     <div className="row-warn">
       <b>⚠ Tower inside another line's ROW{hits.length > 1 ? ` (${hits.length}${hits.length >= 50 ? '+' : ''})` : ''}</b>
-      <span className="small">Move the tower so its centre is outside the other line's right-of-way.</span>
+      <span className="small">
+        {allowM > 0
+          ? `Move the tower so its centre is no more than ${allowM} m inside the other line's right-of-way.`
+          : "Move the tower so its centre is outside the other line's right-of-way."}
+      </span>
       {hits.slice(0, 5).map((o) => (
         <button key={o.structure} className="link" onClick={() => {
           const st = useStore.getState().structures[o.structure];

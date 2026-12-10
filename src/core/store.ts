@@ -32,7 +32,17 @@ export interface Env {
   centerline: boolean;
   /** Show each structure's name floating above it. */
   towerNames: boolean;
+  /**
+   * ROW sharing allowed (m): a tower centre may stand up to this far inside another
+   * line's ROW (measured in from the ROW edge) before it is blocked. 0 = any entry.
+   */
+  rowTriggerM: number;
   exaggeration: number;
+}
+
+const ROW_TRIGGER_KEY = 'phgrid.rowTriggerM';
+function loadRowTrigger(): number {
+  try { return Math.max(0, Number(localStorage.getItem(ROW_TRIGGER_KEY)) || 0); } catch { return 0; }
 }
 
 export type LinkCheck =
@@ -407,7 +417,7 @@ export const useStore = create<State>()((set, get) => ({
   showWelcome: true,
   env: {
     wind: 0.35, rain: false, clouds: true, shadows: true,
-    glow: true, flow: true, orbit: true, basemap: 'satellite', labels: true, row: true, centerline: true, towerNames: true, exaggeration: 1,
+    glow: true, flow: true, orbit: true, basemap: 'satellite', labels: true, row: true, centerline: true, towerNames: true, rowTriggerM: loadRowTrigger(), exaggeration: 1,
   },
   projects: boot.projects,
   projectId: boot.projectId,
@@ -481,7 +491,13 @@ export const useStore = create<State>()((set, get) => ({
     set({ voltage: v, chainFrom: null });
   },
 
-  setEnv: (p) => set({ env: { ...get().env, ...p } }),
+  setEnv: (p) => {
+    if (p.rowTriggerM != null) {
+      p = { ...p, rowTriggerM: Math.max(0, Number(p.rowTriggerM) || 0) };
+      try { localStorage.setItem(ROW_TRIGGER_KEY, String(p.rowTriggerM)); } catch { /* storage blocked */ }
+    }
+    set({ env: { ...get().env, ...p } });
+  },
 
   placeStructure: (s, builtAt = performance.now()) => {
     const id = newId('s');

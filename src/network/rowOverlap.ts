@@ -9,6 +9,8 @@ import type { Span, Structure } from '../core/types';
 // transmission line. Two lines' ROW corridors may overlap or cross; only a tower
 // centre inside another line's corridor counts. The spans a structure is part of
 // (its own line, or lines meeting at it) never count against it.
+// "ROW sharing allowed" (env.rowTriggerM) lets a tower centre stand up to that many
+// metres inside another line's ROW, measured in from the ROW edge, before it counts.
 
 export const rowHalf = (v: VoltageId) => VOLTAGES[v]?.rowHalfWidthM ?? 0;
 
@@ -38,7 +40,7 @@ function describe(sp: Span, structures: Record<string, Structure>) {
  * structure in `skip` (the structure itself and those it connects to) don't count.
  * Returns a warning or null.
  */
-export function pointRowProblem(p: LL, skip: Set<string>, spans: Record<string, Span>, structures: Record<string, Structure>): string | null {
+export function pointRowProblem(p: LL, skip: Set<string>, spans: Record<string, Span>, structures: Record<string, Structure>, allowM = 0): string | null {
   for (const sp of Object.values(spans)) {
     if (skip.has(sp.a) || skip.has(sp.b)) continue;
     const A = structures[sp.a];
@@ -46,10 +48,17 @@ export function pointRowProblem(p: LL, skip: Set<string>, spans: Record<string, 
     if (!A || !B) continue;
     const half = rowHalf(sp.voltage);
     if (far(p, A, B, half)) continue;
-    if (pointSegDist(p, A, B) < half) return `Tower centre inside the ROW of ${describe(sp, structures)}`;
+    const depth = half - pointSegDist(p, A, B);
+    if (triggers(depth, allowM)) return `Tower centre ${depth.toFixed(1)} m inside the ROW of ${describe(sp, structures)}${allowM > 0 ? ` – more than the ${allowM} m allowed` : ''}`;
   }
   return null;
 }
+
+/**
+ * How far in from the ROW edge a tower centre may stand before it counts (the
+ * "ROW sharing allowed" setting). 0 = any entry counts.
+ */
+const triggers = (depth: number, allowM: number) => depth > 0 && depth > allowM;
 
 export interface TowerInRow {
   structure: string;
@@ -58,7 +67,7 @@ export interface TowerInRow {
 }
 
 /** Existing structures whose centre stands inside another line's ROW. */
-export function findTowersInRow(spans: Record<string, Span>, structures: Record<string, Structure>, limit = 50): TowerInRow[] {
+export function findTowersInRow(spans: Record<string, Span>, structures: Record<string, Structure>, allowM = 0, limit = 50): TowerInRow[] {
   const out: TowerInRow[] = [];
   const list = Object.values(spans);
   for (const st of Object.values(structures)) {
@@ -69,10 +78,12 @@ export function findTowersInRow(spans: Record<string, Span>, structures: Record<
       const B = structures[sp.b];
       if (!A || !B) continue;
       const half = rowHalf(sp.voltage);
-      if (far(st, A, B, half) || pointSegDist(st, A, B) >= half) continue;
+      if (far(st, A, B, half)) continue;
+      const depth = half - pointSegDist(st, A, B);
+      if (!triggers(depth, allowM)) continue;
       out.push({
         structure: st.id, span: sp.id,
-        text: `${structureTag(st)} inside the ROW of ${structureTag(A)}–${structureTag(B)} (${VOLTAGES[sp.voltage].label})`,
+        text: `${structureTag(st)} ${depth.toFixed(1)} m inside the ROW of ${structureTag(A)}–${structureTag(B)} (${VOLTAGES[sp.voltage].label})`,
       });
       break;
     }

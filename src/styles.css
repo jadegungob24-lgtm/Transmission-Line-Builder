@@ -156,6 +156,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .lg.row { height: 7px; background: rgba(255, 0, 0, 0.1); border-top: 1px dashed rgba(255, 0, 0, 0.65); border-bottom: 1px dashed rgba(255, 0, 0, 0.65); border-radius: 1px; }
 .panel-toggles { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 6px; font-size: 12px; }
 .panel-toggles .toggle { padding: 3px 0; }
+.row-trigger { display: flex; align-items: center; gap: 6px; padding: 3px 0; cursor: help; }
+.row-trigger > span:first-child { flex: 1; }
+.row-trigger input { width: 56px; text-align: right; padding: 2px 4px; font-size: 12px; }
 .cl-legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; font-size: 11px; color: var(--muted); }
 .cl-legend span { display: inline-flex; align-items: center; gap: 3px; }
 .cl-dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; border: 1px solid rgba(255, 255, 255, 0.25); }

@@ -346,6 +346,7 @@ function NetworkPanel() {
           <div className="panel-toggles">
             <Toggle label="ROW corridor" v={env.row} on={(v) => setEnv({ row: v })} />
             <Toggle label="Centerline" v={env.centerline} on={(v) => setEnv({ centerline: v })} />
+            <Toggle label="Tower names" v={env.towerNames} on={(v) => setEnv({ towerNames: v })} />
           </div>
           <OverlayList />
           <div className="legend">

@@ -11,6 +11,7 @@ import { skyColors, SUN } from './environment';
 import { eyeAltitude, Navigation } from './navigation';
 import { attachOverlays } from './overlayLayer';
 import { attachSpanLabels } from './spanLabels';
+import { attachTowerLabels } from './towerLabels';
 import { DrawTools } from './drawTools';
 import { runtime } from './runtime';
 import { SceneLayer } from './sceneLayer';
@@ -210,6 +211,7 @@ export function MapView() {
     let ovTimer: number | undefined;
     let detachOverlays: (() => void) | undefined;
     let detachSpanLabels: (() => void) | undefined;
+    let detachTowerLabels: (() => void) | undefined;
     const pushOverview = () => {
       window.clearTimeout(ovTimer);
       ovTimer = window.setTimeout(() => {
@@ -262,6 +264,7 @@ export function MapView() {
       runtime.nav = nav;
       detachOverlays = attachOverlays(map);
       detachSpanLabels = attachSpanLabels(map);
+      detachTowerLabels = attachTowerLabels(map, layer);
       runtime.draw = new DrawTools(map);
       pushOverview();
       applyEnv();
@@ -286,6 +289,7 @@ export function MapView() {
       unsub();
       detachOverlays?.();
       detachSpanLabels?.();
+      detachTowerLabels?.();
       runtime.draw?.dispose();
       runtime.draw = undefined;
       window.clearTimeout(ovTimer);

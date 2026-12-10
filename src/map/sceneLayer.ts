@@ -229,6 +229,28 @@ export class SceneLayer implements CustomLayerInterface {
     return { x: ((x + 1) / 2) * c.clientWidth, y: ((1 - y) / 2) * c.clientHeight };
   }
 
+  /**
+   * Screen positions (CSS px) of the tops of the structures in view, for the
+   * floating name labels. Uses the last rendered frame's camera.
+   */
+  structureTops(): { id: string; x: number; y: number }[] {
+    const out: { id: string; x: number; y: number }[] = [];
+    if (!this.map) return out;
+    const c = this.map.getCanvas();
+    const W = c.clientWidth;
+    const H = c.clientHeight;
+    const v = new THREE.Vector3();
+    for (const [id, s] of this.structs) {
+      if (!s.mesh.visible) continue;
+      v.copy(s.mesh.position);
+      v.z += s.height * s.mesh.scale.z;
+      const p = this.project(v);
+      if (!p || p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > H + 40) continue;
+      out.push({ id, x: p.x, y: p.y });
+    }
+    return out;
+  }
+
   setHighlight(h: Highlight) {
     const a = this.highlight;
     if (a?.id === h?.id && a?.mode === h?.mode && a?.kind === h?.kind) return;

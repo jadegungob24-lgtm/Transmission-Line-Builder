@@ -531,3 +531,13 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); fon
 .ruler-item.on { background: rgba(61, 214, 255, 0.12); border-radius: 4px; }
 .ruler-sel-n { font-weight: 500; font-size: 11px; }
 .draw-panel .info-actions button.danger:disabled { opacity: 0.4; cursor: default; }
+
+/* structure names floating above the towers */
+.tower-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
+.tower-label {
+  position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform;
+  background: rgba(10, 16, 24, 0.78); border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 5px;
+  padding: 1px 6px; font-size: 11px; font-weight: 700; color: #fff; letter-spacing: 0.2px;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+}
+.tower-label.on { background: var(--accent); border-color: var(--accent); }

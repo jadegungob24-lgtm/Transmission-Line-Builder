@@ -101,6 +101,12 @@ insulator, coordinates, name, straighten) show live but stay unsaved until
 **Save** (or Enter); **Cancel**, closing the panel or selecting something else
 puts everything back, and unsaved changes are never autosaved.
 
+**Ruler, drawing and unstring (left toolbar):** the **Ruler** (L) measures a path
+click by click, with each segment's length and bearing and the total. **Draw** (P)
+adds lines, areas, rectangles and circles in a chosen colour and width, labelled with
+their length / area and kept per project in "My drawings". **Unstring** (K) removes
+the conductors of a clicked span and leaves both towers standing.
+
 **Undo / redo:** Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z), plus ↶ ↷ buttons on the left.
 Each action is one step (a whole move, a route, a straighten); discarded panel edits
 are not kept as steps.

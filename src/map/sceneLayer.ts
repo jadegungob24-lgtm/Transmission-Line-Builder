@@ -389,8 +389,10 @@ export class SceneLayer implements CustomLayerInterface {
 
   // ------------------------------------------------------------------ picking
 
-  pick(px: number, py: number, wantSpans = true): { kind: 'structure' | 'span'; id: string } | null {
+  /** `spansOnly`: ignore structures (the Unstring tool picks conductors only). */
+  pick(px: number, py: number, wantSpans = true, spansOnly = false): { kind: 'structure' | 'span'; id: string } | null {
     if (this.zoom < SHOW_3D_ZOOM) {
+      if (spansOnly) return null;
       // overview: pick nearest structure base
       let best: string | null = null;
       let bd = 10;
@@ -409,7 +411,7 @@ export class SceneLayer implements CustomLayerInterface {
     let bd = Infinity;
     const top = new THREE.Vector3();
     const side = new THREE.Vector3();
-    for (const [id, s] of this.structs) {
+    for (const [id, s] of spansOnly ? [] : this.structs) {
       if (s.mesh.userData.grow <= 0) continue;
       const base = s.mesh.position;
       const k = s.mesh.scale.x;

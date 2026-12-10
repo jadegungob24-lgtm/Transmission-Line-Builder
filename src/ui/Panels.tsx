@@ -75,16 +75,19 @@ export function SideTools() {
   const hist = useStore((s) => s.history);
   const tool = useStore((s) => s.tool);
   const setTool = useStore((s) => s.setTool);
-  const tools: { id: 'select' | 'move' | 'bulldoze'; label: string; key: string }[] = [
+  const tools: { id: 'select' | 'move' | 'bulldoze' | 'unstring' | 'ruler' | 'draw'; label: string; key: string }[] = [
     { id: 'select', label: 'Select / inspect', key: 'V' },
     { id: 'move', label: 'Move structure', key: 'M' },
     { id: 'bulldoze', label: 'Bulldozer', key: 'X' },
+    { id: 'unstring', label: 'Unstring: remove the conductors of a span, keep the towers', key: 'K' },
+    { id: 'ruler', label: 'Ruler: measure distances', key: 'L' },
+    { id: 'draw', label: 'Draw lines and shapes', key: 'P' },
   ];
   return (
     <div className="side">
       <div className="panel col">
         {tools.map((t) => (
-          <button key={t.id} className={`icon-btn ${tool === t.id ? 'on' : ''} ${t.id === 'bulldoze' ? 'danger' : ''}`} onClick={() => setTool(t.id)} title={`${t.label} (${t.key})`}>
+          <button key={t.id} className={`icon-btn ${tool === t.id ? 'on' : ''} ${t.id === 'bulldoze' ? 'danger' : ''}`} onClick={() => setTool(tool === t.id && t.id !== 'select' ? 'select' : t.id)} title={`${t.label} (${t.key})`}>
             <ToolIcon name={t.id} />
           </button>
         ))}

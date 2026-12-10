@@ -11,6 +11,7 @@ import { skyColors, SUN } from './environment';
 import { eyeAltitude, Navigation } from './navigation';
 import { attachOverlays } from './overlayLayer';
 import { attachSpanLabels } from './spanLabels';
+import { DrawTools } from './drawTools';
 import { runtime } from './runtime';
 import { SceneLayer } from './sceneLayer';
 
@@ -261,6 +262,7 @@ export function MapView() {
       runtime.nav = nav;
       detachOverlays = attachOverlays(map);
       detachSpanLabels = attachSpanLabels(map);
+      runtime.draw = new DrawTools(map);
       pushOverview();
       applyEnv();
     });
@@ -284,6 +286,8 @@ export function MapView() {
       unsub();
       detachOverlays?.();
       detachSpanLabels?.();
+      runtime.draw?.dispose();
+      runtime.draw = undefined;
       window.clearTimeout(ovTimer);
       cancelAnimationFrame(camRaf);
       nav?.dispose();

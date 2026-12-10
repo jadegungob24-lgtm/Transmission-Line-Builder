@@ -6,6 +6,7 @@ import { northUp, resetTilt, resetView } from './map/navigation';
 import { runtime, setView } from './map/runtime';
 import { NavWidget } from './ui/NavWidget';
 import { Hud, InfoPanel, Rain, Settings, SideTools, TopBar, Welcome } from './ui/Panels';
+import { DrawPanel } from './ui/DrawPanel';
 import { ImportDialog } from './ui/ImportDialog';
 import { ProfilePanel } from './ui/Profile';
 import { SchedulePanel } from './ui/Schedule';
@@ -102,6 +103,9 @@ export default function App() {
         case 'm': s.setTool('move'); break;
         case 'x': s.setTool('bulldoze'); break;
         case 'c': s.setTool('connect'); break;
+        case 'l': s.setTool(s.tool === 'ruler' ? 'select' : 'ruler'); break;
+        case 'k': s.setTool(s.tool === 'unstring' ? 'select' : 'unstring'); break;
+        case 'p': s.setTool(s.tool === 'draw' ? 'select' : 'draw'); break;
         case 'n': if (map) northUp(map); break;
         case 'u': if (map) resetTilt(map); break;
         case '/': e.preventDefault(); focusSearch(); break;
@@ -109,10 +113,12 @@ export default function App() {
         case '2': setView('iso'); break;
         case '3': setView('ground'); break;
         case 'enter':
+          if (runtime.draw?.finish()) break;
           if (editDirty(s) && !s.movingId) s.saveEdit();
           break;
         case 'delete':
         case 'backspace':
+          if (s.tool === 'ruler' || s.tool === 'draw') { runtime.draw?.undoPoint(); break; }
           if (s.multi.length > 1) s.removeStructures(s.multi);
           else if (s.selected?.kind === 'structure') s.removeStructure(s.selected.id);
           else if (s.selected?.kind === 'span') s.removeSpan(s.selected.id);
@@ -166,6 +172,7 @@ export default function App() {
       <Toolbar />
       <ProfilePanel />
       <ImportDialog />
+      <DrawPanel />
       {settings && <Settings onClose={() => setSettings(false)} />}
       {showWelcome && <Welcome onClose={() => set({ showWelcome: false })} />}
     </div>

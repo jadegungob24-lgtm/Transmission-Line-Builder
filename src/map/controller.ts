@@ -344,11 +344,34 @@ export class Controller {
 
   private update(px: number, py: number, p: LL) {
     const s = useStore.getState();
-    const hit = this.layer.pick(px, py, s.tool === 'select' || s.tool === 'bulldoze');
+    const hit = this.layer.pick(px, py, s.tool === 'select' || s.tool === 'bulldoze' || s.tool === 'unstring', s.tool === 'unstring');
     const hitSt = hit?.kind === 'structure' ? s.structures[hit.id] : null;
     this.map.getCanvas().style.cursor = hit ? 'pointer' : s.tool === 'select' ? '' : 'crosshair';
 
     switch (s.tool) {
+      case 'ruler':
+      case 'draw': {
+        // handled by DrawTools; keep the map free of ghosts and highlights
+        this.layer.setGhost(null);
+        this.layer.setHighlight(null);
+        this.map.getCanvas().style.cursor = 'crosshair';
+        this.msg(s.tool === 'ruler'
+          ? 'Ruler: click points to measure · double-click / Enter to finish · Backspace removes a point · Esc clears'
+          : 'Draw: click to add points · double-click / Enter to finish · Backspace removes a point · Esc cancels');
+        return;
+      }
+      case 'unstring': {
+        // conductors only: the towers stay
+        this.layer.setGhost(null);
+        this.layer.setHighlight(hit ? { ...hit, mode: 'delete' } : null);
+        if (hit) {
+          const sp = s.spans[hit.id];
+          const A = sp && s.structures[sp.a];
+          const B = sp && s.structures[sp.b];
+          this.msg(A && B ? `Click to unstring ${structureTag(A)} – ${structureTag(B)} (towers stay)` : 'Click to unstring this span');
+        } else this.msg('Unstring: click a span to remove its conductors · the towers stay');
+        return;
+      }
       case 'select': {
         this.layer.setGhost(null);
         this.layer.setHighlight(hit ? { ...hit, mode: 'hover' } : null);
@@ -460,7 +483,7 @@ export class Controller {
   private onClick = (e: MapMouseEvent) => {
     const s = useStore.getState();
     const p = e.lngLat;
-    const hit = this.layer.pick(e.point.x, e.point.y, s.tool === 'select' || s.tool === 'bulldoze');
+    const hit = this.layer.pick(e.point.x, e.point.y, s.tool === 'select' || s.tool === 'bulldoze' || s.tool === 'unstring', s.tool === 'unstring');
     const hitSt = hit?.kind === 'structure' ? s.structures[hit.id] : null;
 
     switch (s.tool) {
@@ -474,6 +497,9 @@ export class Controller {
       case 'bulldoze':
         if (hit?.kind === 'structure') s.removeStructure(hit.id);
         else if (hit?.kind === 'span') s.removeSpan(hit.id);
+        break;
+      case 'unstring':
+        if (hit?.kind === 'span') s.removeSpan(hit.id);
         break;
       case 'move':
         if (s.movingId) {
@@ -549,6 +575,8 @@ export class Controller {
 
   /** Right-click / Escape: step back out of the current action. */
   cancel() {
+    // ruler / draw: finish or clear what is in progress first
+    if (runtime.draw?.cancel()) return;
     const s = useStore.getState();
     if (s.movingId && s.moveOrigin) {
       s.patchStructure(s.movingId, { ...s.moveOrigin, elev: this.elev(s.moveOrigin) }, true);

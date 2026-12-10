@@ -28,6 +28,8 @@ export interface Overlay {
   visible: boolean;
   items: import('./kmlImport').OverlayItem[];
   bounds: [number, number, number, number];
+  /** Shapes drawn in the app with the Draw tool (not imported). */
+  drawn?: boolean;
 }
 
 export interface ProjectMeta {
@@ -48,7 +50,7 @@ export interface Span {
   builtAt: number;
 }
 
-export type Tool = 'select' | 'build' | 'connect' | 'route' | 'move' | 'bulldoze';
+export type Tool = 'select' | 'build' | 'connect' | 'route' | 'move' | 'bulldoze' | 'unstring' | 'ruler' | 'draw';
 
 export interface Selection {
   kind: 'structure' | 'span';

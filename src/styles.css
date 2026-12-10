@@ -501,3 +501,27 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); fon
 .span-tag i.up { color: #ffc27a; }
 .span-tag i.down { color: #8fd3ff; }
 .span-tag.bad { border-color: var(--bad); color: #ffb3aa; }
+
+/* ruler + draw */
+.draw-panel { position: absolute; left: 66px; top: 76px; z-index: 5; width: 300px; padding: 12px 14px; max-height: calc(100vh - 300px); overflow: auto; }
+.ruler-total { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; }
+.ruler-total b { font-size: 20px; color: #ffd23d; font-variant-numeric: tabular-nums; }
+.draw-modes { flex-wrap: wrap; margin-bottom: 4px; }
+.draw-modes button { background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; font-size: 12px; }
+.draw-modes button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.draw-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 12px; }
+.draw-row .muted { width: 48px; flex: none; }
+.draw-row input[type=range] { flex: 1; accent-color: var(--accent); }
+.draw-w { width: 30px; text-align: right; font-variant-numeric: tabular-nums; }
+.draw-colors { display: flex; gap: 5px; flex-wrap: wrap; }
+.swatch { width: 20px; height: 20px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25); padding: 0; }
+.swatch.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+.draw-fill { gap: 6px; cursor: pointer; }
+.draw-list { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; display: flex; flex-direction: column; gap: 3px; }
+.draw-item { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; text-decoration: none; color: var(--text); }
+.draw-item:hover { color: var(--accent); }
+.ruler-tag {
+  background: rgba(10, 16, 24, 0.88); border: 1px solid rgba(255, 210, 61, 0.55); border-radius: 6px; padding: 2px 6px;
+  font-size: 11.5px; font-weight: 700; color: #ffe9a0; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums;
+}
+.ruler-tag.total { background: #ffd23d; color: #111; border-color: #ffd23d; transform: translateY(-16px); }

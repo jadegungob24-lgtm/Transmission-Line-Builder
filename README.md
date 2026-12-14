@@ -120,13 +120,23 @@ another line's ROW are listed as a warning in the Network panel.
 toolbar: String Conductors (C), Unstring (K) and Auto Route (DC / SC lattice, steel
 poles, distribution), with the conductor spec of the current voltage.
 
-**Access roads (left toolbar, G):** click points to draw a road; clicking a
-structure attaches that vertex to it (it follows the structure when it moves).
-Double-click / Enter / Esc finishes. Click a road to select it: drag vertices to move
-them, drag a mid-point to add one, Alt+click a vertex to delete it, Delete removes the
-road. Each road has a name (AR-01 …), class (existing / proposed / temporary, each in
-its own colour and line style) and width (drawn to scale when zoomed in). Roads are
-saved with the project, undoable, and exported to Google Earth and DWG.
+**Access roads (left toolbar, G):** a route access map with three classifications,
+each with its own style: **existing access roads** (solid green), **proposed access
+roads** (dashed orange) and **existing public roads** (barangay / municipal / national,
+solid grey). Click points to draw a road; a click on a structure attaches that vertex
+(it follows the structure), and vertices snap to other roads' vertices and centrelines
+(Shift+click a road to branch off it). Double-click / Enter / Esc finishes. Select a
+road to drag its vertices, drag a mid-point to add one, Alt+click a vertex to delete
+it, or Delete the road. Each road has an ID (AR-01 …), name, classification, width,
+start and end structure, remarks (kept with the road, not drawn) and a length measured
+on the WGS 84 ellipsoid (Vincenty). The manager panel lists every road (ID, name,
+class, length, width, connected structures) with zoom-to, edit, show / hide and
+delete; a legend on the map toggles each classification. Roads are part of undo /
+redo and the project save, appear in the Structure List ("Access roads" column), the
+Excel export (Access Roads sheet), the DWG (a layer per classification) and Google
+Earth (an Access Roads folder with a sub-folder per classification, in the same
+colours). Google Earth .kmz / .kml lines can be imported as roads: folder names set the
+classification and road ends near a structure are connected to it.
 
 **Diving structure:** a low steel portal gantry used in pairs to take a line under
 an existing transmission line: the conductors come down from the towers on strain

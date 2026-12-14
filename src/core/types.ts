@@ -52,7 +52,8 @@ export interface Span {
 
 export type Tool = 'select' | 'build' | 'connect' | 'route' | 'move' | 'bulldoze' | 'unstring' | 'ruler' | 'draw' | 'road';
 
-export type RoadClass = 'existing' | 'proposed' | 'temporary';
+/** existing = existing access road · proposed = proposed access road · public = existing public road. */
+export type RoadClass = 'existing' | 'proposed' | 'public';
 
 /** A road vertex. `st` = attached to that structure: the vertex follows it. */
 export interface RoadPt {
@@ -72,6 +73,10 @@ export interface Road {
   /** Carriageway width (m). */
   widthM: number;
   pts: RoadPt[];
+  /** Notes kept with the road (shown in the list, not on the map). */
+  remarks?: string;
+  /** Hidden on the map (still listed, saved and exported). */
+  hidden?: boolean;
 }
 
 export interface Selection {

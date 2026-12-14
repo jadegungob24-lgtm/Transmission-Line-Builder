@@ -2,8 +2,8 @@ import { DEF_BY_ID } from '../catalog/structures';
 import { VOLTAGES } from '../catalog/voltages';
 import { distanceM, offsetLL } from './geo';
 import { buildRowCorridorsGeo } from './row';
-import { pathLengthM, ROAD_STYLE } from './roads';
-import { roadPath, roadTag, structureTag } from './store';
+import { fmtRoadLen, pathLengthM, roadConnections, roadId, ROAD_CLASSES, ROAD_STYLE } from './roads';
+import { roadPath, structureTag } from './store';
 import type { Road, RoadClass, Span, Structure } from './types';
 
 // Google Earth export: every structure as a pin named with its designation (T-001,
@@ -46,7 +46,7 @@ export function buildKml(project: string, structures: Record<string, Structure>,
     `<Style id="pp"><IconStyle><color>ff3dd2ff</color><scale>0.6</scale><Icon><href>${STATION_ICON}</href></Icon></IconStyle><LabelStyle><scale>0.6</scale></LabelStyle>${NAME_ONLY}</Style>`,
     `<Style id="ds"><IconStyle><color>${kmlColor('#e8b730')}</color><scale>0.8</scale><Icon><href>${DIVING_ICON}</href></Icon></IconStyle><LabelStyle><scale>0.6</scale></LabelStyle>${NAME_ONLY}</Style>`,
     ...(Object.entries(ROAD_STYLE) as [RoadClass, (typeof ROAD_STYLE)[RoadClass]][]).map(([k, r]) =>
-      `<Style id="road-${k}"><LineStyle><color>${kmlColor(r.color)}</color><width>${k === 'existing' ? 2.5 : 3}</width></LineStyle></Style>`),
+      `<Style id="road-${k}"><LineStyle><color>${kmlColor(r.color)}</color><width>${r.kmlWidth}</width></LineStyle></Style>`),
     `<Style id="ss-area"><LineStyle><color>ffffffff</color><width>1.2</width></LineStyle><PolyStyle><color>33ffffff</color><outline>1</outline></PolyStyle></Style>`,
   );
 
@@ -127,16 +127,35 @@ export function buildKml(project: string, structures: Record<string, Structure>,
       );
     });
 
-  const roadMarks = Object.values(roads)
-    .sort((a, b) => a.no - b.no)
-    .map((r) => {
-      const coords = roadPath(r, structures).map((q) => `${q.lng.toFixed(8)},${q.lat.toFixed(8)},0`).join(' ');
-      return (
-        `<Placemark><name>${esc(roadTag(r))}</name><styleUrl>#road-${r.cls}</styleUrl>` +
-        `<description>${esc(`${ROAD_STYLE[r.cls].label} · ${r.widthM} m wide · ${(pathLengthM(roadPath(r, structures)) / 1000).toFixed(3)} km`)}</description>` +
-        `<LineString><tessellate>1</tessellate><altitudeMode>clampToGround</altitudeMode><coordinates>${coords}</coordinates></LineString></Placemark>`
-      );
-    });
+  // Access roads: one folder per classification, each road with its class style and
+  // its properties as ExtendedData (read back by the road import).
+  const roadFolders = ROAD_CLASSES.map((cls) => {
+    const marks = Object.values(roads)
+      .filter((r) => r.cls === cls)
+      .sort((a, b) => a.no - b.no)
+      .map((r) => {
+        const path = roadPath(r, structures);
+        const conn = roadConnections(r, structures);
+        const data: [string, string][] = [
+          ['Road ID', roadId(r)],
+          ['Road name', r.name ?? ''],
+          ['Classification', ROAD_STYLE[r.cls].label],
+          ['Width (m)', String(r.widthM)],
+          ['Length', fmtRoadLen(pathLengthM(path))],
+          ['Start', conn.start ? structureTag(conn.start) : ''],
+          ['End', conn.end ? structureTag(conn.end) : ''],
+          ...(r.remarks ? [['Remarks', r.remarks] as [string, string]] : []),
+        ];
+        const coords = path.map((q) => `${q.lng.toFixed(8)},${q.lat.toFixed(8)},0`).join(' ');
+        return (
+          `<Placemark><name>${esc(r.name ? `${roadId(r)} ${r.name}` : roadId(r))}</name><styleUrl>#road-${r.cls}</styleUrl>` +
+          `<description>${esc(`${ROAD_STYLE[r.cls].label} · ${r.widthM} m wide · ${fmtRoadLen(pathLengthM(path))}`)}</description>` +
+          `<ExtendedData>${data.map(([k, v]) => `<Data name="${esc(k)}"><value>${esc(v)}</value></Data>`).join('')}</ExtendedData>` +
+          `<LineString><tessellate>1</tessellate><altitudeMode>clampToGround</altitudeMode><coordinates>${coords}</coordinates></LineString></Placemark>`
+        );
+      });
+    return marks.length ? `<Folder><name>${ROAD_STYLE[cls].plural}</name><open>1</open>${marks.join('')}</Folder>` : '';
+  }).filter(Boolean);
 
   return (
     `<?xml version="1.0" encoding="UTF-8"?>\n` +
@@ -148,7 +167,7 @@ export function buildKml(project: string, structures: Record<string, Structure>,
     (centerlines.length ? `<Folder><name>Centerline</name><open>1</open>${centerlines.join('')}</Folder>` : '') +
     (lines.length ? `<Folder><name>Lines</name>${lines.join('')}</Folder>` : '') +
     (corridors.length ? `<Folder><name>ROW Corridor</name><open>1</open>${corridors.join('')}</Folder>` : '') +
-    (roadMarks.length ? `<Folder><name>Access Roads</name><open>1</open>${roadMarks.join('')}</Folder>` : '') +
+    (roadFolders.length ? `<Folder><name>Access Roads</name><open>1</open>${roadFolders.join('')}</Folder>` : '') +
     `</Document></kml>`
   );
 }

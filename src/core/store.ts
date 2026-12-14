@@ -4,7 +4,18 @@ import { VOLTAGES, VoltageId } from '../catalog/voltages';
 import { computeNetwork, neighbours, NetworkInfo } from '../network/connectivity';
 import { bearingDeg, distanceM, enuOffset, LL, offsetLL } from './geo';
 import { CrsId, isCrsId, setActiveCrs } from './crs';
+import { migrateRoadClass, roadId, ROAD_CLASSES } from './roads';
 import type { Overlay, ProjectMeta, Road, RoadClass, Selection, Span, Structure, Tool } from './types';
+
+const ROAD_VIS_KEY = 'phgrid.roadVis';
+function loadRoadVis(): Record<RoadClass, boolean> {
+  try {
+    const d = JSON.parse(localStorage.getItem(ROAD_VIS_KEY) ?? '{}');
+    return Object.fromEntries(ROAD_CLASSES.map((c) => [c, d[c] !== false])) as Record<RoadClass, boolean>;
+  } catch {
+    return { existing: true, proposed: true, public: true };
+  }
+}
 
 const D2R = Math.PI / 180;
 /** Single-network save used before projects existed; migrated into the first project. */
@@ -61,6 +72,11 @@ interface State {
   addRoad: (r: Omit<Road, 'id' | 'no'>) => string;
   patchRoad: (id: string, p: Partial<Omit<Road, 'id'>>) => void;
   removeRoad: (id: string) => void;
+  /** Which road classifications are shown on the map (legend toggles; a view setting). */
+  roadVis: Record<RoadClass, boolean>;
+  setRoadVis: (c: RoadClass, on: boolean) => void;
+  /** Add several roads in one step (KML import). */
+  addRoads: (rs: Omit<Road, 'id' | 'no'>[]) => void;
   /** Coordinate reference system the project shows and exports Easting / Northing in. */
   crs: CrsId;
   setCrs: (c: CrsId) => void;
@@ -285,7 +301,6 @@ function sanitize(d: any): NetData {
   }
   // access roads and the coordinate system came later: older saves have neither
   const roads: Record<string, Road> = {};
-  const CLS: RoadClass[] = ['existing', 'proposed', 'temporary'];
   let rn = 1;
   for (const r of Object.values<any>(d.roads ?? {})) {
     if (!r || typeof r.id !== 'string' || !Array.isArray(r.pts)) continue;
@@ -294,18 +309,22 @@ function sanitize(d: any): NetData {
       .map((q: any) => ({ lng: +q.lng, lat: +q.lat, ...(typeof q.st === 'string' && structures[q.st] ? { st: q.st } : {}) }));
     if (pts.length < 2) continue;
     roads[r.id] = {
-      id: r.id, no: r.no > 0 ? r.no : rn, cls: CLS.includes(r.cls) ? r.cls : 'proposed',
-      widthM: isFinite(r.widthM) && r.widthM > 0 ? Math.min(50, +r.widthM) : 4, pts,
+      id: r.id, no: r.no > 0 ? r.no : rn, cls: migrateRoadClass(r.cls),
+      widthM: isFinite(r.widthM) && r.widthM > 0 ? Math.min(60, +r.widthM) : 4, pts,
       ...(typeof r.name === 'string' && r.name.trim() ? { name: r.name.trim().slice(0, MAX_NAME) } : {}),
+      ...(typeof r.remarks === 'string' && r.remarks.trim() ? { remarks: r.remarks.slice(0, MAX_REMARKS) } : {}),
+      ...(r.hidden === true ? { hidden: true } : {}),
     };
     rn = Math.max(rn, roads[r.id].no) + 1;
   }
   return { structures, spans, roads, crs: isCrsId(d.crs) ? d.crs : 'auto' };
 }
 
-/** The access road's name: the one given, or its number (AR-01 …). */
+export const MAX_REMARKS = 500;
+
+/** The access road's label: its name if it has one, else its ID (AR-01 …). */
 export function roadTag(r: Road): string {
-  return r.name?.trim() || `AR-${String(r.no).padStart(2, '0')}`;
+  return r.name?.trim() || roadId(r);
 }
 
 /** A road's points, with vertices attached to a structure following that structure. */
@@ -393,8 +412,26 @@ export const useStore = create<State>()((set, get) => ({
     if (!r) return;
     const next: Road = { ...r, ...p };
     if (p.name !== undefined) next.name = p.name?.trim().slice(0, MAX_NAME) || undefined;
+    if (p.remarks !== undefined) next.remarks = p.remarks?.slice(0, MAX_REMARKS) || undefined;
+    if (p.hidden === false) delete next.hidden;
     if (next.pts.length < 2) return;
     set({ roads: { ...get().roads, [id]: next } });
+  },
+  roadVis: loadRoadVis(),
+  setRoadVis: (c, on) => {
+    const roadVis = { ...get().roadVis, [c]: on };
+    try { localStorage.setItem(ROAD_VIS_KEY, JSON.stringify(roadVis)); } catch { /* storage blocked */ }
+    set({ roadVis });
+  },
+  addRoads: (rs) => {
+    if (!rs.length) return;
+    let no = Object.values(get().roads).reduce((m, x) => Math.max(m, x.no), 0);
+    const roads = { ...get().roads };
+    for (const r of rs) {
+      const id = newId('r');
+      roads[id] = { ...r, id, no: ++no };
+    }
+    set({ roads });
   },
   removeRoad: (id) => {
     if (!get().roads[id]) return;

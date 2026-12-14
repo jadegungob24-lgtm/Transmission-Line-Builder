@@ -7,7 +7,8 @@ import { buildNgcpWorkbookSheets } from '../core/excel';
 import { buildKmz } from '../core/kmz';
 import { CRS_BY_ID, CRS_LIST, CrsId, crsTitle, enProblem, projectLL, unprojectEN } from '../core/crs';
 import { autoTag, MAX_NAME, nameProblem, structureTag, useStore } from '../core/store';
-import type { Span, Structure } from '../core/types';
+import { roadId, roadsByStructure } from '../core/roads';
+import type { Road, Span, Structure } from '../core/types';
 import { angleRemark, lineAngle, neighbours } from '../network/connectivity';
 import { runtime } from '../map/runtime';
 import { openKmlImport } from './ImportDialog';
@@ -38,10 +39,13 @@ export interface ScheduleRow {
   heading: number;
   angle: number | null;
   links: string;
+  /** Access roads connected to the structure (AR-01, AR-03 …). */
+  roads: string;
   remark: string | null;
 }
 
-export function scheduleRows(structures: Record<string, Structure>, spans: Record<string, Span>, exaggeration: number, crs: CrsId = 'auto'): ScheduleRow[] {
+export function scheduleRows(structures: Record<string, Structure>, spans: Record<string, Span>, exaggeration: number, crs: CrsId = 'auto', roads: Record<string, Road> = {}): ScheduleRow[] {
+  const byStructure = roadsByStructure(roads);
   return Object.values(structures)
     .sort((a, b) => (a.no ?? 0) - (b.no ?? 0))
     .map((st) => {
@@ -73,6 +77,7 @@ export function scheduleRows(structures: Record<string, Structure>, spans: Recor
         heading: st.rotation,
         angle,
         links,
+        roads: (byStructure[st.id] ?? []).map(roadId).join(', '),
         remark: angleRemark(st, angle),
       };
     });
@@ -84,7 +89,7 @@ const safeName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Proj
 export async function exportScheduleXlsx() {
   const s = useStore.getState();
   const project = s.projects.find((p) => p.id === s.projectId)?.name ?? 'Project';
-  const sheets = buildNgcpWorkbookSheets(project, s.structures, s.spans, s.env.exaggeration);
+  const sheets = buildNgcpWorkbookSheets(project, s.structures, s.spans, s.env.exaggeration, s.roads);
   await writeXlsxFile(sheets as Parameters<typeof writeXlsxFile>[0], {
     fontFamily: 'Calibri',
     fontSize: 10,
@@ -133,7 +138,8 @@ export function SchedulePanel({ onClose }: { onClose: () => void }) {
   const multi = useStore((s) => s.multi);
   const project = useStore((s) => s.projects.find((p) => p.id === s.projectId)?.name ?? '');
   const crs = useStore((s) => s.crs);
-  const rows = useMemo(() => scheduleRows(structures, spans, ex, crs), [structures, spans, ex, crs]);
+  const roads = useStore((s) => s.roads);
+  const rows = useMemo(() => scheduleRows(structures, spans, ex, crs, roads), [structures, spans, ex, crs, roads]);
   const outsideCount = useMemo(() => rows.filter((r) => r.outside).length, [rows]);
   const [busy, setBusy] = useState(false);
   const [dwgBusy, setDwgBusy] = useState(false);
@@ -247,7 +253,7 @@ export function SchedulePanel({ onClose }: { onClose: () => void }) {
             <thead>
               <tr>
                 <th>No.</th><th>Type</th><th>Voltage</th><th title={crsTitle(crs)}>Zone</th><th className="r">Easting (m)</th><th className="r">Northing (m)</th>
-                <th className="r">Elev. (m)</th><th className="r">Height (m)</th><th className="r">Insulator (m)</th><th className="r">Heading</th><th className="r">Angle</th><th>Connected to</th><th>Remarks</th>
+                <th className="r">Elev. (m)</th><th className="r">Height (m)</th><th className="r">Insulator (m)</th><th className="r">Heading</th><th className="r">Angle</th><th>Connected to</th><th title="Access roads connected to the structure">Access roads</th><th>Remarks</th>
               </tr>
             </thead>
             <tbody>
@@ -344,6 +350,7 @@ export function SchedulePanel({ onClose }: { onClose: () => void }) {
                   <td className="r">{r.heading.toFixed(0)}°</td>
                   <td className={`r${r.remark ? ' bad' : ''}`}>{r.angle == null ? '—' : `${r.angle.toFixed(1)}°`}</td>
                   <td className="links">{r.links}</td>
+                  <td className="links">{r.roads || <span className="muted">—</span>}</td>
                   <td className="remark-cell">{r.remark ? <span className="bad">⚠ {r.remark}</span> : <span className="muted">—</span>}</td>
                 </tr>
                 );

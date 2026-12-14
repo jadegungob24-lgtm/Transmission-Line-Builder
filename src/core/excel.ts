@@ -4,8 +4,9 @@ import { VOLTAGES, type VoltageId } from '../catalog/voltages';
 import { bearingDeg, distanceM } from './geo';
 import { crsTitle, projectLL } from './crs';
 import { traceAlignmentChains } from './row';
-import { structureTag } from './store';
-import type { Span, Structure } from './types';
+import { pathLengthM, roadConnections, roadId, ROAD_STYLE } from './roads';
+import { roadPath, structureTag } from './store';
+import type { Road, Span, Structure } from './types';
 import { angleRemark, lineAngle, neighbours } from '../network/connectivity';
 
 // NGCP-format Tower Schedule & Bill of Materials Excel (.xlsx) builder.
@@ -621,6 +622,33 @@ function buildReferenceSheet(
   };
 }
 
+/** Access Roads sheet: one row per road with its classification, size and connections. */
+function buildRoadSheet(roads: Record<string, Road>, structures: Record<string, Structure>): Sheet<unknown> {
+  const head = (v: string): Cell => headCell(v);
+  const data: SheetData = [
+    ['Road ID', 'Road name', 'Classification', 'Width (m)', 'Length (m)', 'Start', 'End', 'Connected structures', 'Points', 'Remarks'].map(head),
+  ];
+  for (const r of Object.values(roads).sort((a, b) => a.no - b.no)) {
+    const c = roadConnections(r, structures);
+    data.push([
+      strCell(roadId(r), { fontWeight: 'bold' }),
+      strCell(r.name ?? '', { align: 'left' }),
+      strCell(ROAD_STYLE[r.cls].label, { textColor: r.cls === 'existing' ? '#1E7B32' : r.cls === 'proposed' ? '#C05A00' : '#555555' }),
+      numCell(r.widthM, '0.0'),
+      numCell(pathLengthM(roadPath(r, structures)), '#,##0.00'),
+      strCell(c.start ? structureTag(c.start) : '—'),
+      strCell(c.end ? structureTag(c.end) : '—'),
+      strCell(c.all.map((s) => structureTag(s)).join(', ') || '—', { align: 'left' }),
+      numCell(r.pts.length, '0', { align: 'center' }),
+      strCell(r.remarks ?? '', { align: 'left', wrap: true }),
+    ]);
+  }
+  return {
+    data, sheet: 'Access Roads', orientation: 'landscape', stickyRowsCount: 1,
+    columns: [{ width: 10 }, { width: 28 }, { width: 22 }, { width: 10 }, { width: 12 }, { width: 10 }, { width: 10 }, { width: 28 }, { width: 8 }, { width: 40 }],
+  };
+}
+
 /**
  * Build the complete workbook sheets array for `writeXlsxFile(...)`.
  * Exports each contiguous alignment chain as an NGCP Tower Schedule sheet with
@@ -631,6 +659,7 @@ export function buildNgcpWorkbookSheets(
   structures: Record<string, Structure>,
   spans: Record<string, Span>,
   exaggeration: number,
+  roads: Record<string, Road> = {},
 ): Sheet<unknown>[] {
   const chains = traceAlignmentChains(structures, spans);
   const usedNames = new Set<string>();
@@ -660,6 +689,12 @@ export function buildNgcpWorkbookSheets(
   const refSheet = buildReferenceSheet(structures, spans, exaggeration);
   refSheet.sheet = sanitizeSheetName(refSheet.sheet ?? 'Coordinates & Spans', usedNames);
   sheets.push(refSheet);
+
+  if (Object.keys(roads).length) {
+    const rs = buildRoadSheet(roads, structures);
+    rs.sheet = sanitizeSheetName('Access Roads', usedNames);
+    sheets.push(rs);
+  }
 
   return sheets;
 }

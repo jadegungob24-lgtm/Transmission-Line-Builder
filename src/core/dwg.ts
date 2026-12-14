@@ -20,7 +20,8 @@ import { VOLTAGES, type VoltageId } from '../catalog/voltages';
 import { distanceM } from './geo';
 import { crsTitle, projectLL } from './crs';
 import { buildRowCorridorsPlan } from './row';
-import { roadPath, roadTag } from './store';
+import { roadPath } from './store';
+import { fmtRoadLen, pathLengthM, roadId, ROAD_STYLE } from './roads';
 import { structureTag } from './store';
 import type { Road, Span, Structure } from './types';
 
@@ -290,9 +291,18 @@ export function buildDwgBytes(
   // 4. Access roads: one polyline each on their own layer, labelled with name, class and width
   const roadList = Object.values(roads).sort((a, b) => a.no - b.no);
   if (roadList.length) {
-    const roadLayer = addLayer(doc, 'TL_ACCESS_ROADS', new Color(30));
-    const roadLblLayer = addLayer(doc, 'TL_ACCESS_ROAD_LABELS', new Color(30));
+    // one layer per classification, coloured like the map (green / orange / grey)
+    const ACI = { existing: 3, proposed: 30, public: 8 } as const;
+    const LAYER = { existing: 'TL_ROAD_EXISTING_ACCESS', proposed: 'TL_ROAD_PROPOSED_ACCESS', public: 'TL_ROAD_EXISTING_PUBLIC' } as const;
+    const layers = new Map<string, Layer>();
+    const layerFor = (cls: keyof typeof ACI) => {
+      let l = layers.get(cls);
+      if (!l) { l = addLayer(doc, LAYER[cls], new Color(ACI[cls])); layers.set(cls, l); }
+      return l;
+    };
+    const roadLblLayer = addLayer(doc, 'TL_ROAD_LABELS', new Color(7));
     for (const r of roadList) {
+      const roadLayer = layerFor(r.cls);
       const xy = roadPath(r, structures).map((p) => projectLL(p.lng, p.lat));
       const poly = new LwPolyline(xy.map((p) => new LwPolylineVertex(new XY(p.easting, p.northing))));
       poly.isClosed = false;
@@ -305,7 +315,7 @@ export function buildDwgBytes(
       let angle = Math.atan2(b.northing - a.northing, b.easting - a.easting);
       if (angle > Math.PI / 2) angle -= Math.PI;
       if (angle < -Math.PI / 2) angle += Math.PI;
-      const t = new TextEntity(`${roadTag(r)} · ${r.cls.toUpperCase()} ACCESS ROAD · ${r.widthM} m WIDE`);
+      const t = new TextEntity(`${roadId(r)}${r.name ? ` ${r.name}` : ''} · ${ROAD_STYLE[r.cls].label.toUpperCase()} · ${r.widthM} m WIDE · ${fmtRoadLen(pathLengthM(roadPath(r, structures)))}`);
       t.insertPoint = new XYZ((a.easting + b.easting) / 2, (a.northing + b.northing) / 2 + 4, 0);
       t.height = 4.5;
       t.rotation = angle;

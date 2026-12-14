@@ -594,3 +594,36 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); fon
 .road-handle { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid #0b1220; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6); pointer-events: none; }
 .road-handle.att { background: #39c98a; }
 .road-handle.mid { width: 8px; height: 8px; background: rgba(255, 255, 255, 0.6); border-width: 1.5px; }
+
+/* access roads: legend on the map, manager table, import */
+.road-legend-map { position: absolute; left: 10px; bottom: 30px; z-index: 3; padding: 7px 10px 6px; min-width: 196px; font-size: 11.5px; }
+.road-legend-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; }
+.road-legend-head .link { font-weight: 600; color: var(--text); font-size: 12px; }
+.road-legend-head .link:last-child { color: var(--accent); font-weight: 500; font-size: 11px; }
+.road-legend-row { display: flex; align-items: center; gap: 7px; padding: 2px 0; cursor: pointer; }
+.road-legend-row input { margin: 0; }
+.road-legend-row.off .road-swatch, .road-legend-row.off .road-legend-name { opacity: 0.35; }
+.road-legend-name { flex: 1; }
+.road-swatch { flex: none; vertical-align: middle; }
+.road-panel { width: 470px; }
+.road-panel textarea.road-remarks { flex: 1; min-width: 0; font: inherit; font-size: 12px; padding: 4px 5px; resize: vertical; }
+.road-panel .road-remarks-row { align-items: flex-start; }
+.road-table-wrap { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 6px; }
+.road-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.road-table th { text-align: left; font-weight: 600; color: var(--muted); padding: 3px 4px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.road-table td { padding: 3px 4px; border-bottom: 1px solid rgba(255, 255, 255, 0.05); white-space: nowrap; }
+.road-table th.r, .road-table td.r { text-align: right; }
+.road-table tbody tr { cursor: pointer; }
+.road-table tbody tr:hover { background: rgba(255, 255, 255, 0.05); }
+.road-table tbody tr.on { background: rgba(61, 214, 255, 0.14); }
+.road-table tbody tr.dim td:not(:first-child) { opacity: 0.45; }
+.road-table td input { margin: 0; }
+.road-cell-name, .road-cell-conn { max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
+.road-import { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
+.road-import-list { max-height: 220px; overflow: auto; margin: 6px 0; }
+.road-import-row { display: flex; align-items: center; gap: 6px; padding: 2px 0; font-size: 12px; }
+.road-import-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.road-import-row select { flex: none; width: 150px; font-size: 11.5px; }
+/* the bottom toolbar spans the whole width on narrower screens: keep the legend above it */
+@media (max-width: 1500px) { .road-legend-map { bottom: 205px; } }
+.road-panel { max-height: calc(100vh - 370px); }

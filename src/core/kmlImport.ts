@@ -40,7 +40,7 @@ export async function readKmlDrawing(file: File): Promise<KmlDrawing> {
   return parseKmlDrawing(text, file.name.replace(/\.(kmz|kml)$/i, ''));
 }
 
-async function kmlFromKmz(buf: Uint8Array): Promise<string> {
+export async function kmlFromKmz(buf: Uint8Array): Promise<string> {
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   let eocd = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {

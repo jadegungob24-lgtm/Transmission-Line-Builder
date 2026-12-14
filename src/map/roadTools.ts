@@ -1,9 +1,9 @@
 import maplibregl, { GeoJSONSource, Map as MLMap, MapMouseEvent } from 'maplibre-gl';
 import { create } from 'zustand';
 import { LL } from '../core/geo';
-import { ROAD_STYLE, ROAD_WIDTH, pathLengthM } from '../core/roads';
+import { fmtRoadLen, ROAD_STYLE, ROAD_WIDTH, pathLengthM, roadId } from '../core/roads';
 import { roadPath, roadTag, structureTag, useHud, useStore } from '../core/store';
-import type { RoadClass, RoadPt } from '../core/types';
+import type { Road, RoadClass, RoadPt } from '../core/types';
 import { runtime } from './runtime';
 
 // Access Road tool (G).
@@ -32,9 +32,10 @@ const ll = (p: LL) => [p.lng, p.lat];
 // a few pixels when zoomed out so the road stays visible.
 function widthExpr(extra: number): maplibregl.ExpressionSpecification {
   const w: maplibregl.ExpressionSpecification = ['get', 'w'];
-  const at = (z: number, min: number): maplibregl.ExpressionSpecification =>
-    ['+', extra, ['max', min, ['*', w, 2 ** z / 153000]]];
-  return ['interpolate', ['exponential', 2], ['zoom'], 8, at(8, 1.5), 13, at(13, 2.5), 16, at(16, 3), 18, at(18, 3), 20, at(20, 3), 22, at(22, 3)];
+  const mn: maplibregl.ExpressionSpecification = ['get', 'mn'];
+  const at = (z: number, k: number): maplibregl.ExpressionSpecification =>
+    ['+', extra, ['max', ['*', mn, k], ['*', w, 2 ** z / 153000]]];
+  return ['interpolate', ['exponential', 2], ['zoom'], 8, at(8, 0.6), 13, at(13, 1), 16, at(16, 1.15), 18, at(18, 1.15), 20, at(20, 1.15), 22, at(22, 1.15)];
 }
 
 export class RoadTools {
@@ -62,7 +63,7 @@ export class RoadTools {
     map.addLayer({
       id: 'roads-casing', type: 'line', source: 'roads',
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': '#1a1a1a', 'line-opacity': 0.75, 'line-width': widthExpr(3) },
+      paint: { 'line-color': '#101418', 'line-opacity': 0.6, 'line-width': widthExpr(2.5) },
     }, before);
     map.addLayer({
       id: 'roads-line', type: 'line', source: 'roads', filter: ['!=', ['get', 'dash'], true],
@@ -72,7 +73,7 @@ export class RoadTools {
     map.addLayer({
       id: 'roads-dash', type: 'line', source: 'roads', filter: ['==', ['get', 'dash'], true],
       layout: { 'line-cap': 'butt', 'line-join': 'round' },
-      paint: { 'line-color': ['get', 'c'], 'line-width': widthExpr(0), 'line-dasharray': [2, 1.4] },
+      paint: { 'line-color': ['get', 'c'], 'line-width': widthExpr(0), 'line-dasharray': [2.4, 1.6] },
     }, before);
     // the road being drawn, and the handles of the selected road
     map.addLayer({
@@ -102,7 +103,7 @@ export class RoadTools {
         this.cursor = null;
         if (s.tool !== 'road' && s.roadSel) useStore.setState({ roadSel: null });
       }
-      if (s.roads !== p.roads || s.roadSel !== p.roadSel || s.tool !== p.tool || s.structures !== p.structures) this.redraw();
+      if (s.roads !== p.roads || s.roadSel !== p.roadSel || s.tool !== p.tool || s.structures !== p.structures || s.roadVis !== p.roadVis) this.redraw();
     });
     this.unsubDraft = useRoadDraft.subscribe(() => this.redrawEdit());
     this.redraw();
@@ -186,7 +187,7 @@ export class RoadTools {
     const s = useStore.getState();
     let best: string | null = null;
     let bd = Infinity;
-    for (const r of Object.values(s.roads)) {
+    for (const r of this.visibleRoads()) {
       const q = roadPath(r, s.structures).map((p) => this.map.project([p.lng, p.lat]));
       const mpp = this.metresPerPixel();
       const tol = Math.max(10, r.widthM / mpp / 2 + 4);
@@ -219,19 +220,63 @@ export class RoadTools {
 
   // ------------------------------------------------------------ input
 
-  private pointAt(e: MapMouseEvent): RoadPt {
-    const st = this.structureAt(e.point);
-    const S = st ? useStore.getState().structures[st] : null;
-    return S ? { lng: S.lng, lat: S.lat, st: S.id } : { lng: e.lngLat.lng, lat: e.lngLat.lat };
+  /** Roads drawn on the map (not hidden one by one or by their classification). */
+  private visibleRoads(): Road[] {
+    const s = useStore.getState();
+    return Object.values(s.roads).filter((r) => !r.hidden && s.roadVis[r.cls]);
   }
+
+  /**
+   * Where a click / drag lands, snapped: onto a structure (the vertex is attached to
+   * it), else onto a vertex of another road (12 px), else onto another road's
+   * centreline (8 px), else the ground under the cursor. `skip` = the road being edited.
+   */
+  private pointAt(e: MapMouseEvent, skip?: string): RoadPt {
+    const st = this.structureAt(e.point);
+    const s = useStore.getState();
+    const S = st ? s.structures[st] : null;
+    if (S) { this.snapKind = 'structure'; return { lng: S.lng, lat: S.lat, st: S.id }; }
+    let best: { p: RoadPt; d: number } | null = null;
+    for (const r of this.visibleRoads()) {
+      if (r.id === skip) continue;
+      const path = roadPath(r, s.structures);
+      const q = path.map((p) => this.map.project([p.lng, p.lat]));
+      q.forEach((v, i) => {
+        const d = Math.hypot(v.x - e.point.x, v.y - e.point.y);
+        if (d <= 12 && (!best || d < best.d)) best = { p: { lng: path[i].lng, lat: path[i].lat, ...(r.pts[i].st ? { st: r.pts[i].st } : {}) }, d };
+      });
+    }
+    if (best) { this.snapKind = 'vertex'; return (best as { p: RoadPt }).p; }
+    for (const r of this.visibleRoads()) {
+      if (r.id === skip) continue;
+      const path = roadPath(r, s.structures);
+      const q = path.map((p) => this.map.project([p.lng, p.lat]));
+      for (let i = 1; i < q.length; i++) {
+        const dx = q[i].x - q[i - 1].x, dy = q[i].y - q[i - 1].y;
+        const l2 = dx * dx + dy * dy;
+        const t = l2 ? Math.max(0, Math.min(1, ((e.point.x - q[i - 1].x) * dx + (e.point.y - q[i - 1].y) * dy) / l2)) : 0;
+        const d = Math.hypot(e.point.x - (q[i - 1].x + dx * t), e.point.y - (q[i - 1].y + dy * t));
+        if (d <= 8 && (!best || d < best.d)) {
+          best = { p: { lng: path[i - 1].lng + (path[i].lng - path[i - 1].lng) * t, lat: path[i - 1].lat + (path[i].lat - path[i - 1].lat) * t }, d };
+        }
+      }
+    }
+    if (best) { this.snapKind = 'road'; return (best as { p: RoadPt }).p; }
+    this.snapKind = null;
+    return { lng: e.lngLat.lng, lat: e.lngLat.lat };
+  }
+
+  private snapKind: 'structure' | 'vertex' | 'road' | null = null;
+  private snapPt: RoadPt | null = null;
 
   private onMove = (e: MapMouseEvent) => {
     if (!this.active) return;
     this.cursor = { lng: e.lngLat.lng, lat: e.lngLat.lat };
     this.snap = this.structureAt(e.point);
+    this.snapPt = this.pointAt(e, this.drag?.roadId);
     if (this.drag) {
       const pts = [...this.drag.pts];
-      pts[this.drag.index] = this.pointAt(e);
+      pts[this.drag.index] = this.snapPt;
       this.drag = { ...this.drag, pts, moved: true };
     }
     const h = !this.drag && !useRoadDraft.getState().points.length ? this.handleAt(e.point) : null;
@@ -243,7 +288,7 @@ export class RoadTools {
       ? `Access road: ${n} point${n > 1 ? 's' : ''} · click to add · click a structure to connect to it · double-click / Enter to finish · Backspace removes a point · Esc finishes`
       : sel
         ? 'Drag a vertex to move it · drag a mid-point to add one · Alt+click a vertex to delete it · Delete removes the road · click empty ground to start a new road'
-        : 'Access road: click on the map (or a structure) to start · click a road to select and edit it');
+        : 'Access road: click on the map (or a structure) to start · Shift+click a road to start from it · click a road to select and edit it');
     if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; this.redrawEdit(); });
   };
 
@@ -309,7 +354,8 @@ export class RoadTools {
       }
     }
     if (s.roadSel && this.handleAt(e.point)) return;
-    const hit = this.roadAt(e.point);
+    // Shift+click starts a new road on an existing one (snapped to it) instead of selecting it
+    const hit = ev.shiftKey ? null : this.roadAt(e.point);
     if (hit) { useStore.setState({ roadSel: hit }); this.lastClick.t = 0; return; }
     if (s.roadSel) useStore.setState({ roadSel: null });
     useRoadDraft.setState({ points: [this.pointAt(e)] });
@@ -330,11 +376,13 @@ export class RoadTools {
   redraw() {
     const s = useStore.getState();
     const feats: GeoJSON.Feature[] = [];
-    for (const r of Object.values(s.roads)) {
+    // public roads first, so project access roads are drawn on top of them
+    const order: Record<RoadClass, number> = { public: 0, existing: 1, proposed: 2 };
+    for (const r of this.visibleRoads().sort((a, b) => order[a.cls] - order[b.cls])) {
       const st = ROAD_STYLE[r.cls];
       feats.push({
         type: 'Feature',
-        properties: { c: st.color, dash: st.dash, w: r.widthM, sel: r.id === s.roadSel },
+        properties: { c: st.color, dash: st.dash, w: r.widthM, mn: st.minPx, sel: r.id === s.roadSel },
         geometry: { type: 'LineString', coordinates: roadPath(r, s.structures).map(ll) },
       });
     }
@@ -348,7 +396,7 @@ export class RoadTools {
     this.labels = [];
     const s = useStore.getState();
     if (this.map.getZoom() < 13) return;
-    for (const r of Object.values(s.roads)) {
+    for (const r of this.visibleRoads()) {
       const path = roadPath(r, s.structures);
       const i = Math.floor((path.length - 1) / 2);
       const a = path[i];
@@ -356,7 +404,8 @@ export class RoadTools {
       const outer = document.createElement('div');
       const el = document.createElement('div');
       el.className = `road-tag${r.id === s.roadSel ? ' sel' : ''}`;
-      el.textContent = `${roadTag(r)} · ${r.widthM} m`;
+      el.textContent = r.name ? `${roadId(r)} ${r.name}` : roadId(r);
+      el.title = `${ROAD_STYLE[r.cls].label} · ${fmtRoadLen(pathLengthM(path))} · ${r.widthM} m wide`;
       el.style.borderColor = ROAD_STYLE[r.cls].color;
       outer.appendChild(el);
       this.labels.push(new maplibregl.Marker({ element: outer, anchor: 'center' }).setLngLat([(a.lng + b.lng) / 2, (a.lat + b.lat) / 2]).addTo(this.map));
@@ -371,10 +420,7 @@ export class RoadTools {
     const feats: GeoJSON.Feature[] = [];
     if (this.active && d.points.length) {
       const live: LL[] = [...d.points];
-      if (this.cursor) {
-        const S = this.snap ? s.structures[this.snap] : null;
-        live.push(S ? { lng: S.lng, lat: S.lat } : this.cursor);
-      }
+      if (this.cursor) live.push(this.snapPt ?? this.cursor);
       const c = ROAD_STYLE[d.cls].color;
       if (live.length >= 2) feats.push({ type: 'Feature', properties: { c }, geometry: { type: 'LineString', coordinates: live.map(ll) } });
       for (const p of d.points) feats.push({ type: 'Feature', properties: { att: !!p.st, mid: false }, geometry: { type: 'Point', coordinates: ll(p) } });
@@ -412,7 +458,8 @@ export class RoadTools {
 
   private hudLength(m: number) {
     const snap = this.snap ? useStore.getState().structures[this.snap] : null;
-    this.hud(`Access road: ${m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${m.toFixed(0)} m`}${snap ? ` · connect to ${structureTag(snap)}` : ''} · double-click / Enter to finish`);
+    const to = snap ? ` · connect to ${structureTag(snap)}` : this.snapKind === 'vertex' ? ' · snap to road vertex' : this.snapKind === 'road' ? ' · snap onto road' : '';
+    this.hud(`Access road: ${fmtRoadLen(m)}${to} · double-click / Enter to finish`);
   }
 }
 

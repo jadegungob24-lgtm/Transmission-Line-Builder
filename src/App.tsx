@@ -7,7 +7,7 @@ import { runtime, setView } from './map/runtime';
 import { NavWidget } from './ui/NavWidget';
 import { Hud, InfoPanel, Rain, Settings, SideTools, TopBar, Welcome } from './ui/Panels';
 import { DrawPanel } from './ui/DrawPanel';
-import { RoadPanel } from './ui/RoadPanel';
+import { RoadLegend, RoadPanel } from './ui/RoadPanel';
 import { ImportDialog } from './ui/ImportDialog';
 import { ProfilePanel } from './ui/Profile';
 import { SchedulePanel } from './ui/Schedule';
@@ -178,6 +178,7 @@ export default function App() {
       <ImportDialog />
       <DrawPanel />
       <RoadPanel />
+      <RoadLegend />
       {settings && <Settings onClose={() => setSettings(false)} />}
       {showWelcome && <Welcome onClose={() => set({ showWelcome: false })} />}
     </div>

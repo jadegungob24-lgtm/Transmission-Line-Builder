@@ -29,6 +29,9 @@ export function StructureIcon({ icon }: { icon: string }) {
     case 'deadend': body = <Lattice arms="dc" gw2 heavy />; break;
     case 'scdeadend': body = <Lattice arms="sc" heavy />; break;
     case 'crossing': body = <Lattice arms="dc" gw2 heavy banded />; break;
+    case 'diving':
+      body = <g><Lattice arms="dc" gw2 heavy /><g {...S}><path d="M13 32 L35 32" stroke="#e8b730" strokeWidth={2.4} /><path d="M17 32 L17 45 M21 32 L21 45 M27 32 L27 45 M31 32 L31 45" stroke="#e8b730" strokeWidth={1.2} /><path d="M10 46 L38 46" strokeDasharray="2 2" /></g></g>;
+      break;
     case 'pole':
       body = <g {...S}><path d="M24 44 L24 4 M24 12 L16 14 M24 20 L32 22 M24 28 L16 30" /><circle cx="16" cy="14" r="1.4" /><circle cx="32" cy="22" r="1.4" /><circle cx="16" cy="30" r="1.4" /></g>;
       break;
@@ -74,6 +77,8 @@ export function ToolIcon({ name }: { name: string }) {
     unstring: <path d="M4 8 C16 14 32 14 44 8 M4 8 L4 40 M44 8 L44 40 M15 23 A5 5 0 1 0 15.1 23 M15 33 A5 5 0 1 0 15.1 33 M19 25 L33 37 M19 31 L33 19" />,
     ruler: <path d="M6 32 L32 6 L42 16 L16 42 Z M13 25 L17 29 M18 20 L21 23 M23 15 L27 19 M28 10 L31 13" />,
     draw: <path d="M8 40 L12 29 L32 9 L39 16 L19 36 Z M28 13 L35 20 M8 40 L19 36" />,
+    road: <path d="M16 44 L21 4 M32 44 L27 4 M24 40 L24 34 M24 27 L24 21 M24 14 L24 9" />,
+    stringing: <path d="M5 42 L8 10 L11 42 M37 42 L40 10 L43 42 M8 13 C18 24 30 24 40 13 M8 20 C18 31 30 31 40 20 M22 34 L26 34 M24 32 L24 36" />,
     pin: <path d="M24 44 C24 44 10 28 10 18 A14 14 0 0 1 38 18 C38 28 24 44 24 44 Z M24 13 A5 5 0 1 0 24.1 13" />,
     north: <path d="M24 4 L32 40 L24 33 L16 40 Z" />,
   };

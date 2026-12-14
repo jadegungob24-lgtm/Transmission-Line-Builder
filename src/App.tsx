@@ -7,6 +7,7 @@ import { runtime, setView } from './map/runtime';
 import { NavWidget } from './ui/NavWidget';
 import { Hud, InfoPanel, Rain, Settings, SideTools, TopBar, Welcome } from './ui/Panels';
 import { DrawPanel } from './ui/DrawPanel';
+import { RoadPanel } from './ui/RoadPanel';
 import { ImportDialog } from './ui/ImportDialog';
 import { ProfilePanel } from './ui/Profile';
 import { SchedulePanel } from './ui/Schedule';
@@ -106,6 +107,7 @@ export default function App() {
         case 'l': s.setTool(s.tool === 'ruler' ? 'select' : 'ruler'); break;
         case 'k': s.setTool(s.tool === 'unstring' ? 'select' : 'unstring'); break;
         case 'p': s.setTool(s.tool === 'draw' ? 'select' : 'draw'); break;
+        case 'g': s.setTool(s.tool === 'road' ? 'select' : 'road'); break;
         case 'n': if (map) northUp(map); break;
         case 'u': if (map) resetTilt(map); break;
         case '/': e.preventDefault(); focusSearch(); break;
@@ -114,11 +116,13 @@ export default function App() {
         case '3': setView('ground'); break;
         case 'enter':
           if (runtime.draw?.finish()) break;
+          if (runtime.roads?.finishKey()) break;
           if (editDirty(s) && !s.movingId) s.saveEdit();
           break;
         case 'delete':
         case 'backspace':
           if (s.tool === 'ruler' || s.tool === 'draw') { runtime.draw?.deleteKey(); break; }
+          if (s.tool === 'road') { runtime.roads?.deleteKey(); break; }
           if (s.multi.length > 1) s.removeStructures(s.multi);
           else if (s.selected?.kind === 'structure') s.removeStructure(s.selected.id);
           else if (s.selected?.kind === 'span') s.removeSpan(s.selected.id);
@@ -131,7 +135,7 @@ export default function App() {
           break;
         }
         default:
-          if (/^f[1-5]$/.test(k)) {
+          if (/^f[1-4]$/.test(k)) {
             e.preventDefault();
             document.querySelectorAll<HTMLButtonElement>('.tabs .tab')[parseInt(k.slice(1)) - 1]?.click();
           }
@@ -173,6 +177,7 @@ export default function App() {
       <ProfilePanel />
       <ImportDialog />
       <DrawPanel />
+      <RoadPanel />
       {settings && <Settings onClose={() => setSettings(false)} />}
       {showWelcome && <Welcome onClose={() => set({ showWelcome: false })} />}
     </div>

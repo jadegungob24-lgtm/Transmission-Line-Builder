@@ -3,7 +3,8 @@ import { DEF_BY_ID, defSupports, getModel, insulatorRange } from '../catalog/str
 import { VOLTAGES, VoltageId } from '../catalog/voltages';
 import { computeNetwork, neighbours, NetworkInfo } from '../network/connectivity';
 import { bearingDeg, distanceM, enuOffset, LL, offsetLL } from './geo';
-import type { Overlay, ProjectMeta, Selection, Span, Structure, Tool } from './types';
+import { CrsId, isCrsId, setActiveCrs } from './crs';
+import type { Overlay, ProjectMeta, Road, RoadClass, Selection, Span, Structure, Tool } from './types';
 
 const D2R = Math.PI / 180;
 /** Single-network save used before projects existed; migrated into the first project. */
@@ -53,6 +54,16 @@ interface State {
   structures: Record<string, Structure>;
   spans: Record<string, Span>;
   network: NetworkInfo;
+  /** Access roads of the project (independent of the line structures). */
+  roads: Record<string, Road>;
+  /** The selected access road (Access Road tool). */
+  roadSel: string | null;
+  addRoad: (r: Omit<Road, 'id' | 'no'>) => string;
+  patchRoad: (id: string, p: Partial<Omit<Road, 'id'>>) => void;
+  removeRoad: (id: string) => void;
+  /** Coordinate reference system the project shows and exports Easting / Northing in. */
+  crs: CrsId;
+  setCrs: (c: CrsId) => void;
 
   tool: Tool;
   buildDefId: string | null;
@@ -211,7 +222,8 @@ function reoriented(structures: Record<string, Structure>, spans: Record<string,
   return out;
 }
 
-type NetData = { structures: Record<string, Structure>; spans: Record<string, Span> };
+type NetData = { structures: Record<string, Structure>; spans: Record<string, Span>; roads: Record<string, Road>; crs: CrsId };
+const EMPTY = (): NetData => ({ structures: {}, spans: {}, roads: {}, crs: 'auto' });
 
 function readJson(key: string): any {
   try {
@@ -236,7 +248,7 @@ function loadOverlays(id: string): Overlay[] {
 
 function loadProjectData(id: string): NetData {
   const d = readJson(projectKey(id));
-  return d && d.structures && d.spans ? sanitize(d) : { structures: {}, spans: {} };
+  return d && d.structures && d.spans ? sanitize(d) : EMPTY();
 }
 
 /** Project list + the current project's network; migrates the old single save into "My network". */
@@ -250,7 +262,7 @@ function loadProjects(): { projects: ProjectMeta[]; projectId: string; data: Net
   const now = Date.now();
   const first: ProjectMeta = { id: newId('p'), name: 'My network', created: now, updated: now };
   const old = readJson(SAVE_KEY);
-  const data = old && old.structures && old.spans ? sanitize(old) : { structures: {}, spans: {} };
+  const data = old && old.structures && old.spans ? sanitize(old) : EMPTY();
   writeJson(projectKey(first.id), { version: 1, ...data });
   writeJson(PROJECTS_KEY, { current: first.id, list: [first] });
   return { projects: [first], projectId: first.id, data };
@@ -271,7 +283,34 @@ function sanitize(d: any): NetData {
     if (s && structures[s.a] && structures[s.b] && VOLTAGES[s.voltage as VoltageId])
       spans[s.id] = { ...s, slotsA: s.slotsA ?? [], slotsB: s.slotsB ?? [], builtAt: 0 };
   }
-  return { structures, spans };
+  // access roads and the coordinate system came later: older saves have neither
+  const roads: Record<string, Road> = {};
+  const CLS: RoadClass[] = ['existing', 'proposed', 'temporary'];
+  let rn = 1;
+  for (const r of Object.values<any>(d.roads ?? {})) {
+    if (!r || typeof r.id !== 'string' || !Array.isArray(r.pts)) continue;
+    const pts = r.pts
+      .filter((q: any) => q && isFinite(q.lng) && isFinite(q.lat))
+      .map((q: any) => ({ lng: +q.lng, lat: +q.lat, ...(typeof q.st === 'string' && structures[q.st] ? { st: q.st } : {}) }));
+    if (pts.length < 2) continue;
+    roads[r.id] = {
+      id: r.id, no: r.no > 0 ? r.no : rn, cls: CLS.includes(r.cls) ? r.cls : 'proposed',
+      widthM: isFinite(r.widthM) && r.widthM > 0 ? Math.min(50, +r.widthM) : 4, pts,
+      ...(typeof r.name === 'string' && r.name.trim() ? { name: r.name.trim().slice(0, MAX_NAME) } : {}),
+    };
+    rn = Math.max(rn, roads[r.id].no) + 1;
+  }
+  return { structures, spans, roads, crs: isCrsId(d.crs) ? d.crs : 'auto' };
+}
+
+/** The access road's name: the one given, or its number (AR-01 …). */
+export function roadTag(r: Road): string {
+  return r.name?.trim() || `AR-${String(r.no).padStart(2, '0')}`;
+}
+
+/** A road's points, with vertices attached to a structure following that structure. */
+export function roadPath(r: Road, structures: Record<string, Structure>): LL[] {
+  return r.pts.map((p) => (p.st && structures[p.st] ? { lng: structures[p.st].lng, lat: structures[p.st].lat } : { lng: p.lng, lat: p.lat }));
 }
 
 function nextNo(structures: Record<string, Structure>): number {
@@ -283,7 +322,7 @@ function nextNo(structures: Record<string, Structure>): number {
 /** The automatic number: "T-007" for line structures, "SS-002" for stations etc. */
 export function autoTag(st: Structure): string {
   const role = DEF_BY_ID[st.defId]?.role;
-  const p = role === 'substation' ? 'SS' : role === 'source' ? 'PP' : 'T';
+  const p = DEF_BY_ID[st.defId]?.tagPrefix ?? (role === 'substation' ? 'SS' : role === 'source' ? 'PP' : 'T');
   return `${p}-${String(st.no ?? 0).padStart(3, '0')}`;
 }
 
@@ -341,6 +380,29 @@ export const useStore = create<State>()((set, get) => ({
   structures: initial.structures,
   spans: initial.spans,
   network: computeNetwork(initial.structures, initial.spans),
+  roads: initial.roads,
+  roadSel: null,
+  addRoad: (r) => {
+    const id = newId('r');
+    const no = Object.values(get().roads).reduce((m, x) => Math.max(m, x.no), 0) + 1;
+    set({ roads: { ...get().roads, [id]: { ...r, id, no } }, roadSel: id });
+    return id;
+  },
+  patchRoad: (id, p) => {
+    const r = get().roads[id];
+    if (!r) return;
+    const next: Road = { ...r, ...p };
+    if (p.name !== undefined) next.name = p.name?.trim().slice(0, MAX_NAME) || undefined;
+    if (next.pts.length < 2) return;
+    set({ roads: { ...get().roads, [id]: next } });
+  },
+  removeRoad: (id) => {
+    if (!get().roads[id]) return;
+    const { [id]: _gone, ...rest } = get().roads;
+    set({ roads: rest, roadSel: get().roadSel === id ? null : get().roadSel });
+  },
+  crs: initial.crs,
+  setCrs: (c) => { if (c !== get().crs) set({ crs: c }); },
 
   tool: 'select',
   buildDefId: null,
@@ -428,8 +490,8 @@ export const useStore = create<State>()((set, get) => ({
     flushSave();
     const now = Date.now();
     const p: ProjectMeta = { id: newId('p'), name: name.trim() || 'Untitled project', created: now, updated: now };
-    writeJson(projectKey(p.id), { version: 1, structures: {}, spans: {} });
-    switchTo(p.id, [p, ...get().projects], { structures: {}, spans: {} });
+    writeJson(projectKey(p.id), { version: 1, ...EMPTY() });
+    switchTo(p.id, [p, ...get().projects], EMPTY());
   },
 
   openProject: (id) => {
@@ -462,8 +524,8 @@ export const useStore = create<State>()((set, get) => ({
     else {
       const now = Date.now();
       const p: ProjectMeta = { id: newId('p'), name: 'Untitled project', created: now, updated: now };
-      writeJson(projectKey(p.id), { version: 1, structures: {}, spans: {} });
-      switchTo(p.id, [p], { structures: {}, spans: {} });
+      writeJson(projectKey(p.id), { version: 1, ...EMPTY() });
+      switchTo(p.id, [p], EMPTY());
     }
   },
 
@@ -636,14 +698,14 @@ export const useStore = create<State>()((set, get) => ({
     }
   },
 
-  clearAll: () => set({ structures: {}, spans: {}, network: computeNetwork({}, {}), selected: null, multi: [], chainFrom: null, movingId: null }),
+  clearAll: () => set({ structures: {}, spans: {}, roads: {}, roadSel: null, network: computeNetwork({}, {}), selected: null, multi: [], chainFrom: null, movingId: null }),
 
-  exportSave: () => JSON.stringify({ version: 1, structures: get().structures, spans: get().spans }, null, 1),
+  exportSave: () => JSON.stringify({ version: 1, structures: get().structures, spans: get().spans, roads: get().roads, crs: get().crs }, null, 1),
 
   importSave: (json) => {
     try {
       const d = sanitize(JSON.parse(json));
-      set({ ...d, network: computeNetwork(d.structures, d.spans), selected: null, chainFrom: null });
+      set({ ...d, network: computeNetwork(d.structures, d.spans), selected: null, chainFrom: null, roadSel: null });
       return true;
     } catch {
       return false;
@@ -720,7 +782,7 @@ function saveNow() {
   saveTimer = undefined;
   const s = useStore.getState();
   // unsaved info-panel edits are not written: closing the app discards them too
-  writeJson(projectKey(s.projectId), { version: 1, structures: committed(s), spans: s.spans });
+  writeJson(projectKey(s.projectId), { version: 1, structures: committed(s), spans: s.spans, roads: s.roads, crs: s.crs });
   const projects = s.projects.map((p) => (p.id === s.projectId ? { ...p, updated: Date.now() } : p));
   useStore.setState({ projects });
   writeJson(PROJECTS_KEY, { current: s.projectId, list: projects });
@@ -739,7 +801,7 @@ function switchTo(id: string, projects: ProjectMeta[], data: NetData) {
   future.length = 0;
   useStore.setState({
     projects, projectId: id, ...data, network: computeNetwork(data.structures, data.spans), overlays: loadOverlays(id),
-    selected: null, multi: [], profileOf: null, edit: null, chainFrom: null, movingId: null, moveOrigin: null, tool: 'select', buildDefId: null, ghostRot: null, alignUndo: null,
+    selected: null, roadSel: null, multi: [], profileOf: null, edit: null, chainFrom: null, movingId: null, moveOrigin: null, tool: 'select', buildDefId: null, ghostRot: null, alignUndo: null,
     history: { undo: 0, redo: 0 },
   });
   switching = false;
@@ -753,7 +815,8 @@ let switching = false;
 // is one step, and a whole move (pick up → drop) is one step. Background updates
 // (terrain elevations) and project switches are not recorded.
 
-type Snap = { structures: Record<string, Structure>; spans: Record<string, Span> };
+type Snap = { structures: Record<string, Structure>; spans: Record<string, Span>; roads: Record<string, Road>; overlays: Overlay[]; crs: CrsId };
+const snapOf = (s: Snap): Snap => ({ structures: s.structures, spans: s.spans, roads: s.roads, overlays: s.overlays, crs: s.crs });
 const past: Snap[] = [];
 const future: Snap[] = [];
 const MAX_HISTORY = 100;
@@ -799,6 +862,7 @@ function restore(snap: Snap) {
   silently(() =>
     useStore.setState({
       structures: snap.structures, spans: snap.spans, network: computeNetwork(snap.structures, snap.spans),
+      roads: snap.roads, overlays: snap.overlays, crs: snap.crs, roadSel: s.roadSel && snap.roads[s.roadSel] ? s.roadSel : null,
       selected: selOk ? sel : null, multi: s.multi.filter((id) => snap.structures[id]),
       movingId: null, moveOrigin: null, chainFrom: s.chainFrom && snap.structures[s.chainFrom] ? s.chainFrom : null,
       // the panel shows the restored state as saved
@@ -812,7 +876,7 @@ function restore(snap: Snap) {
 export function undo(): boolean {
   const s = useStore.getState();
   if (!past.length || s.movingId) return false;
-  future.push({ structures: s.structures, spans: s.spans });
+  future.push(snapOf(s));
   restore(past.pop()!);
   return true;
 }
@@ -820,7 +884,7 @@ export function undo(): boolean {
 export function redo(): boolean {
   const s = useStore.getState();
   if (!future.length || s.movingId) return false;
-  past.push({ structures: s.structures, spans: s.spans });
+  past.push(snapOf(s));
   restore(future.pop()!);
   return true;
 }
@@ -829,7 +893,7 @@ useStore.subscribe((s, p) => {
   if (switching || quiet) return;
   // a move is one step: remember the network as it was when the structure was picked up
   if (s.movingId && !p.movingId) {
-    pushStep({ structures: p.structures, spans: p.spans });
+    pushStep(snapOf(p));
     return;
   }
   // a cancelled move put everything back: forget the step it recorded
@@ -841,9 +905,9 @@ useStore.subscribe((s, p) => {
     return;
   }
   if (s.movingId) return; // mid-drag
-  if (s.structures === p.structures && s.spans === p.spans) return;
+  if (s.structures === p.structures && s.spans === p.spans && s.roads === p.roads && s.overlays === p.overlays && s.crs === p.crs) return;
   if (performance.now() - lastPush < 250) { lastPush = performance.now(); return; } // same action
-  pushStep({ structures: p.structures, spans: p.spans });
+  pushStep(snapOf(p));
 });
 
 // A plain selection change (click, Esc, inspecting a span…) ends a multi-selection;
@@ -876,11 +940,34 @@ useStore.subscribe((s, p) => {
 });
 
 useStore.subscribe((s, p) => {
-  if (switching || (s.structures === p.structures && s.spans === p.spans)) return;
+  if (switching || (s.structures === p.structures && s.spans === p.spans && s.roads === p.roads && s.crs === p.crs)) return;
   window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(saveNow, 600);
 });
 window.addEventListener('beforeunload', flushSave);
+
+// the exports read the project's coordinate system
+setActiveCrs(useStore.getState().crs);
+useStore.subscribe((s, p) => { if (s.crs !== p.crs) setActiveCrs(s.crs); });
+
+// road vertices attached to a structure follow it (part of the same change, not a step of their own)
+useStore.subscribe((s, p) => {
+  if (s.structures === p.structures) return;
+  let roads: Record<string, Road> | null = null;
+  for (const r of Object.values(s.roads)) {
+    let changed = false;
+    const pts = r.pts.map((q) => {
+      if (!q.st) return q;
+      const st = s.structures[q.st];
+      if (!st) { changed = true; return { lng: q.lng, lat: q.lat }; } // structure removed: the vertex stays where it was
+      if (st.lng === q.lng && st.lat === q.lat) return q;
+      changed = true;
+      return { ...q, lng: st.lng, lat: st.lat };
+    });
+    if (changed) (roads ??= { ...s.roads })[r.id] = { ...r, pts };
+  }
+  if (roads) silently(() => useStore.setState({ roads: roads! }));
+});
 
 // imported drawings are saved as soon as they change (they are not part of panel edits)
 useStore.subscribe((s, p) => {

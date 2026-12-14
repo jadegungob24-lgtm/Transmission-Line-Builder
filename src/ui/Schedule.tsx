@@ -5,7 +5,7 @@ import { VOLTAGES } from '../catalog/voltages';
 import { distanceM } from '../core/geo';
 import { buildNgcpWorkbookSheets } from '../core/excel';
 import { buildKmz } from '../core/kmz';
-import { fromPrs92, toPrs92 } from '../core/prs92';
+import { CRS_BY_ID, CRS_LIST, CrsId, crsTitle, enProblem, projectLL, unprojectEN } from '../core/crs';
 import { autoTag, MAX_NAME, nameProblem, structureTag, useStore } from '../core/store';
 import type { Span, Structure } from '../core/types';
 import { angleRemark, lineAngle, neighbours } from '../network/connectivity';
@@ -21,7 +21,12 @@ export interface ScheduleRow {
   type: string;
   voltage: string;
   zone: string;
-  zoneNum: number;
+  /** Full zone label, e.g. "PRS92 · PTM Zone V". */
+  zoneLabel: string;
+  /** The fixed CRS the row's Easting / Northing are in. */
+  crsId: CrsId;
+  /** Outside the valid area of that CRS / zone. */
+  outside: boolean;
   easting: number;
   northing: number;
   lat: number;
@@ -36,12 +41,12 @@ export interface ScheduleRow {
   remark: string | null;
 }
 
-export function scheduleRows(structures: Record<string, Structure>, spans: Record<string, Span>, exaggeration: number): ScheduleRow[] {
+export function scheduleRows(structures: Record<string, Structure>, spans: Record<string, Span>, exaggeration: number, crs: CrsId = 'auto'): ScheduleRow[] {
   return Object.values(structures)
     .sort((a, b) => (a.no ?? 0) - (b.no ?? 0))
     .map((st) => {
       const def = DEF_BY_ID[st.defId];
-      const c = toPrs92(st.lng, st.lat);
+      const c = projectLL(st.lng, st.lat, crs);
       const links = neighbours(st.id, spans)
         .map((n) => structures[n.other])
         .filter(Boolean)
@@ -54,8 +59,10 @@ export function scheduleRows(structures: Record<string, Structure>, spans: Recor
         tag: structureTag(st),
         type: def.name,
         voltage: def.voltages === 'any' ? '—' : VOLTAGES[st.voltage].label,
-        zone: `PTM Zone ${c.zone.roman}`,
-        zoneNum: c.zone.zone,
+        zone: c.zone,
+        zoneLabel: c.label,
+        crsId: c.crs.id,
+        outside: c.outside,
         easting: c.easting,
         northing: c.northing,
         lat: st.lat,
@@ -88,7 +95,7 @@ export async function exportScheduleXlsx() {
 export function exportKmz() {
   const s = useStore.getState();
   const project = s.projects.find((p) => p.id === s.projectId)?.name ?? 'Project';
-  const blob = buildKmz(project, s.structures, s.spans, s.env.exaggeration);
+  const blob = buildKmz(project, s.structures, s.spans, s.env.exaggeration, s.roads);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -104,7 +111,7 @@ export async function exportDwg() {
   const s = useStore.getState();
   const project = s.projects.find((p) => p.id === s.projectId)?.name ?? 'Project';
   const { buildDwg } = await import('../core/dwg');
-  const blob = buildDwg(project, s.structures, s.spans, s.env.exaggeration);
+  const blob = buildDwg(project, s.structures, s.spans, s.env.exaggeration, s.roads);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -125,13 +132,15 @@ export function SchedulePanel({ onClose }: { onClose: () => void }) {
   const movingId = useStore((s) => s.movingId);
   const multi = useStore((s) => s.multi);
   const project = useStore((s) => s.projects.find((p) => p.id === s.projectId)?.name ?? '');
-  const rows = useMemo(() => scheduleRows(structures, spans, ex), [structures, spans, ex]);
+  const crs = useStore((s) => s.crs);
+  const rows = useMemo(() => scheduleRows(structures, spans, ex, crs), [structures, spans, ex, crs]);
+  const outsideCount = useMemo(() => rows.filter((r) => r.outside).length, [rows]);
   const [busy, setBusy] = useState(false);
   const [dwgBusy, setDwgBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [nameErr, setNameErr] = useState<string | null>(null);
-  const [coordEdit, setCoordEdit] = useState<{ id: string; zone: number; e: string; n: string; focus: 'e' | 'n' } | null>(null);
+  const [coordEdit, setCoordEdit] = useState<{ id: string; crsId: CrsId; e: string; n: string; focus: 'e' | 'n' } | null>(null);
   const [coordBusy, setCoordBusy] = useState(false);
   const saveName = () => {
     if (!renaming) return;
@@ -145,15 +154,15 @@ export function SchedulePanel({ onClose }: { onClose: () => void }) {
     e.stopPropagation();
     setNameErr(null);
     setRenaming(null);
-    setCoordEdit({ id: r.id, zone: r.zoneNum, e: r.easting.toFixed(3), n: r.northing.toFixed(3), focus: focusField });
+    setCoordEdit({ id: r.id, crsId: r.crsId, e: r.easting.toFixed(3), n: r.northing.toFixed(3), focus: focusField });
   };
   const saveCoord = async () => {
     if (!coordEdit || coordBusy) return;
     const eVal = parseFloat(coordEdit.e.replace(/[,\s]/g, ''));
     const nVal = parseFloat(coordEdit.n.replace(/[,\s]/g, ''));
-    if (!isFinite(eVal) || !isFinite(nVal)) return setNameErr('Enter valid numbers for Easting and Northing');
-    if (eVal < 100000 || eVal > 900000 || nVal < 400000 || nVal > 2400000) return setNameErr('Those coordinates are outside the PTM zone range');
-    const p = fromPrs92(coordEdit.zone, nVal, eVal);
+    const bad = enProblem(eVal, nVal);
+    if (bad) return setNameErr(bad);
+    const p = unprojectEN(coordEdit.crsId, eVal, nVal);
     setCoordBusy(true);
     setNameErr(null);
     const problem = runtime.ctrl ? await runtime.ctrl.relocate(coordEdit.id, p) : 'Map not ready';
@@ -197,6 +206,16 @@ export function SchedulePanel({ onClose }: { onClose: () => void }) {
     <div className="schedule panel">
       <div className="info-head">
         <b>Tower schedule · {project}</b>
+        <label className="crs-pick" title="Coordinate system and zone for Easting / Northing. Changing it re-projects every structure (their positions on the map do not change) and is used by the exports.">
+          <span className="muted">Coordinates</span>
+          <select value={crs} onChange={(e) => { setCoordEdit(null); useStore.getState().setCrs(e.target.value as CrsId); }}>
+            {['PRS92', 'Luzon 1911', 'WGS 84'].map((g) => (
+              <optgroup key={g} label={g}>
+                {CRS_LIST.filter((c) => c.group === g).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </optgroup>
+            ))}
+          </select>
+        </label>
         <div className="schedule-actions">
           <button className="primary" onClick={doExport} disabled={busy || rows.length === 0} title="Download as an Excel workbook (.xlsx)">
             {busy ? 'Exporting…' : 'Export to Excel'}
@@ -214,6 +233,12 @@ export function SchedulePanel({ onClose }: { onClose: () => void }) {
       </div>
       {err && <p className="bad small">{err}</p>}
       {nameErr && <p className="bad small">{nameErr}</p>}
+      {outsideCount > 0 && (
+        <p className="crs-warn small">
+          ⚠ {outsideCount} {outsideCount === 1 ? 'structure is' : 'structures are'} outside the valid area of {crs === 'auto' ? 'its PTM zone' : CRS_BY_ID[crs].name}.
+          {crs !== 'auto' && ' Easting / Northing are still exact, but distortion grows outside the zone; pick the zone that covers the project.'}
+        </p>
+      )}
       {rows.length === 0 ? (
         <p className="muted small">No structures yet. Every tower, pole and station you plot is listed here with its PRS92 coordinates.</p>
       ) : (
@@ -221,7 +246,7 @@ export function SchedulePanel({ onClose }: { onClose: () => void }) {
           <table>
             <thead>
               <tr>
-                <th>No.</th><th>Type</th><th>Voltage</th><th>Zone</th><th className="r">Easting (m)</th><th className="r">Northing (m)</th>
+                <th>No.</th><th>Type</th><th>Voltage</th><th title={crsTitle(crs)}>Zone</th><th className="r">Easting (m)</th><th className="r">Northing (m)</th>
                 <th className="r">Elev. (m)</th><th className="r">Height (m)</th><th className="r">Insulator (m)</th><th className="r">Heading</th><th className="r">Angle</th><th>Connected to</th><th>Remarks</th>
               </tr>
             </thead>
@@ -270,7 +295,7 @@ export function SchedulePanel({ onClose }: { onClose: () => void }) {
                     )}
                   </td>
                   <td>{r.voltage}</td>
-                  <td>{r.zone.replace('PTM Zone ', '')}</td>
+                  <td className={r.outside ? 'bad' : ''} title={r.outside ? `${r.zoneLabel}: outside the zone's valid area` : r.zoneLabel}>{r.zone}{r.outside && ' ⚠'}</td>
                   <td
                     className={`r coord-cell${editingCoord ? ' editing' : ''}`}
                     onClick={(e) => (editingCoord ? e.stopPropagation() : startCoordEdit(r, 'e', e))}
@@ -330,7 +355,7 @@ export function SchedulePanel({ onClose }: { onClose: () => void }) {
       <p className="muted small schedule-foot">
         {rows.length} structures
         {warnCount > 0 && <> · <span className="bad">{warnCount} {warnCount === 1 ? 'exceeds' : 'exceed'} design angle</span></>}
-        {' · PRS92 / PTM coordinates · updates as you build'}
+        {` · ${crsTitle(crs)} coordinates · updates as you build`}
       </p>
     </div>
   );

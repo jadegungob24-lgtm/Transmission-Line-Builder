@@ -4,14 +4,15 @@ import { VOLTAGES, VoltageId } from '../catalog/voltages';
 import { layoutSpan, wireHeightAt } from '../conductors/spanWires';
 import { makeCatenary, wireLength } from '../conductors/catenary';
 import { bearingDeg, distanceM } from '../core/geo';
-import { formatPrs92, fromPrs92, PTM_ZONES, toPrs92 } from '../core/prs92';
+import { CrsId, enProblem, inputCrsOptions, projectLL, unprojectEN } from '../core/crs';
 import { autoTag, editDirty, MAX_NAME, nameProblem, redo, structureTag, undo, useHud, useStore } from '../core/store';
 import type { Structure } from '../core/types';
 import { angleRemark, lineAngle, neighbours } from '../network/connectivity';
 import { findTowersInRow } from '../network/rowOverlap';
 import { SUN } from '../map/environment';
 import { flyTo, runtime, setView } from '../map/runtime';
-import { ToolIcon } from './Icons';
+import { StructureIcon, ToolIcon } from './Icons';
+import { isStringingActive, startStringingTool, STRINGING_TOOL_IDS, STRINGING_TOOLS } from './stringingTools';
 import { flyToBounds, openKmlImport } from './ImportDialog';
 import { ProjectMenu } from './Projects';
 import { Search } from './Search';
@@ -76,20 +77,27 @@ export function SideTools() {
   const hist = useStore((s) => s.history);
   const tool = useStore((s) => s.tool);
   const setTool = useStore((s) => s.setTool);
-  const tools: { id: 'select' | 'move' | 'bulldoze' | 'connect' | 'unstring' | 'ruler' | 'draw'; label: string; key: string }[] = [
+  const stringing = STRINGING_TOOL_IDS.includes(tool);
+  type Btn = { id: 'select' | 'move' | 'bulldoze' | 'stringing' | 'ruler' | 'draw' | 'road'; label: string; key: string };
+  const tools: Btn[] = [
     { id: 'select', label: 'Select / inspect', key: 'V' },
     { id: 'move', label: 'Move structure', key: 'M' },
     { id: 'bulldoze', label: 'Bulldozer', key: 'X' },
-    { id: 'connect', label: 'String to: click a tower, then the tower to string conductors to', key: 'C' },
-    { id: 'unstring', label: 'Unstring: remove the conductors of a span, keep the towers', key: 'K' },
+    { id: 'stringing', label: 'Stringing: string conductors, unstring spans, auto-route a line', key: 'C' },
+    { id: 'road', label: 'Access roads: draw, edit and remove', key: 'G' },
     { id: 'ruler', label: 'Ruler: measure distances', key: 'L' },
     { id: 'draw', label: 'Draw lines and shapes', key: 'P' },
   ];
+  const on = (id: Btn['id']) => (id === 'stringing' ? stringing : tool === id);
+  const click = (id: Btn['id']) => {
+    if (id === 'stringing') return stringing ? setTool('select') : startStringingTool(STRINGING_TOOLS[0]);
+    setTool(tool === id && id !== 'select' ? 'select' : id);
+  };
   return (
     <div className="side">
       <div className="panel col">
         {tools.map((t) => (
-          <button key={t.id} className={`icon-btn ${tool === t.id ? 'on' : ''} ${t.id === 'bulldoze' ? 'danger' : ''}`} onClick={() => setTool(tool === t.id && t.id !== 'select' ? 'select' : t.id)} title={`${t.label} (${t.key})`}>
+          <button key={t.id} className={`icon-btn ${on(t.id) ? 'on' : ''} ${t.id === 'bulldoze' ? 'danger' : ''}`} onClick={() => click(t.id)} title={`${t.label} (${t.key})`}>
             <ToolIcon name={t.id} />
           </button>
         ))}
@@ -100,8 +108,41 @@ export function SideTools() {
         <button className="icon-btn" onClick={() => setView('ground')} title="Ground-level view (3)"><ToolIcon name="ground" /></button>
       </div>
       <div className="panel col">
-        <button className="icon-btn undo-btn" disabled={!hist.undo} onClick={() => { if (undo()) runtime.ctrl?.refresh(); }} title={`Undo (Ctrl+Z)${hist.undo ? ` · ${hist.undo} step${hist.undo > 1 ? 's' : ''}` : ''}`}>↶</button>
-        <button className="icon-btn undo-btn" disabled={!hist.redo} onClick={() => { if (redo()) runtime.ctrl?.refresh(); }} title={`Redo (Ctrl+Y)${hist.redo ? ` · ${hist.redo} step${hist.redo > 1 ? 's' : ''}` : ''}`}>↷</button>
+        <button className="icon-btn undo-btn" disabled={!hist.undo} onClick={() => { if (undo()) runtime.ctrl?.refresh(); }} title={`Undo (Ctrl+Z)${hist.undo ? ` · ${hist.undo} step${hist.undo > 1 ? 's' : ''}` : ' · nothing to undo'}`}>↶</button>
+        <button className="icon-btn undo-btn" disabled={!hist.redo} onClick={() => { if (redo()) runtime.ctrl?.refresh(); }} title={`Redo (Ctrl+Y)${hist.redo ? ` · ${hist.redo} step${hist.redo > 1 ? 's' : ''}` : ' · nothing to redo'}`}>↷</button>
+      </div>
+      {stringing && <StringingFlyout />}
+    </div>
+  );
+}
+
+/** Stringing tools, shown next to the tool panel while one of them is active. */
+function StringingFlyout() {
+  const tool = useStore((s) => s.tool);
+  const buildDefId = useStore((s) => s.buildDefId);
+  const voltage = useStore((s) => s.voltage);
+  const V = VOLTAGES[voltage];
+  return (
+    <div className="side-flyout panel">
+      <div className="flyout-head">
+        <b>Stringing</b>
+        <button className="x" onClick={() => useStore.getState().setTool('select')} title="Close (Esc)">×</button>
+      </div>
+      {STRINGING_TOOLS.map((t, i) => (
+        <div key={t.id}>
+          {i === 2 && <div className="flyout-sep">Auto route (places structures and strings them)</div>}
+          <button className={`flyout-item ${isStringingActive(tool, buildDefId, t) ? 'on' : ''}`} onClick={() => startStringingTool(t)} title={t.desc}>
+            <span className="flyout-icon">{t.icon === 'unstring' ? <ToolIcon name="unstring" /> : <StructureIcon icon={t.icon} />}</span>
+            <span className="flyout-name">{t.name}</span>
+            {t.key && <kbd>{t.key}</kbd>}
+          </button>
+        </div>
+      ))}
+      <div className="flyout-spec">
+        <b>{V.label} conductor</b>
+        <span>{V.conductor}</span>
+        <span>{V.groundWires} × OPGW / ground wire · ruling span ≈ {Math.round(V.maxSpan * 0.82)} m</span>
+        <span>ROW ±{V.rowHalfWidthM} m from CL ({V.rowHalfWidthM * 2} m) · change voltage in the bottom bar</span>
       </div>
     </div>
   );
@@ -733,14 +774,16 @@ function InsulatorRow({ st }: { st: Structure }) {
   );
 }
 
-/** PRS92 coordinates of a structure. Click to type new ones and move the structure there. */
+/** Coordinates of a structure in the project CRS. Click to type new ones and move the structure there. */
 function Coordinates({ id, lng, lat, editable }: { id: string; lng: number; lat: number; editable: boolean }) {
   const [copied, setCopied] = useState(false);
-  const [edit, setEdit] = useState<{ zone: number; n: string; e: string } | null>(null);
+  const [edit, setEdit] = useState<{ crsId: CrsId; n: string; e: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const raw = toPrs92(lng, lat);
-  const c = formatPrs92(raw);
+  const crs = useStore((s) => s.crs);
+  const raw = projectLL(lng, lat, crs);
+  const f3 = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  const c = { zone: raw.label + (raw.outside ? ' ⚠ outside zone' : ''), easting: `E ${f3(raw.easting)} m`, northing: `N ${f3(raw.northing)} m` };
 
   const copy = () => {
     navigator.clipboard?.writeText(`${c.zone}\n${c.easting}\n${c.northing}`).then(() => {
@@ -751,15 +794,15 @@ function Coordinates({ id, lng, lat, editable }: { id: string; lng: number; lat:
   const open = () => {
     if (!editable) return;
     setErr(null);
-    setEdit({ zone: raw.zone.zone, n: raw.northing.toFixed(3), e: raw.easting.toFixed(3) });
+    setEdit({ crsId: raw.crs.id, n: raw.northing.toFixed(3), e: raw.easting.toFixed(3) });
   };
   const apply = async () => {
     if (!edit || busy) return;
     const n = parseFloat(edit.n.replace(/[,\s]/g, ''));
     const e = parseFloat(edit.e.replace(/[,\s]/g, ''));
-    if (!isFinite(n) || !isFinite(e)) return setErr('Enter numbers for northing and easting');
-    if (e < 100000 || e > 900000 || n < 400000 || n > 2400000) return setErr('Those values are outside the PTM zone range');
-    const p = fromPrs92(edit.zone, n, e);
+    const bad = enProblem(e, n);
+    if (bad) return setErr(bad);
+    const p = unprojectEN(edit.crsId, e, n);
     setBusy(true);
     setErr(null);
     const problem = runtime.ctrl ? await runtime.ctrl.relocate(id, p) : 'Map not ready';
@@ -777,8 +820,8 @@ function Coordinates({ id, lng, lat, editable }: { id: string; lng: number; lat:
       <div className="coord-edit">
         <div className="row">
           <span className="muted">Coordinates</span>
-          <select value={edit.zone} onChange={(ev) => setEdit({ ...edit, zone: +ev.target.value })} onKeyDown={onKey}>
-            {PTM_ZONES.map((z) => <option key={z.zone} value={z.zone}>PRS92 · PTM Zone {z.roman}</option>)}
+          <select value={edit.crsId} onChange={(ev) => setEdit({ ...edit, crsId: ev.target.value as CrsId })} onKeyDown={onKey}>
+            {inputCrsOptions(crs).map((z) => <option key={z.id} value={z.id}>{z.name.replace(/ \(EPSG:\d+\)$/, '')}</option>)}
           </select>
         </div>
         <label>E <input autoFocus inputMode="decimal" value={edit.e} onChange={(ev) => setEdit({ ...edit, e: ev.target.value })} onKeyDown={onKey} /> m</label>
@@ -937,11 +980,11 @@ export function Welcome({ onClose }: { onClose: () => void }) {
           <div><kbd>W A S D</kbd> / arrows pan · <kbd>Q E</kbd> orbit</div>
           <div><kbd>V M X</kbd> select · move · bulldoze</div>
           <div><kbd>Shift</kbd>+arrows rotate &amp; tilt · <kbd>+ −</kbd> zoom</div>
-          <div><kbd>C</kbd> string conductors · <kbd>[ ]</kbd> voltage</div>
+          <div><kbd>C</kbd> stringing · <kbd>K</kbd> unstring · <kbd>[ ]</kbd> voltage</div>
           <div><kbd>R</kbd> reset view · <kbd>N</kbd> north · <kbd>U</kbd> untilt</div>
-          <div><kbd>F1–F5</kbd> construction menus</div>
+          <div><kbd>F1–F4</kbd> construction menus · <kbd>G</kbd> access roads</div>
           <div><kbd>1 2 3</kbd> top / isometric / ground view</div>
-          <div><kbd>Delete</kbd> demolish selection</div>
+          <div><kbd>Delete</kbd> demolish selection · <kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd> undo / redo</div>
           <div><kbd>/</kbd> or <kbd>Ctrl+F</kbd> search places</div>
           <div><kbd>Double-click</kbd> a tower / span: fly in &amp; orbit</div>
         </div>

@@ -367,6 +367,11 @@ export class Controller {
     this.map.getCanvas().style.cursor = hit ? 'pointer' : s.tool === 'select' ? '' : 'crosshair';
 
     switch (s.tool) {
+      case 'road':
+        // handled by RoadTools (it shows its own hints)
+        this.layer.setGhost(null);
+        this.layer.setHighlight(null);
+        return;
       case 'ruler':
       case 'draw': {
         // handled by DrawTools; keep the map free of ghosts and highlights
@@ -599,6 +604,7 @@ export class Controller {
   cancel() {
     // ruler / draw: finish or clear what is in progress first
     if (runtime.draw?.cancel()) return;
+    if (runtime.roads?.cancel()) return;
     const s = useStore.getState();
     if (s.movingId && s.moveOrigin) {
       s.patchStructure(s.movingId, { ...s.moveOrigin, elev: this.elev(s.moveOrigin) }, true);

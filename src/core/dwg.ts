@@ -18,10 +18,11 @@ import {
 import { DEF_BY_ID } from '../catalog/structures';
 import { VOLTAGES, type VoltageId } from '../catalog/voltages';
 import { distanceM } from './geo';
-import { toPrs92 } from './prs92';
+import { crsTitle, projectLL } from './crs';
 import { buildRowCorridorsPlan } from './row';
+import { roadPath, roadTag } from './store';
 import { structureTag } from './store';
-import type { Span, Structure } from './types';
+import type { Road, Span, Structure } from './types';
 
 // AutoCAD DWG export: every structure plotted at its exact PRS92 / PTM
 // coordinates (X = Easting, Y = Northing, Z = Ground Elevation in metres),
@@ -54,6 +55,7 @@ export function buildDwgBytes(
   structures: Record<string, Structure>,
   spans: Record<string, Span>,
   exaggeration: number,
+  roads: Record<string, Road> = {},
 ): Uint8Array {
   const doc = new CadDocument(ACadVersion.AC1027);
   if (doc.header) {
@@ -120,10 +122,10 @@ export function buildDwgBytes(
 
   // Scale text and symbols gracefully based on project extent (defaults fit typical 300–500 m spans)
   const rawPts = list.map((st) => {
-    const c = toPrs92(st.lng, st.lat);
+    const c = projectLL(st.lng, st.lat);
     const z = st.elev / (exaggeration || 1);
-    coords.set(st.id, { x: c.easting, y: c.northing, z, zoneRoman: c.zone.roman });
-    zones.add(c.zone.roman);
+    coords.set(st.id, { x: c.easting, y: c.northing, z, zoneRoman: c.zone });
+    zones.add(c.zone);
     track(c.easting, c.northing, z);
     return { st, x: c.easting, y: c.northing, z };
   });
@@ -184,6 +186,16 @@ export function buildDwgBytes(
       const circle = new Circle(pos, symRadius);
       circle.layer = symLayer;
       ms.entities.add(circle);
+      if (def.id === 'diving') {
+        // diving (cable transition) structure: a diamond around the circle
+        const d = symRadius * 1.7;
+        const pts = [new XYZ(x, y + d, z), new XYZ(x + d, y, z), new XYZ(x, y - d, z), new XYZ(x - d, y, z)];
+        for (let i = 0; i < 4; i++) {
+          const edge = new Line(pts[i], pts[(i + 1) % 4]);
+          edge.layer = symLayer;
+          ms.entities.add(edge);
+        }
+      }
     }
 
     // Structure tag & type label
@@ -275,12 +287,39 @@ export function buildDwgBytes(
     }
   }
 
-  // 4. Header note & drawing extents
+  // 4. Access roads: one polyline each on their own layer, labelled with name, class and width
+  const roadList = Object.values(roads).sort((a, b) => a.no - b.no);
+  if (roadList.length) {
+    const roadLayer = addLayer(doc, 'TL_ACCESS_ROADS', new Color(30));
+    const roadLblLayer = addLayer(doc, 'TL_ACCESS_ROAD_LABELS', new Color(30));
+    for (const r of roadList) {
+      const xy = roadPath(r, structures).map((p) => projectLL(p.lng, p.lat));
+      const poly = new LwPolyline(xy.map((p) => new LwPolylineVertex(new XY(p.easting, p.northing))));
+      poly.isClosed = false;
+      poly.layer = roadLayer;
+      ms.entities.add(poly);
+      for (const p of xy) track(p.easting, p.northing, 0);
+      const i = Math.floor((xy.length - 1) / 2);
+      const a = xy[i];
+      const b = xy[i + 1];
+      let angle = Math.atan2(b.northing - a.northing, b.easting - a.easting);
+      if (angle > Math.PI / 2) angle -= Math.PI;
+      if (angle < -Math.PI / 2) angle += Math.PI;
+      const t = new TextEntity(`${roadTag(r)} · ${r.cls.toUpperCase()} ACCESS ROAD · ${r.widthM} m WIDE`);
+      t.insertPoint = new XYZ((a.easting + b.easting) / 2, (a.northing + b.northing) / 2 + 4, 0);
+      t.height = 4.5;
+      t.rotation = angle;
+      t.layer = roadLblLayer;
+      ms.entities.add(t);
+    }
+  }
+
+  // 5. Header note & drawing extents
   if (rawPts.length > 0) {
     const zoneList = Array.from(zones).sort().join(', ');
     const rowNote = corridors.length > 0 ? ` | ROW Area: ${(totalRowAreaM2 / 10000).toFixed(2)} ha` : '';
     const note = new TextEntity(
-      `${project} | PRS92 PTM Zone ${zoneList} | Units: Meters | ${rawPts.length} Structures, ${spanList.length} Spans${rowNote}`,
+      `${project} | ${crsTitle()}${zones.size ? ` (Zone ${zoneList})` : ''} | Units: Meters | ${rawPts.length} Structures, ${spanList.length} Spans${roadList.length ? `, ${roadList.length} Access Roads` : ''}${rowNote}`,
     );
     const pad = Math.max(40, (maxY - minY) * 0.05);
     note.insertPoint = new XYZ(minX, maxY + pad, 0);
@@ -302,7 +341,8 @@ export function buildDwg(
   structures: Record<string, Structure>,
   spans: Record<string, Span>,
   exaggeration: number,
+  roads: Record<string, Road> = {},
 ): Blob {
-  const bytes = buildDwgBytes(project, structures, spans, exaggeration);
+  const bytes = buildDwgBytes(project, structures, spans, exaggeration, roads);
   return new Blob([bytes as BlobPart], { type: 'application/acad' });
 }

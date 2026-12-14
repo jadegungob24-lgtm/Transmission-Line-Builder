@@ -1,13 +1,15 @@
-import { DEF_BY_ID, insulatorRange, modelOf } from '../catalog/structures';
+import { DEF_BY_ID } from '../catalog/structures';
 import { VOLTAGES } from '../catalog/voltages';
 import { distanceM, offsetLL } from './geo';
-import { toPrs92 } from './prs92';
 import { buildRowCorridorsGeo } from './row';
-import { structureTag } from './store';
-import type { Span, Structure } from './types';
+import { pathLengthM, ROAD_STYLE } from './roads';
+import { roadPath, roadTag, structureTag } from './store';
+import type { Road, RoadClass, Span, Structure } from './types';
 
-// Google Earth export: every structure as a pin (named T-001, SS-002 …, with its
-// details in the balloon) and every span as a line, packed into a .kmz.
+// Google Earth export: every structure as a pin named with its designation (T-001,
+// DS-002, SS-003 …) and nothing else, so clicking a pin shows just its name; every
+// span as a line; centerlines, ROW corridors and access roads, packed into a .kmz.
+// The full details (coordinates, heights …) stay in the Structure List and Excel.
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -18,17 +20,21 @@ function kmlColor(hex: string, alpha = 'ff') {
 }
 
 const ICON = 'http://maps.google.com/mapfiles/kml/shapes/placemark_square.png';
+const DIVING_ICON = 'http://maps.google.com/mapfiles/kml/shapes/open-diamond.png';
+/** Balloon that shows only the pin's name (no notes, tables or directions links). */
+const NAME_ONLY = '<BalloonStyle><text><![CDATA[<b>$[name]</b>]]></text></BalloonStyle>';
+
 const STATION_ICON = 'http://maps.google.com/mapfiles/kml/shapes/square.png';
 const TOWER_PIN_COLOR = '#FF0000';
 const ROW_COLOR = '#00FFFF';
 
-export function buildKml(project: string, structures: Record<string, Structure>, spans: Record<string, Span>, exaggeration: number): string {
+export function buildKml(project: string, structures: Record<string, Structure>, spans: Record<string, Span>, _exaggeration: number, roads: Record<string, Road> = {}): string {
   const list = Object.values(structures).sort((a, b) => (a.no ?? 0) - (b.no ?? 0));
   const styles: string[] = [];
   for (const v of Object.values(VOLTAGES)) {
     styles.push(
       `<Style id="t-${v.id}"><IconStyle><color>${kmlColor(TOWER_PIN_COLOR)}</color><scale>0.6</scale><Icon><href>${ICON}</href></Icon></IconStyle>` +
-        `<LabelStyle><scale>0.6</scale></LabelStyle></Style>`,
+        `<LabelStyle><scale>0.6</scale></LabelStyle>${NAME_ONLY}</Style>`,
       `<Style id="l-${v.id}"><LineStyle><color>${kmlColor(v.centerlineColor)}</color><width>0.8</width></LineStyle></Style>`,
       `<Style id="cl-${v.id}"><LineStyle><color>${kmlColor(v.centerlineColor)}</color><width>0.8</width></LineStyle></Style>`,
       `<Style id="row-${v.id}"><LineStyle><color>${kmlColor(ROW_COLOR, 'ff')}</color><width>0.8</width></LineStyle>` +
@@ -36,36 +42,19 @@ export function buildKml(project: string, structures: Record<string, Structure>,
     );
   }
   styles.push(
-    `<Style id="ss"><IconStyle><color>ffffffff</color><scale>0.6</scale><Icon><href>${STATION_ICON}</href></Icon></IconStyle><LabelStyle><scale>0.6</scale></LabelStyle></Style>`,
-    `<Style id="pp"><IconStyle><color>ff3dd2ff</color><scale>0.6</scale><Icon><href>${STATION_ICON}</href></Icon></IconStyle><LabelStyle><scale>0.6</scale></LabelStyle></Style>`,
+    `<Style id="ss"><IconStyle><color>ffffffff</color><scale>0.6</scale><Icon><href>${STATION_ICON}</href></Icon></IconStyle><LabelStyle><scale>0.6</scale></LabelStyle>${NAME_ONLY}</Style>`,
+    `<Style id="pp"><IconStyle><color>ff3dd2ff</color><scale>0.6</scale><Icon><href>${STATION_ICON}</href></Icon></IconStyle><LabelStyle><scale>0.6</scale></LabelStyle>${NAME_ONLY}</Style>`,
+    `<Style id="ds"><IconStyle><color>${kmlColor('#e8b730')}</color><scale>0.8</scale><Icon><href>${DIVING_ICON}</href></Icon></IconStyle><LabelStyle><scale>0.6</scale></LabelStyle>${NAME_ONLY}</Style>`,
+    ...(Object.entries(ROAD_STYLE) as [RoadClass, (typeof ROAD_STYLE)[RoadClass]][]).map(([k, r]) =>
+      `<Style id="road-${k}"><LineStyle><color>${kmlColor(r.color)}</color><width>${k === 'existing' ? 2.5 : 3}</width></LineStyle></Style>`),
     `<Style id="ss-area"><LineStyle><color>ffffffff</color><width>1.2</width></LineStyle><PolyStyle><color>33ffffff</color><outline>1</outline></PolyStyle></Style>`,
   );
 
   const pins = list.map((st) => {
     const def = DEF_BY_ID[st.defId];
-    const c = toPrs92(st.lng, st.lat);
-    const ins = insulatorRange(st.defId, st.voltage) ? (st.insLen ?? insulatorRange(st.defId, st.voltage)!.std) : null;
-    const rows: [string, string][] = [
-      ['Structure', def.name],
-      // stations too: their size depends on the voltage, and an import reads it back
-      ['Voltage', VOLTAGES[st.voltage].label],
-      ...(def.areaHa != null && def.footprint ? [['Land area', `${def.areaHa.toFixed(1)} ha (${def.footprint[0]} × ${def.footprint[1]} m)`] as [string, string]] : []),
-      ['PRS92 zone', `PTM Zone ${c.zone.roman}`],
-      ['Northing', `${c.northing.toFixed(3)} m`],
-      ['Easting', `${c.easting.toFixed(3)} m`],
-      ['Latitude', st.lat.toFixed(7)],
-      ['Longitude', st.lng.toFixed(7)],
-      ['Ground elevation', `${(st.elev / (exaggeration || 1)).toFixed(1)} m`],
-      ['Height', `${modelOf(st).height.toFixed(1)} m`],
-      ...(ins != null ? [['Insulator length', `${ins.toFixed(2)} m`] as [string, string]] : []),
-      ['Heading', `${st.rotation.toFixed(1)}°`],
-    ];
-    const table = `<table>${rows.map(([k, v]) => `<tr><td><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join('')}</table>`;
-    const style = def.role === 'substation' ? 'ss' : def.role === 'source' ? 'pp' : `t-${st.voltage}`;
+    const style = def.role === 'substation' ? 'ss' : def.role === 'source' ? 'pp' : def.id === 'diving' ? 'ds' : `t-${st.voltage}`;
     return (
       `<Placemark><name>${esc(structureTag(st))}</name><styleUrl>#${style}</styleUrl>` +
-      `<description><![CDATA[${table}]]></description>` +
-      `<ExtendedData>${rows.map(([k, v]) => `<Data name="${esc(k)}"><value>${esc(v)}</value></Data>`).join('')}</ExtendedData>` +
       `<Point><altitudeMode>clampToGround</altitudeMode><coordinates>${st.lng.toFixed(8)},${st.lat.toFixed(8)},0</coordinates></Point></Placemark>`
     );
   });
@@ -138,16 +127,28 @@ export function buildKml(project: string, structures: Record<string, Structure>,
       );
     });
 
+  const roadMarks = Object.values(roads)
+    .sort((a, b) => a.no - b.no)
+    .map((r) => {
+      const coords = roadPath(r, structures).map((q) => `${q.lng.toFixed(8)},${q.lat.toFixed(8)},0`).join(' ');
+      return (
+        `<Placemark><name>${esc(roadTag(r))}</name><styleUrl>#road-${r.cls}</styleUrl>` +
+        `<description>${esc(`${ROAD_STYLE[r.cls].label} · ${r.widthM} m wide · ${(pathLengthM(roadPath(r, structures)) / 1000).toFixed(3)} km`)}</description>` +
+        `<LineString><tessellate>1</tessellate><altitudeMode>clampToGround</altitudeMode><coordinates>${coords}</coordinates></LineString></Placemark>`
+      );
+    });
+
   return (
     `<?xml version="1.0" encoding="UTF-8"?>\n` +
     `<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(project)}</name>` +
-    `<description>${esc(`Exported from PH Grid Builder · ${list.length} structures · PRS92 / PTM coordinates, centerlines & NGCP ROW corridors`)}</description>` +
+    `<description>${esc(`Exported from PH Grid Builder · ${list.length} structures · centerlines, NGCP ROW corridors & access roads`)}</description>` +
     styles.join('') +
     `<Folder><name>Structures</name><open>1</open>${pins.join('')}</Folder>` +
     (stationAreas.length ? `<Folder><name>Substation Areas</name><open>1</open>${stationAreas.join('')}</Folder>` : '') +
     (centerlines.length ? `<Folder><name>Centerline</name><open>1</open>${centerlines.join('')}</Folder>` : '') +
     (lines.length ? `<Folder><name>Lines</name>${lines.join('')}</Folder>` : '') +
     (corridors.length ? `<Folder><name>ROW Corridor</name><open>1</open>${corridors.join('')}</Folder>` : '') +
+    (roadMarks.length ? `<Folder><name>Access Roads</name><open>1</open>${roadMarks.join('')}</Folder>` : '') +
     `</Document></kml>`
   );
 }
@@ -222,7 +223,7 @@ export function zipStore(files: { name: string; data: Uint8Array }[]): Blob {
   return new Blob([...parts, ...central, new Uint8Array(end.buffer)] as BlobPart[], { type: 'application/vnd.google-earth.kmz' });
 }
 
-export function buildKmz(project: string, structures: Record<string, Structure>, spans: Record<string, Span>, exaggeration: number): Blob {
-  const kml = new TextEncoder().encode(buildKml(project, structures, spans, exaggeration));
+export function buildKmz(project: string, structures: Record<string, Structure>, spans: Record<string, Span>, exaggeration: number, roads: Record<string, Road> = {}): Blob {
+  const kml = new TextEncoder().encode(buildKml(project, structures, spans, exaggeration, roads));
   return zipStore([{ name: 'doc.kml', data: kml }]);
 }

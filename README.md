@@ -114,11 +114,30 @@ the conductors of a clicked span and leaves both towers standing.
 names" in the Network panel). A tower can't be placed, routed or moved so that its
 centre stands inside another line's right-of-way (NGCP half widths per voltage);
 overlapping or crossing ROW corridors are allowed. Towers whose centre is inside
-another line's ROW are listed as a warning in the Network panel. **String to** (C) is on the left toolbar.
+another line's ROW are listed as a warning in the Network panel.
 
-**Undo / redo:** Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z), plus ↶ ↷ buttons on the left.
-Each action is one step (a whole move, a route, a straighten); discarded panel edits
-are not kept as steps.
+**Stringing (left toolbar, C):** one button opens the stringing tools next to the
+toolbar: String Conductors (C), Unstring (K) and Auto Route (DC / SC lattice, steel
+poles, distribution), with the conductor spec of the current voltage.
+
+**Access roads (left toolbar, G):** click points to draw a road; clicking a
+structure attaches that vertex to it (it follows the structure when it moves).
+Double-click / Enter / Esc finishes. Click a road to select it: drag vertices to move
+them, drag a mid-point to add one, Alt+click a vertex to delete it, Delete removes the
+road. Each road has a name (AR-01 …), class (existing / proposed / temporary, each in
+its own colour and line style) and width (drawn to scale when zoomed in). Roads are
+saved with the project, undoable, and exported to Google Earth and DWG.
+
+**Diving structure:** a cable transition (terminal) tower where the overhead line
+dives underground: dead-end arms, a yellow sealing-end platform and cable down-leads.
+Numbered DS-001 …, it strings like any other line structure and has its own pin in
+Google Earth and a diamond symbol in the DWG.
+
+**Undo / redo:** Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z), plus ↶ ↷ buttons on the left
+(greyed out when there is nothing to undo / redo). Structures, spans, access roads,
+drawings / imported layers and the coordinate system are all in the history. Each
+action is one step (a whole move, a route, a straighten, a vertex drag); discarded
+panel edits are not kept as steps.
 
 **Spans at a structure:** the info panel lists the back and ahead spans (or every
 connection at a station) with their lengths; while a structure is moved or edited
@@ -139,9 +158,16 @@ elevations and clearance, click a structure to select it, download as SVG.
 **Projects & tower schedule:** each project is its own network, saved in the
 browser (new / open / rename / delete from the top bar). Every structure gets a
 number in the order it is plotted (T-001, SS-002 …). The tower schedule lists them
-live with PRS92 zone, northing/easting, lat/lng, elevation, height, heading, line
-angle and connections, and exports to Excel (.xlsx, with a Spans sheet) or to
-Google Earth (.kmz: a pin per structure with its details, plus the lines).
+live with zone, easting/northing, lat/lng, elevation, height, heading, line
+angle and connections, and exports to Excel (.xlsx, with a Spans sheet), DWG or
+Google Earth (.kmz: a pin per structure showing only its name, plus the lines,
+centerlines, ROW corridors and access roads).
+**Coordinate system:** the schedule's "Coordinates" picker sets the project's CRS:
+PRS92 / PTM (auto zone, or Zones I–V, EPSG:3121–3125), Luzon 1911 / PTM Zones I–V
+(EPSG:25391–25395) or WGS 84 / UTM 50N–52N. Structures are stored in WGS 84, so a
+change re-projects every Easting / Northing with proj4 (real datum shifts, nothing
+moves); structures outside the chosen zone are flagged. Typed coordinates, the info
+panel and the Excel / DWG exports use the same system.
 **Import** a .kmz/.kml (project menu, schedule or the Network panel) as a reference
 drawing: its pins, lines and areas are shown exactly as in Google Earth, in their own
 colours and widths, with pin names. Nothing is turned into structures or spans. Each

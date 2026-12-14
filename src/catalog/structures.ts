@@ -50,6 +50,8 @@ export interface StructureDef {
   footprint?: [number, number];
   /** Primary voltage class badge for substations (still accepts any interconnecting line voltage). */
   nominalVoltage?: VoltageId;
+  /** Prefix of the automatic number (default T / SS / PP by role), e.g. "DS" → DS-001. */
+  tagPrefix?: string;
   /** Keep legacy definition loadable for saved projects without listing in toolbar. */
   hidden?: boolean;
   /** Standard insulator length when it differs from the voltage class's (m). */
@@ -67,6 +69,8 @@ interface TowerOpts {
   baseScale?: number;
   waistScale?: number;
   banded?: boolean;
+  /** Diving (cable transition) structure: sealing-end platform and cable down-leads. */
+  diving?: boolean;
 }
 
 function latticeTower(v: VoltageSpec, o: TowerOpts, ins = v.insLen): BuiltModel {
@@ -146,8 +150,35 @@ function latticeTower(v: VoltageSpec, o: TowerOpts, ins = v.insLen): BuiltModel 
     }
   }
 
+  // Diving structure: the overhead line dives underground here. Each phase drops from
+  // its strain arm to a cable sealing end on a platform, and the cables run down the
+  // tower into a cable trench at its foot.
+  const hwAt = (z: number) => (z <= zWaist ? hwBase + ((hwTop - hwBase) * z) / zWaist : hwTop);
+  const zP = Math.max(6, zWaist * 0.5);
+  const hwP = hwAt(zP);
+  const CABLE = 0x1d1f22;
+  const PLATFORM = 0xe8b730;
+  if (o.diving) {
+    B.box(0, 0, zP, hwP * 2 + 3.2, hwP * 2 + 3.2, 0.35, PLATFORM);
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) B.beam(v3(sx * (hwP + 1.6), sy * (hwP + 1.6), zP + 0.2), v3(sx * (hwP + 1.6), sy * (hwP + 1.6), zP + 1.3), 0.06, PLATFORM);
+    B.box(0, -(hwBase + 2.2), -0.2, hwBase * 2 + 2, 1.6, 0.6, COL.concrete); // cable trench cover
+    for (let i = 0; i < 3; i++) {
+      const sides = o.circuits === 2 ? [-1, 1] : [i % 2 === 0 ? -1 : 1];
+      for (const s of sides) {
+        const L0 = v.armLen * (o.circuits === 2 ? barrel[i] : 1);
+        const x = s * (hwP * 0.35 + i * 0.9 + 0.6);
+        const y = -(hwP + 1.0);
+        B.cyl(v3(x, y, zP + 0.2), v3(x, y, zP + 2.6), 0.26, 0.16, insCol, 9); // sealing end
+        B.beam(v3(s * L0, -(ins + 0.3), armZ[i] - 0.35), v3(x, y, zP + 2.7), 0.07, COL.alu); // down-lead
+        B.beam(v3(x, y, zP + 0.2), v3(x * 0.8, -(hwBase + 1.6), 0.6), 0.11, CABLE); // cable down the tower
+        B.beam(v3(x * 0.8, -(hwBase + 1.6), 0.6), v3(x * 0.8, -(hwBase + 2.2), -0.6), 0.11, CABLE);
+      }
+    }
+  }
+
   // distant LOD: solid tapered body + slab arms, slightly fattened so it reads at a distance
   const L = new Builder();
+  if (o.diving) L.box(0, 0, zP, hwP * 2 + 3.2, hwP * 2 + 3.2, 0.6, PLATFORM);
   const lodCol = o.banded ? COL.red : COL.steelDark;
   L.frustum(0, hwBase * 0.8, zWaist, hwTop * 1.1, lodCol);
   L.frustum(zWaist, hwTop * 1.1, zTopArm, hwTop, lodCol);
@@ -430,6 +461,12 @@ export const STRUCTURE_DEFS: StructureDef[] = [
     description: 'Single-circuit strain tower for terminations and angles.',
     voltages: HV, role: 'line', circuits: 1, spanFactor: 1.25, maxAngle: 90,
     build: (v, ins) => latticeTower(v, { circuits: 1, strain: true, baseScale: 1.3, waistScale: 1.4 }, ins),
+  },
+  {
+    id: 'diving', name: 'Diving Structure', short: 'Diving', category: 'tower', icon: 'diving', tagPrefix: 'DS',
+    description: 'Cable transition (terminal) tower where the overhead line dives underground: dead-end arms, a cable sealing-end platform and cable down-leads into the trench.',
+    voltages: HV, role: 'line', circuits: 2, spanFactor: 1.25, maxAngle: 90,
+    build: (v, ins) => latticeTower(v, { circuits: 2, strain: true, baseScale: 1.35, waistScale: 1.45, diving: true }, ins),
   },
   {
     id: 'dc-crossing', name: 'Special Crossing Tower', short: 'Crossing', category: 'tower', icon: 'crossing',

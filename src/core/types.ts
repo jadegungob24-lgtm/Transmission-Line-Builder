@@ -50,7 +50,29 @@ export interface Span {
   builtAt: number;
 }
 
-export type Tool = 'select' | 'build' | 'connect' | 'route' | 'move' | 'bulldoze' | 'unstring' | 'ruler' | 'draw';
+export type Tool = 'select' | 'build' | 'connect' | 'route' | 'move' | 'bulldoze' | 'unstring' | 'ruler' | 'draw' | 'road';
+
+export type RoadClass = 'existing' | 'proposed' | 'temporary';
+
+/** A road vertex. `st` = attached to that structure: the vertex follows it. */
+export interface RoadPt {
+  lng: number;
+  lat: number;
+  st?: string;
+}
+
+/** An access road drawn on the map (managed apart from the line structures). */
+export interface Road {
+  id: string;
+  /** Number in its project (AR-01 …). */
+  no: number;
+  /** Name given by the user; omitted = "AR-01" etc. */
+  name?: string;
+  cls: RoadClass;
+  /** Carriageway width (m). */
+  widthM: number;
+  pts: RoadPt[];
+}
 
 export interface Selection {
   kind: 'structure' | 'span';

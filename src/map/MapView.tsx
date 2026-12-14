@@ -13,6 +13,7 @@ import { attachOverlays } from './overlayLayer';
 import { attachSpanLabels } from './spanLabels';
 import { attachTowerLabels } from './towerLabels';
 import { DrawTools } from './drawTools';
+import { RoadTools } from './roadTools';
 import { runtime } from './runtime';
 import { SceneLayer } from './sceneLayer';
 
@@ -266,6 +267,7 @@ export function MapView() {
       detachSpanLabels = attachSpanLabels(map);
       detachTowerLabels = attachTowerLabels(map, layer);
       runtime.draw = new DrawTools(map);
+      runtime.roads = new RoadTools(map);
       pushOverview();
       applyEnv();
     });
@@ -292,6 +294,8 @@ export function MapView() {
       detachTowerLabels?.();
       runtime.draw?.dispose();
       runtime.draw = undefined;
+      runtime.roads?.dispose();
+      runtime.roads = undefined;
       window.clearTimeout(ovTimer);
       cancelAnimationFrame(camRaf);
       nav?.dispose();

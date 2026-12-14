@@ -2,7 +2,7 @@ import type { Cell, Row, Sheet, SheetData } from 'write-excel-file/browser';
 import { DEF_BY_ID, insulatorRange, modelOf } from '../catalog/structures';
 import { VOLTAGES, type VoltageId } from '../catalog/voltages';
 import { bearingDeg, distanceM } from './geo';
-import { toPrs92 } from './prs92';
+import { crsTitle, projectLL } from './crs';
 import { traceAlignmentChains } from './row';
 import { structureTag } from './store';
 import type { Span, Structure } from './types';
@@ -208,7 +208,7 @@ function buildNgcpLineSheet(
       6: headCell('Deviation Angle', { columnSpan: 2 }),
       8: headCell('P O L E / T O W E R\nType', { rowSpan: 2 }),
       9: headCell('Structure\nHeight\n(ft)', { rowSpan: 2 }),
-      10: headCell('C O O R D I N A T E S', { columnSpan: 3 }),
+      10: headCell(`C O O R D I N A T E S\n(${crsTitle()})`, { columnSpan: 3 }),
       13: headCell('C O N D U C T O R', { columnSpan: 5 }),
       18: headCell('O P G W', { columnSpan: 4 }),
       22: headCell('G R O U N D I N G', { columnSpan: 2 }),
@@ -255,7 +255,7 @@ function buildNgcpLineSheet(
     const r = firstRow + 2 * i; // 1-based Excel row for this structure
     const def = DEF_BY_ID[st.defId];
     const isStation = def.role !== 'line';
-    const c = toPrs92(st.lng, st.lat);
+    const c = projectLL(st.lng, st.lat);
     const elevM = st.elev / ex;
     const heightFt = modelOf(st).height * M_TO_FT;
     const isFirst = i === 0;
@@ -309,7 +309,7 @@ function buildNgcpLineSheet(
       typeCell = strCell('DT4', { fontWeight: 'bold' });
     }
 
-    const baseRemark = `${def.short} · ${vSpec.label} · PTM Zone ${c.zone.roman}`;
+    const baseRemark = `${def.short} · ${vSpec.label} · ${c.label}${c.outside ? ' (outside zone)' : ''}`;
     const remarkCell: Cell =
       isConnectedLine && isInterior && !isStation && def.maxAngle != null
         ? fmlCell(
@@ -545,13 +545,13 @@ function buildReferenceSheet(
 
   const data: SheetData = [
     [
-      'No.', 'Structure type', 'Voltage', 'ROW (±m)', 'PRS92 zone', 'Easting (m)', 'Northing (m)',
+      'No.', 'Structure type', 'Voltage', 'ROW (±m)', `Zone (${crsTitle()})`, 'Easting (m)', 'Northing (m)',
       'Latitude (°)', 'Longitude (°)', 'Ground elev. (m)', 'Height (m)', 'Insulator (m)',
       'Heading (°)', 'Line angle (°)', 'Connected to', 'Remarks',
     ].map(head),
     ...list.map((st): Row => {
       const def = DEF_BY_ID[st.defId];
-      const c = toPrs92(st.lng, st.lat);
+      const c = projectLL(st.lng, st.lat);
       const ins = insulatorRange(st.defId, st.voltage) ? st.insLen ?? insulatorRange(st.defId, st.voltage)!.std : null;
       const ang = lineAngle(st, structures, spans);
       const remark = angleRemark(st, ang);
@@ -567,7 +567,7 @@ function buildReferenceSheet(
         strCell(def.name, { align: 'left' }),
         strCell(def.voltages === 'any' ? '—' : vSpec.label),
         def.voltages === 'any' ? strCell('—') : numCell(vSpec.rowHalfWidthM, '0.0', { align: 'center' }),
-        strCell(`PTM Zone ${c.zone.roman}`),
+        strCell(`${c.label}${c.outside ? ' (outside zone)' : ''}`),
         numCell(c.easting, '#,##0.000'),
         numCell(c.northing, '#,##0.000'),
         numCell(st.lat, '0.000000'),

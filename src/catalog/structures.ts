@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Builder, COL, V3, crossarm, gantry, latticeBody, taperLevels, v3 } from '../models/builder';
-import { TRANSMISSION_VOLTAGES, VOLTAGES, VoltageId, VoltageSpec } from './voltages';
+import { groundClearance, TRANSMISSION_VOLTAGES, VOLTAGES, VoltageId, VoltageSpec } from './voltages';
 
 // Structure catalogue. To add a structure: write a build function that returns
 // geometry + attachment points, then register a StructureDef below. Nothing
@@ -69,8 +69,6 @@ interface TowerOpts {
   baseScale?: number;
   waistScale?: number;
   banded?: boolean;
-  /** Diving (cable transition) structure: sealing-end platform and cable down-leads. */
-  diving?: boolean;
 }
 
 function latticeTower(v: VoltageSpec, o: TowerOpts, ins = v.insLen): BuiltModel {
@@ -150,35 +148,8 @@ function latticeTower(v: VoltageSpec, o: TowerOpts, ins = v.insLen): BuiltModel 
     }
   }
 
-  // Diving structure: the overhead line dives underground here. Each phase drops from
-  // its strain arm to a cable sealing end on a platform, and the cables run down the
-  // tower into a cable trench at its foot.
-  const hwAt = (z: number) => (z <= zWaist ? hwBase + ((hwTop - hwBase) * z) / zWaist : hwTop);
-  const zP = Math.max(6, zWaist * 0.5);
-  const hwP = hwAt(zP);
-  const CABLE = 0x1d1f22;
-  const PLATFORM = 0xe8b730;
-  if (o.diving) {
-    B.box(0, 0, zP, hwP * 2 + 3.2, hwP * 2 + 3.2, 0.35, PLATFORM);
-    for (const sx of [-1, 1]) for (const sy of [-1, 1]) B.beam(v3(sx * (hwP + 1.6), sy * (hwP + 1.6), zP + 0.2), v3(sx * (hwP + 1.6), sy * (hwP + 1.6), zP + 1.3), 0.06, PLATFORM);
-    B.box(0, -(hwBase + 2.2), -0.2, hwBase * 2 + 2, 1.6, 0.6, COL.concrete); // cable trench cover
-    for (let i = 0; i < 3; i++) {
-      const sides = o.circuits === 2 ? [-1, 1] : [i % 2 === 0 ? -1 : 1];
-      for (const s of sides) {
-        const L0 = v.armLen * (o.circuits === 2 ? barrel[i] : 1);
-        const x = s * (hwP * 0.35 + i * 0.9 + 0.6);
-        const y = -(hwP + 1.0);
-        B.cyl(v3(x, y, zP + 0.2), v3(x, y, zP + 2.6), 0.26, 0.16, insCol, 9); // sealing end
-        B.beam(v3(s * L0, -(ins + 0.3), armZ[i] - 0.35), v3(x, y, zP + 2.7), 0.07, COL.alu); // down-lead
-        B.beam(v3(x, y, zP + 0.2), v3(x * 0.8, -(hwBase + 1.6), 0.6), 0.11, CABLE); // cable down the tower
-        B.beam(v3(x * 0.8, -(hwBase + 1.6), 0.6), v3(x * 0.8, -(hwBase + 2.2), -0.6), 0.11, CABLE);
-      }
-    }
-  }
-
   // distant LOD: solid tapered body + slab arms, slightly fattened so it reads at a distance
   const L = new Builder();
-  if (o.diving) L.box(0, 0, zP, hwP * 2 + 3.2, hwP * 2 + 3.2, 0.6, PLATFORM);
   const lodCol = o.banded ? COL.red : COL.steelDark;
   L.frustum(0, hwBase * 0.8, zWaist, hwTop * 1.1, lodCol);
   L.frustum(zWaist, hwTop * 1.1, zTopArm, hwTop, lodCol);
@@ -199,6 +170,99 @@ function latticeTower(v: VoltageSpec, o: TowerOpts, ins = v.insLen): BuiltModel 
     exclusive: false,
     height: peakZ,
     radius: hwBase * 1.5 + 2,
+  };
+}
+
+// ---------------------------------------------------------------- diving gantry
+
+/**
+ * Diving structure: a low, free-standing steel portal gantry that takes a line under
+ * an existing transmission line. The conductors come down from the towers either
+ * side on strain strings to a beam only just above ground-clearance height, all six
+ * phases side by side (two circuits), with jumpers under the beam joining the two
+ * directions. Everything stays as low as the ground clearance allows: the jumpers'
+ * lowest point is at the clearance target, the strain strings just above, the beam
+ * over them, and the shield wires end on short stubs at beam level (no peaks), so the
+ * whole gantry fits under the line it crosses.
+ */
+function divingGantry(v: VoltageSpec, ins = v.insLen): BuiltModel {
+  const B = new Builder();
+  const dip = Math.min(2, ins * 0.25 + 0.4); // jumper sag under the attachment
+  const za = groundClearance(v.kv) + 0.3 + dip; // strain-string attachment height
+  const zb = za + 0.35; // beam bottom chord
+  const h = zb + 1.2; // beam top chord
+  const sp = Math.max(2.5, v.armLen * 0.8); // phase spacing along the beam
+  const gap = sp; // between the two circuits (middle column)
+  const half = gap / 2 + sp * 3; // centre to outer column
+  const hb = Math.max(0.7, v.baseWidth * 0.09); // column half-width at the foot
+  const ht = Math.max(0.45, hb * 0.6); // … at the beam
+  const leg = Math.min(0.22, Math.max(0.1, v.baseWidth * 0.02));
+  const brace = leg * 0.55;
+  const bd = Math.max(0.8, ht); // beam half-depth (y)
+
+  // lattice column centred at x, from the ground to the beam (or the peak)
+  const column = (x: number, top: number) => {
+    const lv = taperLevels(0, hb, top, ht, 2.2);
+    const corner = (l: { z: number; hw: number }, k: number) => v3(x + l.hw * (k === 0 || k === 3 ? -1 : 1), l.hw * (k < 2 ? -1 : 1), l.z);
+    for (let i = 0; i < lv.length - 1; i++) {
+      for (let k = 0; k < 4; k++) {
+        const k2 = (k + 1) % 4;
+        B.beam(corner(lv[i], k), corner(lv[i + 1], k), leg, COL.steel);
+        B.beam(corner(lv[i], k), corner(lv[i + 1], k2), brace, COL.steel);
+        B.beam(corner(lv[i + 1], k), corner(lv[i + 1], k2), brace, COL.steel);
+      }
+    }
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) B.box(x + sx * hb, sy * hb, -1.4, leg * 5, leg * 5, 3.4, COL.concrete);
+  };
+  for (const x of [-half, 0, half]) column(x, h);
+
+  // lattice box beam across the top
+  for (const y of [-bd, bd]) for (const z of [zb, h]) B.beam(v3(-half, y, z), v3(half, y, z), leg, COL.steel);
+  const panels = Math.round((half * 2) / 1.6);
+  for (let i = 0; i < panels; i++) {
+    const xa = -half + (half * 2 * i) / panels;
+    const xb = -half + (half * 2 * (i + 1)) / panels;
+    for (const y of [-bd, bd]) B.beam(v3(xa, y, i % 2 ? h : zb), v3(xb, y, i % 2 ? zb : h), brace, COL.steel);
+    B.beam(v3(xa, -bd, h), v3(xa, bd, h), brace, COL.steel);
+    B.beam(v3(xa, -bd, zb), v3(xb, bd, zb), brace, COL.steel);
+  }
+
+  // shield wires end on short stubs at beam level
+  const gx = v.groundWires >= 2 ? [-half, half] : [0];
+  const groundWires: V3[] = gx.map((x) => v3(x, 0, h + 0.5));
+  for (const x of gx) B.beam(v3(x, 0, h), v3(x, 0, h + 0.5), leg, COL.steel);
+
+  // phases: strain strings both ways, jumper loop under the beam
+  const insCol = v.kv >= 230 ? COL.glass : COL.porcelain;
+  const circuits: V3[][] = [[], []];
+  for (let c = 0; c < 2; c++) {
+    const sgn = c === 0 ? -1 : 1;
+    for (let k = 0; k < 3; k++) {
+      const x = sgn * (gap / 2 + sp * 0.5 + k * sp);
+      for (const f of [-1, 1]) B.insulator(v3(x, f * bd, zb), v3(x, f * (bd + ins), za), insCol);
+      const a = v3(x, -(bd + ins + 0.1), za);
+      const b = v3(x, bd + ins + 0.1, za);
+      let prev = a;
+      for (let j = 1; j <= 10; j++) {
+        const t = j / 10;
+        const q = a.clone().lerp(b, t);
+        q.z -= dip * 4 * t * (1 - t);
+        B.beam(prev, q, 0.07, COL.alu);
+        prev = q;
+      }
+      circuits[c].push(b);
+    }
+  }
+  // warning band on the beam ends (it sits low, under another line)
+  for (const sx of [-1, 1]) B.box(sx * (half - 0.6), 0, h + 0.15, 1.2, bd * 2 + 0.2, 0.3, COL.red);
+
+  const L = new Builder();
+  for (const x of [-half, 0, half]) L.box(x, 0, h / 2, ht * 2, ht * 2, h, COL.steelDark);
+  L.box(0, 0, h - 0.6, half * 2, bd * 2, 1.2, COL.steelDark);
+
+  return {
+    geometry: B.build(), lod: L.build(), circuits, groundWires, strain: true, exclusive: false,
+    height: h + 0.5, radius: half + 3,
   };
 }
 
@@ -464,9 +528,9 @@ export const STRUCTURE_DEFS: StructureDef[] = [
   },
   {
     id: 'diving', name: 'Diving Structure', short: 'Diving', category: 'tower', icon: 'diving', tagPrefix: 'DS',
-    description: 'Cable transition (terminal) tower where the overhead line dives underground: dead-end arms, a cable sealing-end platform and cable down-leads into the trench.',
-    voltages: HV, role: 'line', circuits: 2, spanFactor: 1.25, maxAngle: 90,
-    build: (v, ins) => latticeTower(v, { circuits: 2, strain: true, baseScale: 1.35, waistScale: 1.45, diving: true }, ins),
+    description: 'Low steel portal gantry that takes the line under an existing transmission line: the conductors come down on strain strings to a beam just above ground clearance, pass under the crossing line, and go back up to the next tower.',
+    voltages: HV, role: 'line', circuits: 2, spanFactor: 1, maxAngle: 15,
+    build: (v, ins) => divingGantry(v, ins),
   },
   {
     id: 'dc-crossing', name: 'Special Crossing Tower', short: 'Crossing', category: 'tower', icon: 'crossing',

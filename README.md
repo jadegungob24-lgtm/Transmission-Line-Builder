@@ -128,10 +128,13 @@ road. Each road has a name (AR-01 …), class (existing / proposed / temporary, 
 its own colour and line style) and width (drawn to scale when zoomed in). Roads are
 saved with the project, undoable, and exported to Google Earth and DWG.
 
-**Diving structure:** a cable transition (terminal) tower where the overhead line
-dives underground: dead-end arms, a yellow sealing-end platform and cable down-leads.
-Numbered DS-001 …, it strings like any other line structure and has its own pin in
-Google Earth and a diamond symbol in the DWG.
+**Diving structure:** a low steel portal gantry used in pairs to take a line under
+an existing transmission line: the conductors come down from the towers on strain
+strings to a beam just above the ground-clearance target (jumpers under the beam, all
+six phases side by side), cross under the other line, and go back up. Shield wires end
+on short stubs at beam level, so nothing rises into the line above. Numbered DS-001 …,
+it strings like any other line structure and has its own pin in Google Earth and a
+diamond symbol in the DWG.
 
 **Undo / redo:** Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z), plus ↶ ↷ buttons on the left
 (greyed out when there is nothing to undo / redo). Structures, spans, access roads,

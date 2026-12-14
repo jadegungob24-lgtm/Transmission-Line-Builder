@@ -30,7 +30,7 @@ export function StructureIcon({ icon }: { icon: string }) {
     case 'scdeadend': body = <Lattice arms="sc" heavy />; break;
     case 'crossing': body = <Lattice arms="dc" gw2 heavy banded />; break;
     case 'diving':
-      body = <g><Lattice arms="dc" gw2 heavy /><g {...S}><path d="M13 32 L35 32" stroke="#e8b730" strokeWidth={2.4} /><path d="M17 32 L17 45 M21 32 L21 45 M27 32 L27 45 M31 32 L31 45" stroke="#e8b730" strokeWidth={1.2} /><path d="M10 46 L38 46" strokeDasharray="2 2" /></g></g>;
+      body = <g {...S}><path d="M4 8 C10 22 12 26 16 27 M44 8 C38 22 36 26 32 27" strokeWidth={1} strokeDasharray="2 2" /><path d="M2 12 L46 12" stroke="#ff5a4a" strokeWidth={1.4} /><path d="M8 44 L8 25 M24 44 L24 25 M40 44 L40 25 M6 25 L42 25 M6 28 L42 28" /><path d="M8 25 L8 20 M40 25 L40 20" /><path d="M14 28 L14 31 M19 28 L19 31 M29 28 L29 31 M34 28 L34 31" strokeWidth={1.2} /><path d="M2 44 L46 44" strokeDasharray="3 3" /></g>;
       break;
     case 'pole':
       body = <g {...S}><path d="M24 44 L24 4 M24 12 L16 14 M24 20 L32 22 M24 28 L16 30" /><circle cx="16" cy="14" r="1.4" /><circle cx="32" cy="22" r="1.4" /><circle cx="16" cy="30" r="1.4" /></g>;

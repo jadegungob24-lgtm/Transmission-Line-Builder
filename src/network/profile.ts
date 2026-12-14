@@ -1,5 +1,5 @@
 import { DEF_BY_ID, modelOf } from '../catalog/structures';
-import { VOLTAGES, VoltageId } from '../catalog/voltages';
+import { groundClearance, VOLTAGES, VoltageId } from '../catalog/voltages';
 import { layoutSpan, wireHeightAt } from '../conductors/spanWires';
 import { bearingDeg, distanceM } from '../core/geo';
 import { structureTag } from '../core/store';
@@ -12,8 +12,7 @@ import { neighbours } from './connectivity';
 
 /** Minimum ground clearance target by voltage class (m). */
 export function clearanceTarget(v: VoltageId): number {
-  const kv = VOLTAGES[v].kv;
-  return kv >= 500 ? 12 : kv >= 230 ? 9 : kv >= 69 ? 7 : 6;
+  return groundClearance(VOLTAGES[v].kv);
 }
 
 /** Ordered structure ids of the whole line through a structure or span, or null. */

@@ -72,6 +72,7 @@ src/
   core/elevations.ts        fills in structures whose elevation is missing (after demo, undo, import)
   ui/Ribbon.tsx             the tool tabs: Project, Build, Stringing, Access roads, Measure, View, Export
   ui/Shell.tsx              title bar, left panel (lines, layers, legend) and status bar
+  ui/Side.tsx               side panel frame: heading, hide button, draggable edge (width is remembered)
   ui/Dock.tsx               bottom panel: Tower schedule, Plan and profile, Checks
   ui/layout.ts              light / dark theme and which panels are open (kept in this browser)
   ui/actions.ts             demo, clear, backup / restore and exports
@@ -176,7 +177,8 @@ several, then rotate, set insulator length, auto-orient or demolish them togethe
 ground profile, every structure, the sagging lowest conductor and earth wire of
 each span, the clearance target (spans below it in red), chainage, and a
 straightened plan strip with deflection angles and span lengths. Hover for
-elevations and clearance, click a structure to select it, download as SVG.
+elevations and clearance while a live marker follows the same place on the map,
+click to bring that place into view or a structure to select it, download as SVG.
 
 **Projects & tower schedule:** each project is its own network, saved in the
 browser (new / open / rename / delete from the title bar). Every structure gets a

@@ -11,7 +11,7 @@ import type { Structure } from '../core/types';
 import { angleRemark, lineAngle, neighbours } from '../network/connectivity';
 import { findTowersInRow } from '../network/rowOverlap';
 import { runtime } from '../map/runtime';
-import { backupJson, clearMap, loadDemo, restoreJson } from './actions';
+import { backupJson, clearMap, restoreJson } from './actions';
 import { setLayout, Theme, useLayout } from './layout';
 import { Modal } from './Modal';
 import { flyToBounds, openKmlImport } from './ImportDialog';
@@ -738,7 +738,6 @@ export function Settings({ onClose }: { onClose: () => void }) {
         <div className="info-actions">
           <button onClick={backupJson}>Export JSON</button>
           <button onClick={restoreJson}>Import JSON</button>
-          <button onClick={() => { if (loadDemo()) onClose(); }}>Load demo network</button>
           <button className="danger" onClick={clearMap}>Clear map</button>
         </div>
         <p className="small muted">Your network autosaves in this browser.</p>
@@ -786,8 +785,7 @@ export function Welcome({ onClose }: { onClose: () => void }) {
         </div>
         <p className="small muted">Tip: start with a Power Plant, then pick a tower and click across the land. Each click adds a tower and strings conductors from the previous one. Finish by clicking a Substation.</p>
         <div className="info-actions">
-          <button className="primary" onClick={() => { if (loadDemo()) onClose(); }}>Load demo line (Batangas–Laguna, 230 kV)</button>
-          <button onClick={onClose}>{hasNetwork ? 'Continue my network' : 'Start with an empty map'}</button>
+          <button className="primary" onClick={onClose}>{hasNetwork ? 'Continue my network' : 'Start with an empty map'}</button>
         </div>
     </Modal>
   );

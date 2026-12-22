@@ -7,7 +7,7 @@ import { ROAD_CLASSES, ROAD_STYLE } from '../core/roads';
 import { useStore } from '../core/store';
 import { flyHome } from '../map/navigation';
 import { runtime, setView } from '../map/runtime';
-import { backupJson, clearMap, loadDemo, restoreJson, runExport } from './actions';
+import { backupJson, clearMap, restoreJson, runExport } from './actions';
 import { StructureIcon, ToolIcon } from './Icons';
 import { openKmlImport } from './ImportDialog';
 import { isDark, RibbonTab, setLayout, useLayout } from './layout';
@@ -220,7 +220,6 @@ function ProjectTab() {
     <>
       <Group label="Project">
         <Tool icon={<ToolIcon name="folder" />} label="New or open" title="Create, open, rename or delete a project" onClick={() => document.querySelector<HTMLButtonElement>('.proj-btn')?.click()} />
-        <Tool icon={<ToolIcon name="demo" />} label="Demo line" title="Load the Batangas–Laguna 230 kV demo" onClick={loadDemo} />
         <Tool icon={<ToolIcon name="trash" />} label="Clear map" danger title="Remove every structure and line" onClick={clearMap} />
       </Group>
       <Group label="Backup file">

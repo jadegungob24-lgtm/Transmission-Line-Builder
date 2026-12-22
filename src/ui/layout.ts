@@ -3,7 +3,8 @@ import { useStore } from '../core/store';
 import { STRINGING_TOOL_IDS } from './stringingTools';
 
 // How the workspace is arranged: theme, ribbon tab, and which panels are open.
-// Remembered in this browser; it is a view setting, not part of a project.
+// It always opens the same way (both side panels shown, bottom panel closed). The theme
+// and panel sizes are remembered in this browser; they are not part of a project.
 
 export type Theme = 'system' | 'light' | 'dark';
 export type RibbonTab = 'project' | 'build' | 'stringing' | 'roads' | 'measure' | 'view' | 'export';
@@ -39,7 +40,7 @@ export const isNarrow = () => window.innerWidth < NARROW;
 function load(): Layout {
   const wide = !isNarrow();
   const base: Layout = {
-    theme: 'system', tab: 'build', left: wide, right: wide, dock: wide && window.innerHeight >= 760,
+    theme: 'dark', tab: 'build', left: wide, right: wide, dock: false,
     dockTab: 'schedule', dockH: 250, leftW: null, rightW: null, settings: false,
   };
   try {
@@ -47,13 +48,9 @@ function load(): Layout {
     if (['system', 'light', 'dark'].includes(d.theme)) base.theme = d.theme;
     if (Number.isFinite(d.dockH)) base.dockH = clampDock(d.dockH);
     for (const k of ['leftW', 'rightW'] as const) if (Number.isFinite(d[k])) base[k] = Math.round(Math.max(SIDE_MIN, Math.min(520, d[k])));
-    if (['schedule', 'profile', 'checks'].includes(d.dockTab)) base.dockTab = d.dockTab;
-    if (wide) for (const k of ['left', 'right', 'dock'] as const) if (typeof d[k] === 'boolean') base[k] = d[k];
   } catch {
     /* storage blocked: use the defaults */
   }
-  // the profile needs a line to show, which is not remembered
-  if (base.dockTab === 'profile') base.dockTab = 'schedule';
   return base;
 }
 
@@ -71,8 +68,8 @@ prefersDark.addEventListener('change', applyTheme);
 useLayout.subscribe((s, p) => {
   if (s.theme !== p.theme) applyTheme();
   try {
-    const { theme, left, right, dock, dockTab, dockH, leftW, rightW } = s;
-    localStorage.setItem(KEY, JSON.stringify(isNarrow() ? { ...JSON.parse(localStorage.getItem(KEY) ?? '{}'), theme } : { theme, left, right, dock, dockTab, dockH, leftW, rightW }));
+    const { theme, dockH, leftW, rightW } = s;
+    localStorage.setItem(KEY, JSON.stringify(isNarrow() ? { ...JSON.parse(localStorage.getItem(KEY) ?? '{}'), theme } : { theme, dockH, leftW, rightW }));
   } catch {
     /* storage blocked: the layout just isn't remembered */
   }

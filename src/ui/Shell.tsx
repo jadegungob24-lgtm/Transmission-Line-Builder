@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import logo from '../assets/logo.png';
 import { VOLTAGES, VoltageId } from '../catalog/voltages';
 import { useTerrain } from '../core/elevations';
 import { redo, undo, useHud, useStore } from '../core/store';
@@ -10,6 +11,7 @@ import { isDark, setLayout, useLayout } from './layout';
 import { OverlayList, Row, RowOverlapWarning, RowTriggerInput, Toggle } from './Panels';
 import { ProjectMenu } from './Projects';
 import { Search } from './Search';
+import { Side } from './Side';
 
 // The fixed parts of the workspace: title bar, left panel and status bar.
 
@@ -23,7 +25,7 @@ export function TitleBar() {
   return (
     <header className="titlebar">
       <button className="tb-btn only-narrow" aria-pressed={left} onClick={() => setLayout({ left: !left, ...(left ? {} : { right: false }) })} title="Lines and layers" aria-label="Lines and layers"><ToolIcon name="layers" /></button>
-      <span className="bolt" aria-hidden>⚡</span>
+      <img className="tb-logo" src={logo} alt="Hansei" width={30} height={30} />
       <b className="tb-name">Transmission Line Builder</b>
       <ProjectMenu />
       <span className={`tb-saved${saveFailed ? ' failed' : ''}`} role="status" title={saveFailed ? 'This browser refused to store the project (storage full or blocked). Save a backup file from the Project tab.' : 'Saved in this browser as you work'}>
@@ -62,6 +64,10 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 export function LeftPanel() {
+  return <Side side="left" title="Lines and layers"><LeftSections /></Side>;
+}
+
+function LeftSections() {
   const { net, gen, served } = usePower();
   const env = useStore((s) => s.env);
   const setEnv = useStore((s) => s.setEnv);
@@ -69,7 +75,7 @@ export function LeftPanel() {
   const rows = (Object.keys(VOLTAGES) as VoltageId[]).filter((v) => net.circuitKm[v]);
   const ckm = rows.reduce((a, v) => a + net.circuitKm[v], 0);
   return (
-    <aside className="left" aria-label="Lines and layers">
+    <>
       <Section title="Lines">
         {rows.length === 0 && <p className="muted small">No lines yet. In the Build tab, pick a tower and click on land to start one.</p>}
         {rows.map((v) => (
@@ -110,7 +116,7 @@ export function LeftPanel() {
           </div>
         </div>
       </Section>
-    </aside>
+    </>
   );
 }
 

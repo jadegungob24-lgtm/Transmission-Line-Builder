@@ -93,15 +93,13 @@ export interface Profile {
 type Ground = (lng: number, lat: number) => number | null;
 
 /**
- * Sample the profile. `ground` returns terrain elevation in scene units (including
- * the terrain exaggeration) or null where no terrain is loaded; `cache` keeps the
- * samples of spans whose ends have not moved, so live edits stay quick.
+ * Sample the profile, all in true metres. `ground` returns the terrain elevation, or
+ * null where no terrain is loaded; `cache` keeps the samples of spans whose ends have not moved, so live edits stay quick.
  */
 export function computeProfile(
   route: string[], structures: Record<string, Structure>, spans: Record<string, Span>,
-  ground: Ground, exaggeration: number, cache: Map<string, (number | null)[]>,
+  ground: Ground, cache: Map<string, (number | null)[]>,
 ): Profile | null {
-  const ex = exaggeration || 1;
   const sts = route.map((id) => structures[id]);
   if (sts.some((s) => !s)) return null;
   const spanBetween = (a: string, b: string) => Object.values(spans).find((s) => (s.a === a && s.b === b) || (s.a === b && s.b === a));
@@ -120,7 +118,7 @@ export function computeProfile(
     }
     stations.push({
       id: st.id, tag: structureTag(st), type: DEF_BY_ID[st.defId].short, strain: m.strain || DEF_BY_ID[st.defId].role !== 'line',
-      x, ground: st.elev / ex, top: st.elev / ex + m.height, deflection,
+      x, ground: st.elev, top: st.elev + m.height, deflection,
     });
     if (i === sts.length - 1) break;
 
@@ -151,16 +149,14 @@ export function computeProfile(
     for (let k = 0; k <= n; k++) {
       const t = k / n;
       const tt = rev ? 1 - t : t;
-      const gScene = gs[k] ?? P.elev + (Q.elev - P.elev) * t; // no terrain loaded: straight line between footings
-      const gTrue = gScene / ex;
-      const condScene = low ? A.elev + wireHeightAt(low, tt) : gScene;
-      const clear = condScene - gScene;
-      pts.push({ x: x + len * t, ground: gTrue, cond: gTrue + clear, clear });
-      if (gwWire) gw.push({ x: x + len * t, z: gTrue + (A.elev + wireHeightAt(gwWire, tt) - gScene) });
+      const g = gs[k] ?? P.elev + (Q.elev - P.elev) * t; // no terrain loaded: straight line between footings
+      const cond = low ? A.elev + wireHeightAt(low, tt) : g;
+      pts.push({ x: x + len * t, ground: g, cond, clear: cond - g });
+      if (gwWire) gw.push({ x: x + len * t, z: A.elev + wireHeightAt(gwWire, tt) });
     }
     // the ends of the profile ground should sit on the footings
-    pts[0].ground = P.elev / ex;
-    pts[pts.length - 1].ground = Q.elev / ex;
+    pts[0].ground = P.elev;
+    pts[pts.length - 1].ground = Q.elev;
     const inner = pts.slice(1, -1);
     const minClear = (inner.length ? inner : pts).reduce((a, b) => (b.clear < a.clear ? b : a));
     out.push({ from: P.id, to: Q.id, voltage: sp.voltage, x0: x, length: len, pts, gw, minClear, target: clearanceTarget(sp.voltage), sag: lay.sag });

@@ -2,6 +2,7 @@ import type { Map as MLMap, MapMouseEvent } from 'maplibre-gl';
 import { DEF_BY_ID, getModel, StructureDef } from '../catalog/structures';
 import { VOLTAGES, VoltageId } from '../catalog/voltages';
 import { bearingDeg, distanceM, enuOffset, inPhilippines, LL, offsetLL } from '../core/geo';
+import { loadTerrain, sampleTerrain } from '../core/terrain';
 import { checkLink, structureTag, useHud, useStore } from '../core/store';
 import type { Span, Structure } from '../core/types';
 import { neighbours } from '../network/connectivity';
@@ -70,8 +71,8 @@ export class Controller {
           s.ghostRot !== p.ghostRot || s.autoConnect !== p.autoConnect) this.refresh();
     });
 
-    // terrain tiles stream in progressively, so re-sample structure elevations
-    this.elevTimer = window.setInterval(() => this.resampleElevations(), 1500);
+    // terrain tiles stream in progressively, so keep the 3D models sitting on the drawn terrain
+    this.elevTimer = window.setInterval(() => this.layer.drape(), 1500);
   }
 
   dispose() {
@@ -82,21 +83,19 @@ export class Controller {
     window.clearInterval(this.elevTimer);
   }
 
-  private elev(p: LL): number {
-    return this.map.queryTerrainElevation(p) ?? 0;
+  /** What was hit, unless it has just been removed and the scene has not caught up yet. */
+  private live(hit: ReturnType<SceneLayer['pick']>) {
+    if (!hit) return null;
+    const s = useStore.getState();
+    return (hit.kind === 'structure' ? s.structures : s.spans)[hit.id] ? hit : null;
   }
 
-  private resampleElevations() {
-    const { structures, movingId } = useStore.getState();
-    const b = this.map.getBounds();
-    if (this.map.getZoom() < 9) return;
-    const e: Record<string, number> = {};
-    for (const s of Object.values(structures)) {
-      if (s.id === movingId || !b.contains([s.lng, s.lat])) continue;
-      const z = this.map.queryTerrainElevation(s);
-      if (z != null) e[s.id] = z;
-    }
-    useStore.getState().setElevs(e);
+  /**
+   * Ground elevation in true metres: from the terrain tile if it is loaded, otherwise
+   * from the terrain on screen until core/elevations.ts has read the tile. 0 = unknown.
+   */
+  private elev(p: LL): number {
+    return sampleTerrain(p) ?? (this.map.queryTerrainElevation(p) ?? 0) / (useStore.getState().env.exaggeration || 1);
   }
 
   // ------------------------------------------------------------------ helpers
@@ -175,6 +174,7 @@ export class Controller {
         map.easeTo({ center: [p.lng, p.lat], zoom: Math.max(map.getZoom(), 15), duration: 900 });
       });
     }
+    await loadTerrain([p]);
     const st = useStore.getState().structures[id];
     if (!st) return 'Structure no longer exists';
     const moved = { ...st, lng: p.lng, lat: p.lat, elev: this.elev(p) };
@@ -259,10 +259,11 @@ export class Controller {
       const lats = [A.lat, B.lat];
       await new Promise<void>((done) => {
         map.once('moveend', () => (map.areTilesLoaded() ? done() : map.once('idle', () => done())));
-        map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 120, maxZoom: 16, duration: 900 });
+        map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 60, maxZoom: 16, duration: 900 });
       });
     }
 
+    await loadTerrain(targets);
     const s = useStore.getState();
     const ignore = new Set(chain);
     const patch: Record<string, Partial<Structure>> = {};
@@ -356,13 +357,13 @@ export class Controller {
 
   private onMove = (e: MapMouseEvent) => {
     this.mouse = { x: e.point.x, y: e.point.y, lng: e.lngLat.lng, lat: e.lngLat.lat };
-    useHud.setState({ lng: e.lngLat.lng, lat: e.lngLat.lat, elev: this.elev(e.lngLat) / (useStore.getState().env.exaggeration || 1) });
+    useHud.setState({ lng: e.lngLat.lng, lat: e.lngLat.lat, elev: this.elev(e.lngLat) });
     this.update(e.point.x, e.point.y, e.lngLat);
   };
 
   private update(px: number, py: number, p: LL) {
     const s = useStore.getState();
-    const hit = this.layer.pick(px, py, s.tool === 'select' || s.tool === 'bulldoze' || s.tool === 'unstring', s.tool === 'unstring');
+    const hit = this.live(this.layer.pick(px, py, s.tool === 'select' || s.tool === 'bulldoze' || s.tool === 'unstring', s.tool === 'unstring'));
     const hitSt = hit?.kind === 'structure' ? s.structures[hit.id] : null;
     this.map.getCanvas().style.cursor = hit ? 'pointer' : s.tool === 'select' ? '' : 'crosshair';
 
@@ -510,7 +511,7 @@ export class Controller {
   private onClick = (e: MapMouseEvent) => {
     const s = useStore.getState();
     const p = e.lngLat;
-    const hit = this.layer.pick(e.point.x, e.point.y, s.tool === 'select' || s.tool === 'bulldoze' || s.tool === 'unstring', s.tool === 'unstring');
+    const hit = this.live(this.layer.pick(e.point.x, e.point.y, s.tool === 'select' || s.tool === 'bulldoze' || s.tool === 'unstring', s.tool === 'unstring'));
     const hitSt = hit?.kind === 'structure' ? s.structures[hit.id] : null;
 
     switch (s.tool) {

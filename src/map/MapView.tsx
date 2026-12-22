@@ -5,7 +5,9 @@ import { DEF_BY_ID } from '../catalog/structures';
 import { VOLTAGES } from '../catalog/voltages';
 import { PH_MAX_BOUNDS, PH_POLY, PH_VIEW_BOUNDS } from '../core/geo';
 import { buildRowCorridorsGeo } from '../core/row';
+import { watchElevations } from '../core/elevations';
 import { useHud, useStore } from '../core/store';
+import { DEM_URL } from '../core/terrain';
 import { Controller } from './controller';
 import { skyColors, SUN } from './environment';
 import { eyeAltitude, Navigation } from './navigation';
@@ -17,7 +19,7 @@ import { RoadTools } from './roadTools';
 import { runtime } from './runtime';
 import { SceneLayer } from './sceneLayer';
 
-const DEM = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+const DEM = DEM_URL;
 
 const style: StyleSpecification = {
   version: 8,
@@ -206,6 +208,11 @@ export function MapView() {
     runtime.layer = layer;
 
     map.addControl(new maplibregl.ScaleControl({ maxWidth: 100, unit: 'metric' }), 'bottom-left');
+    // MapLibre writes "NaN m" in some tilted views: show no scale rather than that
+    map.on('moveend', () => {
+      const el = map.getContainer().querySelector<HTMLElement>('.maplibregl-ctrl-scale');
+      if (el) el.hidden = !!el.textContent?.includes('NaN');
+    });
 
     let ctrl: Controller | undefined;
     let nav: Navigation | undefined;
@@ -224,9 +231,11 @@ export function MapView() {
       }, 120);
     };
 
+    let ready = false;
     let lastEnv = '';
     const applyEnv = () => {
-      if (!map.isStyleLoaded()) return;
+      // not map.isStyleLoaded(): that is false whenever tiles are loading, and the change would be lost
+      if (!ready) return;
       const env = useStore.getState().env;
       const key = `${env.rain}|${env.basemap}|${env.labels}|${env.exaggeration}|${env.row}|${env.centerline}`;
       if (key === lastEnv) return;
@@ -257,6 +266,7 @@ export function MapView() {
     };
 
     map.on('load', () => {
+      ready = true;
       map.setTerrain({ source: 'dem', exaggeration: useStore.getState().env.exaggeration });
       map.addLayer(layer);
       ctrl = new Controller(map, layer);
@@ -282,6 +292,7 @@ export function MapView() {
     map.on('move', updateCamera);
     map.on('load', updateCamera);
 
+    const stopElevations = watchElevations();
     const unsub = useStore.subscribe((s, p) => {
       if (s.spans !== p.spans || s.structures !== p.structures || s.network !== p.network) pushOverview();
       if (s.env !== p.env) applyEnv();
@@ -289,6 +300,7 @@ export function MapView() {
 
     return () => {
       unsub();
+      stopElevations();
       detachOverlays?.();
       detachSpanLabels?.();
       detachTowerLabels?.();

@@ -93,8 +93,13 @@ export function attachOverlays(map: MLMap): () => void {
   map.on('click', 'kmz-line', onClick);
   map.on('click', 'kmz-fill', onClick);
 
+  // likewise a pin only takes the click with the Select tool: a tower can be built, moved or
+  // demolished right where a surveyed pin is
+  const pinsClickable = () => map.getContainer().classList.toggle('pins-pass', useStore.getState().tool !== 'select');
+  pinsClickable();
   sync();
   const unsub = useStore.subscribe((s, p) => {
+    if (s.tool !== p.tool) pinsClickable();
     if (s.overlays !== p.overlays) sync();
   });
   return () => {

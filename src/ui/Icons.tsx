@@ -90,7 +90,6 @@ export function ToolIcon({ name }: { name: string }) {
     open: <path d="M24 29 V6 M15 15 L24 6 L33 15 M7 32 V41 H41 V32" />,
     import: <path d="M7 8 H26 M7 8 V40 H41 V24 M41 7 L21 27 M21 15 V27 H33" />,
     trash: <path d="M8 13 H40 M18 13 V7 H30 V13 M12 13 L14 42 H34 L36 13 M20 20 V35 M28 20 V35" />,
-    demo: <path d="M4 42 L9 14 L14 42 M34 42 L39 8 L44 42 M9 17 Q25 32 39 12 M4 42 H44" />,
     globe: <path d="M24 5 A19 19 0 1 0 24.1 5 M5 24 H43 M24 5 C12 16 12 32 24 43 C36 32 36 16 24 5" />,
     cad: <path d="M24 6 V14 M24 14 L10 42 M24 14 L38 42 M14 33 Q24 39 34 33 M20 10 A4 4 0 1 0 28 10 A4 4 0 1 0 20 10" />,
     fit: <path d="M6 16 V6 H16 M32 6 H42 V16 M42 32 V42 H32 M16 42 H6 V32 M15 29 L33 19" />,

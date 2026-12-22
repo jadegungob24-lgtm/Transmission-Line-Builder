@@ -9,6 +9,11 @@ export const PH_MAX_BOUNDS: [[number, number], [number, number]] = [
   [112.5, 2.0],
   [131.0, 23.5],
 ];
+/** The opening view: Luzon and the Visayas. Home shows the whole country. */
+export const PH_OPEN_BOUNDS: [[number, number], [number, number]] = [
+  [116.52, 9.56],
+  [127.0, 18.24],
+];
 export const PH_VIEW_BOUNDS: [[number, number], [number, number]] = [
   [116.6, 4.4],
   [127.0, 21.3],

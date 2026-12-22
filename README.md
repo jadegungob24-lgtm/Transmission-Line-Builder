@@ -56,7 +56,7 @@ country.
 ```
 src/
   core/geo.ts               map bounds, PH territory polygon, mercator/ENU maths
-  core/store.ts             game state, placement & link rules, auto-orientation, save/load, demo
+  core/store.ts             game state, placement & link rules, auto-orientation, save/load
   catalog/voltages.ts       69/115/138/230/500 kV (+13.8 kV) classes: clearances, bundles, spans, catenary
   catalog/structures.ts     structure registry → add a tower type by adding one entry
   models/builder.ts         procedural kit: lattice bodies, crossarms, insulators, gantries
@@ -69,13 +69,13 @@ src/
   map/sceneLayer.ts         Three.js layer: meshes, LOD, shadows, clouds, picking
   map/controller.ts         tools: build / connect / auto-route / move / bulldoze, ghosts, validation
   core/terrain.ts           ground elevation read from the terrain tiles, whatever the camera shows
-  core/elevations.ts        fills in structures whose elevation is missing (after demo, undo, import)
+  core/elevations.ts        fills in structures whose elevation is missing (after undo, import)
   ui/Ribbon.tsx             the tool tabs: Project, Build, Stringing, Access roads, Measure, View, Export
   ui/Shell.tsx              title bar, left panel (lines, layers, legend) and status bar
   ui/Side.tsx               side panel frame: heading, hide button, draggable edge (width is remembered)
   ui/Dock.tsx               bottom panel: Tower schedule, Plan and profile, Checks
-  ui/layout.ts              light / dark theme and which panels are open (kept in this browser)
-  ui/actions.ts             demo, clear, backup / restore and exports
+  ui/layout.ts              opening layout, light / dark theme and panel sizes (kept in this browser)
+  ui/actions.ts             clear, backup / restore and exports
   ui/                       properties panel, dialogs, rain overlay
   workspace.css             colours for both themes and the workspace layout (styles.css: the parts inside it)
 ```

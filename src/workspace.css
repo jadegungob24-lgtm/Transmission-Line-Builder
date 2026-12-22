@@ -120,8 +120,8 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 
 /* side panels */
 .left, .right { flex: none; position: relative; display: flex; flex-direction: column; background: var(--bg); max-width: 36vw; }
-.left { width: var(--side-w, 232px); border-right: 1px solid var(--line); }
-.right { width: var(--side-w, 284px); border-left: 1px solid var(--line); }
+.left { width: var(--side-w, 190px); border-right: 1px solid var(--line); }
+.right { width: var(--side-w, 190px); border-left: 1px solid var(--line); }
 .side-head { height: 30px; flex: none; display: flex; align-items: center; justify-content: space-between; padding-left: 12px; background: var(--head); border-bottom: 1px solid var(--line); }
 .side-head b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .side-hide { width: 34px; height: 100%; flex: none; background: none; border: 0; color: var(--muted); font-size: 18px; line-height: 1; }
@@ -149,6 +149,10 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .lsec-body .kmz-list-head { font-weight: 400; }
 .lsec-body .legend { margin-top: 0; }
 .info { padding: 12px; }
+/* a value that doesn't fit beside its label in a narrow panel goes on the next line */
+.right .row { flex-wrap: wrap; row-gap: 2px; }
+.right .row > :last-child { margin-left: auto; max-width: 100%; }
+.right .coord > span { white-space: nowrap; }
 .info.panel { border: 0; border-radius: 0; box-shadow: none; background: none; }
 .props-empty p:first-child { margin: 0 0 4px; font-weight: 600; font-size: 14px; }
 .row-trigger input, .road-panel select, .road-name, .road-width input, .road-remarks, .crs-select, .road-import-row select {
@@ -238,8 +242,6 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
   .rvolt { padding: 0 2px; }
 }
 @media (max-width: 1250px) {
-  .left { width: var(--side-w, 206px); }
-  .right { width: var(--side-w, 262px); }
   .schedule .dock-bar { flex-wrap: wrap; }
   .crs-pick { min-width: 0; }
   .crs-pick .crs-select { min-width: 0; max-width: 200px; }

@@ -1,6 +1,5 @@
 import { fillElevations, missingElevations } from '../core/elevations';
 import { useHud, useStore } from '../core/store';
-import { flyTo } from '../map/runtime';
 import { exportDwg, exportKmz, exportScheduleXlsx } from './Schedule';
 
 // Actions reached from more than one place (ribbon, settings, welcome window, dock).
@@ -12,15 +11,6 @@ export function say(msg: string, ok = true) {
 }
 
 const count = () => Object.keys(useStore.getState().structures).length;
-
-/** Load the demo line, asking first when the project already has work in it. */
-export function loadDemo(): boolean {
-  const n = count();
-  if (n && !confirm(`Replace the ${n} structure${n === 1 ? '' : 's'} in this project with the demo line?\n\nTo keep them, cancel and create a new project first.`)) return false;
-  const c = useStore.getState().loadDemo();
-  flyTo(c.lng, c.lat, 13.2);
-  return true;
-}
 
 export function clearMap() {
   if (confirm('Remove every structure and line?')) useStore.getState().clearAll();

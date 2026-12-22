@@ -54,7 +54,7 @@ function usePower() {
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   return (
     <section className="lsec">
       <button className="lsec-head" aria-expanded={open} onClick={() => setOpen(!open)}><span aria-hidden>{open ? '▾' : '▸'}</span> {title}</button>

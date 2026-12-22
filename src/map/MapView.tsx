@@ -3,7 +3,7 @@ import maplibregl, { GeoJSONSource, StyleSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { DEF_BY_ID } from '../catalog/structures';
 import { VOLTAGES } from '../catalog/voltages';
-import { PH_MAX_BOUNDS, PH_POLY, PH_VIEW_BOUNDS } from '../core/geo';
+import { PH_MAX_BOUNDS, PH_OPEN_BOUNDS, PH_POLY } from '../core/geo';
 import { buildRowCorridorsGeo } from '../core/row';
 import { watchElevations } from '../core/elevations';
 import { useHud, useStore } from '../core/store';
@@ -190,7 +190,7 @@ export function MapView() {
     const map = new maplibregl.Map({
       container: el.current!,
       style,
-      bounds: PH_VIEW_BOUNDS,
+      bounds: PH_OPEN_BOUNDS,
       maxBounds: PH_MAX_BOUNDS,
       minZoom: 4.5,
       maxZoom: 18.5,
@@ -216,6 +216,19 @@ export function MapView() {
       const el = map.getContainer().querySelector<HTMLElement>('.maplibregl-ctrl-scale');
       if (el) el.hidden = !!el.textContent?.includes('NaN');
     });
+
+    // Open with the map credits folded into their (i) button: MapLibre unfolds them once,
+    // when the first source reports its credits
+    const foldCredits = () => {
+      const el = map.getContainer().querySelector('.maplibregl-ctrl-attrib.maplibregl-compact-show');
+      if (!el) return;
+      el.classList.remove('maplibregl-compact-show');
+      el.removeAttribute('open');
+      map.off('sourcedata', foldCredits);
+      map.off('styledata', foldCredits);
+    };
+    map.on('sourcedata', foldCredits);
+    map.on('styledata', foldCredits);
 
     let ctrl: Controller | undefined;
     let nav: Navigation | undefined;

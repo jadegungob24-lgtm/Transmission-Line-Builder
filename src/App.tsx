@@ -1,18 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { TRANSMISSION_VOLTAGES } from './catalog/voltages';
 import { editDirty, redo, undo, useHud, useStore } from './core/store';
 import { MapView } from './map/MapView';
 import { northUp, resetTilt, resetView } from './map/navigation';
 import { runtime, setView } from './map/runtime';
 import { NavWidget } from './ui/NavWidget';
-import { Hud, InfoPanel, Rain, Settings, SideTools, TopBar, Welcome } from './ui/Panels';
+import { Dock } from './ui/Dock';
+import { setLayout, useLayout } from './ui/layout';
+import { Hint, InfoPanel, Rain, Settings, Welcome } from './ui/Panels';
 import { DrawPanel } from './ui/DrawPanel';
 import { RoadLegend, RoadPanel } from './ui/RoadPanel';
 import { ImportDialog } from './ui/ImportDialog';
-import { ProfilePanel } from './ui/Profile';
-import { SchedulePanel } from './ui/Schedule';
 import { focusSearch } from './ui/Search';
-import { Toolbar } from './ui/Toolbar';
+import { openCategory, Ribbon } from './ui/Ribbon';
+import { LeftPanel, StatusBar, TitleBar } from './ui/Shell';
 
 // Keys that move the camera while held down (checked every frame).
 const HELD_KEYS = new Set([
@@ -21,9 +22,9 @@ const HELD_KEYS = new Set([
 ]);
 
 export default function App() {
-  const [settings, setSettings] = useState(false);
-  const [schedule, setSchedule] = useState(false);
-  const profileOpen = useStore((s) => s.profileOf != null);
+  const settings = useLayout((s) => s.settings);
+  const left = useLayout((s) => s.left);
+  const right = useLayout((s) => s.right);
   const showWelcome = useStore((s) => s.showWelcome);
   const set = useStore((s) => s.set);
 
@@ -58,7 +59,9 @@ export default function App() {
     const down = (e: KeyboardEvent) => {
       shift = e.shiftKey;
       const tag = (e.target as HTMLElement).tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const ticking = tag === 'INPUT' && (e.target as HTMLInputElement).type === 'checkbox';
+      if ((tag === 'INPUT' && !ticking) || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (document.querySelector('[aria-modal=true]')) return; // a window is open over the map
       const k = e.key.toLowerCase();
       const s = useStore.getState();
 
@@ -115,6 +118,7 @@ export default function App() {
         case '2': setView('iso'); break;
         case '3': setView('ground'); break;
         case 'enter':
+          if (tag === 'BUTTON') break; // Enter presses the focused button
           if (runtime.draw?.finish()) break;
           if (runtime.roads?.finishKey()) break;
           if (editDirty(s) && !s.movingId) s.saveEdit();
@@ -137,7 +141,7 @@ export default function App() {
         default:
           if (/^f[1-4]$/.test(k)) {
             e.preventDefault();
-            document.querySelectorAll<HTMLButtonElement>('.tabs .tab')[parseInt(k.slice(1)) - 1]?.click();
+            openCategory(parseInt(k.slice(1)) - 1);
           }
       }
     };
@@ -164,22 +168,28 @@ export default function App() {
   }, []);
 
   return (
-    <div className={`app${profileOpen ? ' profile-open' : ''}`}>
-      <MapView />
-      <Rain />
-      <TopBar onSettings={() => setSettings(true)} onHelp={() => set({ showWelcome: true })} onSchedule={() => setSchedule(!schedule)} scheduleOpen={schedule} />
-      <SideTools />
-      {schedule && <SchedulePanel onClose={() => setSchedule(false)} />}
-      <InfoPanel />
-      <NavWidget />
-      <Hud />
-      <Toolbar />
-      <ProfilePanel />
+    <div className={`app${left ? '' : ' no-left'}${right ? '' : ' no-right'}`}>
+      <TitleBar />
+      <Ribbon />
+      <div className="work">
+        {left && <LeftPanel />}
+        <main className="centre">
+          <div className="stage">
+            <MapView />
+            <Rain />
+            <NavWidget />
+            <Hint />
+            <DrawPanel />
+            <RoadPanel />
+            <RoadLegend />
+          </div>
+          <Dock />
+        </main>
+        {right && <aside className="right" aria-label="Properties"><InfoPanel /></aside>}
+      </div>
+      <StatusBar />
       <ImportDialog />
-      <DrawPanel />
-      <RoadPanel />
-      <RoadLegend />
-      {settings && <Settings onClose={() => setSettings(false)} />}
+      {settings && <Settings onClose={() => setLayout({ settings: false })} />}
       {showWelcome && <Welcome onClose={() => set({ showWelcome: false })} />}
     </div>
   );

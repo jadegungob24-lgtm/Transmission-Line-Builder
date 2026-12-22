@@ -1,5 +1,5 @@
 @echo off
-title PH Grid Builder
+title Transmission Line Builder
 cd /d "%~dp0"
 
 rem Use the portable Node.js if Node isn't installed system-wide
@@ -19,7 +19,7 @@ if not exist "node_modules\vite" (
 )
 
 echo.
-echo Starting PH Grid Builder at http://localhost:5173
+echo Starting Transmission Line Builder at http://localhost:5173
 echo Close this window to stop it.
 echo.
 start "" http://localhost:5173

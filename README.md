@@ -1,4 +1,4 @@
-# PH Grid Builder — Philippine Power Grid Simulator (prototype)
+# Transmission Line Builder (prototype)
 
 A browser-based 3D sandbox for building electrical transmission lines on real
 Philippine terrain. You place towers, string sagging three-phase conductors and
@@ -13,7 +13,7 @@ npm run dev        # http://localhost:5173
 npm run build      # typecheck + production bundle in dist/
 ```
 
-On Windows you can also double-click `Start PH Grid Builder.bat`. See
+On Windows you can also double-click `Start Transmission Line Builder.bat`. See
 [HOW TO RUN.md](HOW%20TO%20RUN.md) for a full walkthrough.
 
 ## Deploy
@@ -22,8 +22,8 @@ The included `Dockerfile` builds the site and serves it with nginx on port 80.
 It is ready for Northflank or any Docker host:
 
 ```bash
-docker build -t ph-grid-builder .
-docker run -p 8080:80 ph-grid-builder   # http://localhost:8080
+docker build -t transmission-line-builder .
+docker run -p 8080:80 transmission-line-builder   # http://localhost:8080
 ```
 
 Step-by-step GitHub + Northflank instructions are in [DEPLOY.md](DEPLOY.md).

@@ -761,8 +761,8 @@ export function Toggle({ label, v, on }: { label: string; v: boolean; on: (v: bo
 export function Welcome({ onClose }: { onClose: () => void }) {
   const hasNetwork = useStore((s) => Object.keys(s.structures).length > 0);
   return (
-    <Modal label="PH Grid Builder" className="welcome" onClose={onClose}>
-        <h2>PH Grid Builder</h2>
+    <Modal label="Transmission Line Builder" className="welcome" onClose={onClose}>
+        <h2>Transmission Line Builder</h2>
         <p>Build electrical transmission lines across a 3D Philippines. Place towers on real terrain, string sagging three-phase conductors between them, and connect power plants to substations to energise the grid.</p>
         <div className="keys">
           <div className="keys-head">Camera</div>

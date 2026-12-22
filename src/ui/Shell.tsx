@@ -24,7 +24,7 @@ export function TitleBar() {
     <header className="titlebar">
       <button className="tb-btn only-narrow" aria-pressed={left} onClick={() => setLayout({ left: !left, ...(left ? {} : { right: false }) })} title="Lines and layers" aria-label="Lines and layers"><ToolIcon name="layers" /></button>
       <span className="bolt" aria-hidden>⚡</span>
-      <b className="tb-name">PH Grid Builder</b>
+      <b className="tb-name">Transmission Line Builder</b>
       <ProjectMenu />
       <span className={`tb-saved${saveFailed ? ' failed' : ''}`} role="status" title={saveFailed ? 'This browser refused to store the project (storage full or blocked). Save a backup file from the Project tab.' : 'Saved in this browser as you work'}>
         {saveFailed ? 'Not saved' : 'Saved'}

@@ -44,9 +44,8 @@ Your browser opens to **http://localhost:5173** automatically.
 > If the page shows "This site can't be reached", wait 2–3 seconds and press **F5**. The server can take a moment longer than the browser to start.
 
 ### Step 4. Choose how to begin
-The welcome screen offers two buttons:
+The welcome screen offers one button:
 
-- **Load demo line (Batangas–Laguna, 230 kV)**: builds a sample line from a power plant to two substations and flies the camera to it.
 - **Continue my network / Start with an empty map**: goes straight to the map.
 
 ### Step 5. Stop the simulator when you're done

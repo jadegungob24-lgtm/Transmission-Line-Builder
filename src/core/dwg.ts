@@ -55,7 +55,6 @@ export function buildDwgBytes(
   project: string,
   structures: Record<string, Structure>,
   spans: Record<string, Span>,
-  exaggeration: number,
   roads: Record<string, Road> = {},
 ): Uint8Array {
   const doc = new CadDocument(ACadVersion.AC1027);
@@ -124,7 +123,7 @@ export function buildDwgBytes(
   // Scale text and symbols gracefully based on project extent (defaults fit typical 300–500 m spans)
   const rawPts = list.map((st) => {
     const c = projectLL(st.lng, st.lat);
-    const z = st.elev / (exaggeration || 1);
+    const z = st.elev;
     coords.set(st.id, { x: c.easting, y: c.northing, z, zoneRoman: c.zone });
     zones.add(c.zone);
     track(c.easting, c.northing, z);
@@ -350,9 +349,8 @@ export function buildDwg(
   project: string,
   structures: Record<string, Structure>,
   spans: Record<string, Span>,
-  exaggeration: number,
   roads: Record<string, Road> = {},
 ): Blob {
-  const bytes = buildDwgBytes(project, structures, spans, exaggeration, roads);
+  const bytes = buildDwgBytes(project, structures, spans, roads);
   return new Blob([bytes as BlobPart], { type: 'application/acad' });
 }

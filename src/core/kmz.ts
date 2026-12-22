@@ -28,7 +28,7 @@ const STATION_ICON = 'http://maps.google.com/mapfiles/kml/shapes/square.png';
 const TOWER_PIN_COLOR = '#FF0000';
 const ROW_COLOR = '#00FFFF';
 
-export function buildKml(project: string, structures: Record<string, Structure>, spans: Record<string, Span>, _exaggeration: number, roads: Record<string, Road> = {}): string {
+export function buildKml(project: string, structures: Record<string, Structure>, spans: Record<string, Span>, roads: Record<string, Road> = {}): string {
   const list = Object.values(structures).sort((a, b) => (a.no ?? 0) - (b.no ?? 0));
   const styles: string[] = [];
   for (const v of Object.values(VOLTAGES)) {
@@ -242,7 +242,7 @@ export function zipStore(files: { name: string; data: Uint8Array }[]): Blob {
   return new Blob([...parts, ...central, new Uint8Array(end.buffer)] as BlobPart[], { type: 'application/vnd.google-earth.kmz' });
 }
 
-export function buildKmz(project: string, structures: Record<string, Structure>, spans: Record<string, Span>, exaggeration: number, roads: Record<string, Road> = {}): Blob {
-  const kml = new TextEncoder().encode(buildKml(project, structures, spans, exaggeration, roads));
+export function buildKmz(project: string, structures: Record<string, Structure>, spans: Record<string, Span>, roads: Record<string, Road> = {}): Blob {
+  const kml = new TextEncoder().encode(buildKml(project, structures, spans, roads));
   return zipStore([{ name: 'doc.kml', data: kml }]);
 }

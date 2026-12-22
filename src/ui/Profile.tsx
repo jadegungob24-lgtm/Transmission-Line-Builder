@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { VOLTAGES } from '../catalog/voltages';
 import { useStore } from '../core/store';
+import { loadTerrain, pointsBetween, sampleTerrain } from '../core/terrain';
+import type { Selection } from '../core/types';
 import { runtime } from '../map/runtime';
 import { chainage, computeProfile, lineRoute, Profile, ProfilePoint } from '../network/profile';
 
@@ -9,25 +11,24 @@ import { chainage, computeProfile, lineRoute, Profile, ProfilePoint } from '../n
 // clearance target, and below it a straightened plan strip with deflection angles
 // and span lengths. Hover for chainage / elevations, click a structure to select it.
 
-// kept short so the map stays in view above it
-const PROFILE_H = 150;
 const PLAN_H = 40;
-const PAD = { l: 52, r: 14, t: 22, b: 6 };
+/** Everything in the drawing below the profile itself: chainages, plan strip, deflections. */
+const BELOW = 22 + PLAN_H + 14;
+const PAD = { l: 52, r: 26, t: 30, b: 6 };
 
 export function ProfilePanel() {
   const sel = useStore((s) => s.profileOf);
   const structures = useStore((s) => s.structures);
   const spans = useStore((s) => s.spans);
-  const ex = useStore((s) => s.env.exaggeration);
   const selected = useStore((s) => s.selected);
   const box = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const cache = useRef(new Map<string, (number | null)[]>());
   const [width, setWidth] = useState(900);
+  const [height, setHeight] = useState(180);
   const [terrainTick, setTerrainTick] = useState(0);
   const [loading, setLoading] = useState(false);
-  /** Collapsed to its header line, to see more of the map. */
-  const [mini, setMini] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [hover, setHover] = useState<{ px: number; pt: ProfilePoint; span: number } | null>(null);
 
   // measure the panel's drawing width once it is on screen (it isn't until a profile is opened)
@@ -39,8 +40,9 @@ export function ProfilePanel() {
       const cs = getComputedStyle(el);
       return el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     };
-    setWidth(Math.max(400, inner()));
-    const ro = new ResizeObserver(() => setWidth(Math.max(400, inner())));
+    const fit = () => { setWidth(Math.max(400, inner())); setHeight(el.clientHeight); };
+    fit();
+    const ro = new ResizeObserver(fit);
     ro.observe(el);
     return () => ro.disconnect();
   }, [open]);
@@ -48,7 +50,19 @@ export function ProfilePanel() {
   const route = useMemo(() => (sel ? lineRoute(sel, structures, spans) : null), [sel, structures, spans]);
   const routeKey = route?.join(',') ?? '';
 
-  // Bring the whole line into view once so its terrain is loaded, then sample it.
+  /** Load the terrain under the whole line, then redraw. */
+  const readGround = async () => {
+    if (!route) return;
+    const pts = route.map((id) => structures[id]).filter(Boolean);
+    setLoading(true);
+    const ok = await loadTerrain(pts.slice(1).flatMap((p, i) => pointsBetween(pts[i], p)));
+    cache.current.clear();
+    setFailed(!ok);
+    setLoading(false);
+    setTerrainTick((t) => t + 1);
+  };
+
+  // Bring the whole line into view once, and read the ground along it.
   useEffect(() => {
     const map = runtime.map;
     if (!route || !map) return;
@@ -57,35 +71,37 @@ export function ProfilePanel() {
     const lats = pts.map((p) => p.lat);
     const b = map.getBounds();
     const inView = pts.every((p) => b.contains([p.lng, p.lat])) && map.getZoom() >= 11;
-    cache.current.clear();
-    if (inView) return setTerrainTick((t) => t + 1);
-    setLoading(true);
+    void readGround();
+    if (inView) return;
     runtime.nav?.interrupt();
-    map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: { top: 90, bottom: 440, left: 90, right: 330 }, maxZoom: 16, duration: 900 });
-    const done = () => { setLoading(false); cache.current.clear(); setTerrainTick((t) => t + 1); };
-    map.once('moveend', () => (map.areTilesLoaded() ? done() : map.once('idle', done)));
+    map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 50, maxZoom: 16, duration: 900 });
   }, [routeKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const profile: Profile | null = useMemo(() => {
-    const map = runtime.map;
-    if (!route || !map) return null;
-    return computeProfile(route, structures, spans, (lng, lat) => map.queryTerrainElevation({ lng, lat }) ?? null, ex, cache.current);
-  }, [route, structures, spans, ex, terrainTick]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!route) return null;
+    return computeProfile(route, structures, spans, (lng, lat) => sampleTerrain({ lng, lat }), cache.current);
+  }, [route, structures, spans, terrainTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!sel) return null;
   const close = () => useStore.getState().set({ profileOf: null });
-  const refresh = () => { cache.current.clear(); setTerrainTick((t) => t + 1); };
+  const refresh = () => void readGround();
+  /** The line to offer when none is picked: the selected one, else the first drawn. */
+  const suggestion = (): Selection | null => {
+    if (selected && lineRoute(selected, structures, spans)) return selected;
+    const first = Object.keys(spans)[0];
+    return first ? { kind: 'span', id: first } : null;
+  };
 
   if (!route || !profile) {
     return (
-      <div className="profile panel" ref={box}>
-        <div className="info-head"><b>Plan &amp; profile</b><button className="x" onClick={close}>×</button></div>
-        <p className="muted small">Select a tower, pole or span on a line to see its plan and profile.</p>
+      <div className="profile dock-empty" ref={box}>
+        <p>{Object.keys(spans).length ? 'Pick a tower, pole or span on a line, then open its profile.' : 'Connect two structures to see the ground profile and conductor clearance between them.'}</p>
+        {suggestion() && <button className="btn" onClick={() => useStore.getState().set({ profileOf: suggestion() })}>{selected && lineRoute(selected, structures, spans) ? 'Show the selected line' : 'Show the first line'}</button>}
       </div>
     );
   }
 
   // ---------------------------------------------------------------- scales
+  const PROFILE_H = Math.max(90, height - 58 - BELOW);
   const W = width;
   const innerW = W - PAD.l - PAD.r;
   const sx = (x: number) => PAD.l + (x / (profile.length || 1)) * innerW;
@@ -98,7 +114,7 @@ export function ProfilePanel() {
   hi += span * 0.06;
   const sy = (z: number) => PAD.t + (1 - (z - lo) / (hi - lo)) * (PROFILE_H - PAD.t - PAD.b);
   const planY = PROFILE_H + 22 + PLAN_H / 2;
-  const H = PROFILE_H + 22 + PLAN_H + 14;
+  const H = PROFILE_H + BELOW;
 
   const groundPts = profile.spans.flatMap((s) => s.pts.map((p) => `${sx(p.x).toFixed(1)},${sy(p.ground).toFixed(1)}`));
   const groundArea = `M${sx(0)},${PROFILE_H - PAD.b} L${groundPts.join(' L')} L${sx(profile.length)},${PROFILE_H - PAD.b} Z`;
@@ -156,36 +172,33 @@ export function ProfilePanel() {
   };
 
   return (
-    <div className="profile panel" ref={box}>
-      <div className="info-head">
+    <div className="profile" ref={box}>
+      <div className="dock-bar">
         <div className="pp-title">
-          <b>Plan &amp; profile · {first.tag} → {last.tag}</b>
+          <b>{first.tag} → {last.tag}</b>
           <span className="muted">
             {volts} · {(profile.length / 1000).toFixed(2)} km · {profile.stations.length} structures · {profile.spans.length} spans
             {mc && (
               <> · min. clearance <span className={profile.below ? 'bad' : 'ok'}>{mc.pt.clear.toFixed(1)} m</span> at {chainage(mc.pt.x)}</>
             )}
             {profile.below > 0 && <span className="bad"> · {profile.below} span{profile.below > 1 ? 's' : ''} below target</span>}
-            {loading && <span> · loading terrain…</span>}
+            {loading ? <span> · reading terrain…</span> : failed && <span className="bad"> · some terrain could not be loaded</span>}
           </span>
         </div>
-        <div className="schedule-actions">
-          <button onClick={refresh} title="Re-sample the terrain along the line">↻ Terrain</button>
-          <button onClick={download} title="Download the drawing as an SVG image">Download SVG</button>
-          <button className="x" onClick={() => setMini(!mini)} title={mini ? 'Show the drawing' : 'Collapse to see more of the map'}>{mini ? '▴' : '–'}</button>
-          <button className="x" onClick={close} title="Close">×</button>
-        </div>
+        <span className="tb-gap" />
+          <button className="btn" onClick={refresh} title="Re-sample the terrain along the line">Refresh terrain</button>
+          <button className="btn" onClick={download} title="Download the drawing as an SVG image">Download SVG</button>
+          <button className="btn" onClick={close} title="Clear this profile">Clear</button>
       </div>
-      <svg ref={svgRef} className="pp-svg" style={mini ? { display: 'none' } : undefined} viewBox={`0 0 ${W} ${H}`} width={W} height={H} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
+      <svg ref={svgRef} className="pp-svg" viewBox={`0 0 ${W} ${H}`} width={W} height={H} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
         {/* ---- profile */}
-        <text className="pp-label" x={PAD.l} y={14}>PROFILE</text>
         {ticks.map((z) => (
           <g key={z}>
             <line className="pp-grid" x1={PAD.l} x2={W - PAD.r} y1={sy(z)} y2={sy(z)} />
             <text className="pp-axis" x={PAD.l - 6} y={sy(z) + 3} textAnchor="end">{z.toFixed(0)}</text>
           </g>
         ))}
-        <text className="pp-axis" x={8} y={PAD.t - 8}>Elev. (m)</text>
+        <text className="pp-axis" x={4} y={10}>Elev. (m)</text>
         <path className="pp-ground-fill" d={groundArea} />
         <polyline className="pp-ground" points={groundPts.join(' ')} />
         {profile.spans.map((s, i) => (
@@ -219,7 +232,7 @@ export function ProfilePanel() {
         ))}
 
         {/* ---- plan (straightened alignment) */}
-        <text className="pp-label" x={PAD.l} y={PROFILE_H + 22}>PLAN</text>
+        <text className="pp-label" x={4} y={planY + 4}>PLAN</text>
         <line className="pp-row" x1={sx(0)} x2={sx(profile.length)} y1={planY} y2={planY} />
         {profile.spans.map((s, i) => {
           const w = sx(s.x0 + s.length) - sx(s.x0);
@@ -253,7 +266,7 @@ export function ProfilePanel() {
         {hover && (
           <g className="pp-hover">
             <line className="pp-cursor" x1={hover.px} x2={hover.px} y1={PAD.t - 6} y2={planY + 4} />
-            <circle cx={hover.px} cy={sy(hover.pt.cond)} r={3} fill="#fff" />
+            <circle cx={hover.px} cy={sy(hover.pt.cond)} r={3} className="pp-hover-cond" />
             <circle cx={hover.px} cy={sy(hover.pt.ground)} r={3} fill="#c9a26b" />
             <foreignObject x={Math.min(hover.px + 10, W - 190)} y={PAD.t} width={180} height={84}>
               <div className="pp-tip">
@@ -268,13 +281,13 @@ export function ProfilePanel() {
           </g>
         )}
       </svg>
-      <div className="pp-legend muted" style={mini ? { display: 'none' } : undefined}>
+      <div className="pp-legend muted">
         <span><i className="lg-ground" /> Ground</span>
         <span><i className="lg-cond" /> Lowest conductor</span>
         <span><i className="lg-gw" /> Earth wire / OPGW</span>
         <span><i className="lg-target" /> Clearance target</span>
         <span><i className="lg-sq" /> Strain / station · <i className="lg-dot" /> Suspension</span>
-        <span>Vertical scale exaggerated · plan straightened, deflections shown L/R</span>
+        <span title="The plan is drawn straight, with each deflection angle marked L or R">Vertical scale exaggerated</span>
       </div>
     </div>
   );

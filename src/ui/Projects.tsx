@@ -19,11 +19,17 @@ export function ProjectMenu() {
 
   useEffect(() => {
     if (!open) return;
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || (e.target as HTMLElement).tagName === 'INPUT') return;
+      e.stopImmediatePropagation();
+      close();
+    };
+    window.addEventListener('keydown', esc, true);
     const off = (e: MouseEvent) => {
       if (box.current && !box.current.contains(e.target as Node)) close();
     };
     window.addEventListener('mousedown', off);
-    return () => window.removeEventListener('mousedown', off);
+    return () => { window.removeEventListener('mousedown', off); window.removeEventListener('keydown', esc, true); };
   }, [open]);
 
   const close = () => {
@@ -56,15 +62,14 @@ export function ProjectMenu() {
 
   return (
     <div className="proj" ref={box}>
-      <button className="proj-btn" onClick={() => (open ? close() : setOpen(true))} title="Projects">
-        <span className="muted">Project</span>
+      <button className="proj-btn" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))} title="Projects">
         <b>{current?.name ?? 'Untitled'}</b>
         <span className="caret">▾</span>
       </button>
       {open && (
         <div className="proj-menu panel">
           {creating == null ? (
-            <button className="primary proj-new" onClick={() => setCreating('')}>＋ New project</button>
+            <button className="primary proj-new" onClick={() => setCreating('')}>New project</button>
           ) : (
             <div className="proj-create">
               <input
@@ -75,7 +80,7 @@ export function ProjectMenu() {
               <button className="primary" onClick={create}>Create</button>
             </div>
           )}
-          <button className="proj-import" onClick={() => { close(); openKmlImport(); }}>⇪ Import Google Earth file (.kmz / .kml)</button>
+          <button className="proj-import" onClick={() => { close(); openKmlImport(); }}>Import Google Earth file (.kmz / .kml)</button>
           <p className="muted small">A new project starts with an empty map. Your current project is saved automatically.</p>
           <div className="proj-list">
             {projects.map((p) => (
@@ -95,8 +100,8 @@ export function ProjectMenu() {
                     </span>
                   </button>
                 )}
-                <button className="proj-icon" onClick={() => setRenaming({ id: p.id, name: p.name })} title="Rename">✎</button>
-                <button className="proj-icon danger" onClick={() => remove(p.id, p.name)} title="Delete project">🗑</button>
+                <button className="proj-icon" onClick={() => setRenaming({ id: p.id, name: p.name })} title="Rename" aria-label={`Rename ${p.name}`}>✎</button>
+                <button className="proj-icon danger" onClick={() => remove(p.id, p.name)} title="Delete project" aria-label={`Delete ${p.name}`}>×</button>
               </div>
             ))}
           </div>

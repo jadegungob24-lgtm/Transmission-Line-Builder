@@ -83,6 +83,8 @@ export class SceneLayer implements CustomLayerInterface {
   private catcher: THREE.Mesh;
   private catcherAt: { lng: number; lat: number; R: number; t: number } | null = null;
   private clouds: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  /** Drawn terrain height (scene units) under each structure, and where it was read. */
+  private draped = new Map<string, { lng: number; lat: number; z: number }>();
   private unsub: (() => void) | null = null;
   private tmpV = new THREE.Vector3();
   private demolitions = new Demolitions(this.scene);
@@ -172,12 +174,51 @@ export class SceneLayer implements CustomLayerInterface {
     this.setOrigin({ lng: c.lng, lat: c.lat });
     this.unsub = useStore.subscribe((s, p) => {
       if (s.structures !== p.structures || s.spans !== p.spans || s.network !== p.network || s.selected !== p.selected || s.multi !== p.multi) this.dirty = true;
+      if (s.env.exaggeration !== p.env.exaggeration) { this.draped.clear(); this.dirty = true; map.triggerRepaint(); }
     });
   }
 
   onRemove() {
     this.unsub?.();
     this.renderer.dispose();
+  }
+
+  // ------------------------------------------------------------------ drawn terrain
+
+  /**
+   * A copy of the structure at the height the terrain is drawn at (exaggerated, at the
+   * current level of detail), so models never float above or sink into the map. Stored
+   * elevations stay in true metres; only this scene uses the drawn height.
+   */
+  private onGround(st: Structure): Structure {
+    let d = this.draped.get(st.id);
+    if (!d || d.lng !== st.lng || d.lat !== st.lat) {
+      // MapLibre answers 0 where no terrain is loaded
+      d = { lng: st.lng, lat: st.lat, z: this.map.queryTerrainElevation(st) || st.elev * (useStore.getState().env.exaggeration || 1) };
+      this.draped.set(st.id, d);
+    }
+    return { ...st, elev: d.z };
+  }
+
+  /** Re-read the drawn terrain under the structures in view (tiles stream in and change detail). */
+  drape() {
+    if (this.zoom < SHOW_3D_ZOOM) return;
+    const { structures } = useStore.getState();
+    const b = this.map.getBounds();
+    let changed = false;
+    for (const st of Object.values(structures)) {
+      if (!b.contains([st.lng, st.lat])) continue;
+      const z = this.map.queryTerrainElevation(st);
+      const d = this.draped.get(st.id);
+      if (!z || (d && d.lng === st.lng && d.lat === st.lat && Math.abs(d.z - z) <= 0.15)) continue;
+      this.draped.set(st.id, { lng: st.lng, lat: st.lat, z });
+      changed = true;
+    }
+    for (const id of this.draped.keys()) if (!structures[id]) this.draped.delete(id);
+    if (changed) {
+      this.dirty = true;
+      this.map.triggerRepaint();
+    }
   }
 
   // ------------------------------------------------------------------ frames & coords
@@ -263,7 +304,9 @@ export class SceneLayer implements CustomLayerInterface {
 
   private sync() {
     this.shadowDirty = true;
-    const { structures, spans, network, selected, multi } = useStore.getState();
+    const { structures: stored, spans, network, selected, multi } = useStore.getState();
+    const structures: Record<string, Structure> = {};
+    for (const id in stored) structures[id] = this.onGround(stored[id]);
     const hl = this.highlight;
     const multiSet = new Set(multi);
     const hlFor = (kind: 'structure' | 'span', id: string) => {
@@ -369,7 +412,12 @@ export class SceneLayer implements CustomLayerInterface {
     }
   }
 
-  setGhost(g: GhostState | null) {
+  setGhost(ghost: GhostState | null) {
+    const g = ghost && {
+      valid: ghost.valid,
+      structures: ghost.structures.map((s) => this.onGround(s)),
+      spans: ghost.spans.map((s) => ({ ...s, A: this.onGround(s.A), B: this.onGround(s.B) })),
+    };
     const n = g?.structures.length ?? 0;
     while (this.ghostMeshes.length < n) {
       const m = new THREE.Mesh(undefined, this.matGhostOk);
@@ -663,8 +711,8 @@ export class SceneLayer implements CustomLayerInterface {
     this.renderer.setViewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     this.renderer.render(this.scene, this.camera);
 
-    // keep animating: wires, flow, clouds and time of day are always moving
-    if (animating || this.wires.size > 0 || this.clouds.visible || this.structs.size > 0) map.triggerRepaint();
+    // keep animating: wires, flow and clouds are always moving (nothing of ours is drawn when zoomed far out)
+    if (animating || this.clouds.visible || (show3D && (this.wires.size > 0 || this.structs.size > 0))) map.triggerRepaint();
     void dt;
   }
 }

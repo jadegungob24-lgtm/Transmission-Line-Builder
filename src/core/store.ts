@@ -121,6 +121,8 @@ interface State {
   /** Saved projects (newest activity first) and the one being edited. */
   projects: ProjectMeta[];
   projectId: string;
+  /** The last autosave did not reach the browser's storage. */
+  saveFailed: boolean;
 
   setTool: (t: Tool, defId?: string | null) => void;
   setVoltage: (v: VoltageId) => void;
@@ -249,11 +251,13 @@ function readJson(key: string): any {
     return null; // corrupt save or storage unavailable
   }
 }
-function writeJson(key: string, v: unknown) {
+/** False when the browser refused to store it (storage full or unavailable). */
+function writeJson(key: string, v: unknown): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(v));
+    return true;
   } catch {
-    /* storage full or unavailable */
+    return false;
   }
 }
 
@@ -518,6 +522,7 @@ export const useStore = create<State>()((set, get) => ({
     wind: 0.35, rain: false, clouds: true, shadows: true,
     glow: true, flow: true, orbit: true, basemap: 'satellite', labels: true, row: true, centerline: true, towerNames: true, rowMinCenterM: loadRowMinCenter(), exaggeration: 1,
   },
+  saveFailed: false,
   projects: boot.projects,
   projectId: boot.projectId,
 
@@ -819,9 +824,9 @@ function saveNow() {
   saveTimer = undefined;
   const s = useStore.getState();
   // unsaved info-panel edits are not written: closing the app discards them too
-  writeJson(projectKey(s.projectId), { version: 1, structures: committed(s), spans: s.spans, roads: s.roads, crs: s.crs });
+  const saved = writeJson(projectKey(s.projectId), { version: 1, structures: committed(s), spans: s.spans, roads: s.roads, crs: s.crs });
   const projects = s.projects.map((p) => (p.id === s.projectId ? { ...p, updated: Date.now() } : p));
-  useStore.setState({ projects });
+  useStore.setState({ projects, saveFailed: !saved });
   writeJson(PROJECTS_KEY, { current: s.projectId, list: projects });
 }
 

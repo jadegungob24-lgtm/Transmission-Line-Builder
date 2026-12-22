@@ -1,7 +1,7 @@
 import { useStore } from '../core/store';
 import type { Tool } from '../core/types';
 
-// The stringing tools (left tool panel → Stringing): string conductors between
+// The stringing tools (ribbon → Stringing): string conductors between
 // structures, unstring a span, and auto-route a line of structures with its
 // conductors strung. One list, used by the panel and the keyboard shortcuts.
 

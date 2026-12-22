@@ -283,12 +283,12 @@ export function flyHome(map: MLMap) {
     w = Math.min(w, p.lng); e = Math.max(e, p.lng);
     s = Math.min(s, p.lat); n = Math.max(n, p.lat);
   }
-  const cam = map.cameraForBounds([[w, s], [e, n]], { padding: 90, maxZoom: 15, bearing: 0 });
+  const cam = map.cameraForBounds([[w, s], [e, n]], { padding: 50, maxZoom: 15, bearing: 0 });
   if (cam) map.flyTo({ ...cam, ...DEFAULT_VIEW, duration: 1600, essential: true });
 }
 
 export function flyToBounds(map: MLMap, west: number, south: number, east: number, north: number) {
-  const cam = map.cameraForBounds([[west, south], [east, north]], { padding: 90, maxZoom: 16, bearing: 0 });
+  const cam = map.cameraForBounds([[west, south], [east, north]], { padding: 50, maxZoom: 16, bearing: 0 });
   if (!cam) return;
   map.flyTo({ ...cam, ...DEFAULT_VIEW, duration: 2600, essential: true });
 }

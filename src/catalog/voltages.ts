@@ -83,5 +83,5 @@ export const TRANSMISSION_VOLTAGES: VoltageId[] = ['v69', 'v115', 'v138', 'v230'
 
 /** Minimum conductor-to-ground clearance target by voltage class (m). */
 export function groundClearance(kv: number): number {
-  return kv >= 500 ? 12 : kv >= 230 ? 9 : kv >= 69 ? 7 : 6;
+  return kv >= 500 ? 12 : kv >= 350 ? 10.5 : kv >= 230 ? 9 : kv >= 69 ? 7 : 6;
 }

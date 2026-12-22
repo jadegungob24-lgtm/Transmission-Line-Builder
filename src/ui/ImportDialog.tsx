@@ -97,7 +97,7 @@ export function ImportDialog() {
         onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
       {open && (
         <div className="modal-bg imp-bg" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-          <div className="modal panel import-dlg">
+          <div className="modal panel import-dlg" role="dialog" aria-modal="true" aria-label="Import from Google Earth">
             <div className="info-head">
               <b>Import from Google Earth</b>
               <button className="x" onClick={close} title="Close (Esc)">×</button>
@@ -149,7 +149,7 @@ export function ImportDialog() {
                   <p className="small bad">Nothing is ticked: tick at least one pin, line or area.</p>
                 ) : (
                   <p className="small muted">
-                    Will show {counts.pin} pins, {counts.line} lines and {counts.area} areas. You can hide or remove it later from the Network panel.
+                    Will show {counts.pin} pins, {counts.line} lines and {counts.area} areas. You can hide or remove it later under Imported drawings.
                   </p>
                 )}
                 <div className="info-actions imp-actions">

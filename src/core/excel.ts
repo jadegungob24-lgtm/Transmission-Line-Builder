@@ -158,11 +158,9 @@ function buildNgcpLineSheet(
   sheetName: string,
   sts: Structure[],
   voltageId: VoltageId | null,
-  exaggeration: number,
   isConnectedLine: boolean,
 ): Sheet<unknown> {
   const data: SheetData = [];
-  const ex = exaggeration || 1;
 
   // Determine line parameters (circuits & ground wires) from the voltage class / structures
   const sampleLineSt = sts.find((s) => DEF_BY_ID[s.defId]?.role === 'line');
@@ -257,7 +255,7 @@ function buildNgcpLineSheet(
     const def = DEF_BY_ID[st.defId];
     const isStation = def.role !== 'line';
     const c = projectLL(st.lng, st.lat);
-    const elevM = st.elev / ex;
+    const elevM = st.elev;
     const heightFt = modelOf(st).height * M_TO_FT;
     const isFirst = i === 0;
     const isLast = i === n - 1;
@@ -538,9 +536,7 @@ function buildNgcpLineSheet(
 function buildReferenceSheet(
   structures: Record<string, Structure>,
   spans: Record<string, Span>,
-  exaggeration: number,
 ): Sheet<unknown> {
-  const ex = exaggeration || 1;
   const list = Object.values(structures).sort((a, b) => (a.no ?? 0) - (b.no ?? 0));
   const head = (v: string): Cell => headCell(v);
 
@@ -573,7 +569,7 @@ function buildReferenceSheet(
         numCell(c.northing, '#,##0.000'),
         numCell(st.lat, '0.000000'),
         numCell(st.lng, '0.000000'),
-        numCell(st.elev / ex, '0.0'),
+        numCell(st.elev, '0.0'),
         numCell(modelOf(st).height, '0.0'),
         ins == null ? strCell('—') : numCell(ins, '0.00'),
         numCell(st.rotation, '0.0'),
@@ -658,7 +654,6 @@ export function buildNgcpWorkbookSheets(
   project: string,
   structures: Record<string, Structure>,
   spans: Record<string, Span>,
-  exaggeration: number,
   roads: Record<string, Road> = {},
 ): Sheet<unknown>[] {
   const chains = traceAlignmentChains(structures, spans);
@@ -677,16 +672,16 @@ export function buildNgcpWorkbookSheets(
         chains.length === 1 ? 'Tower Schedule' : `Line ${idx + 1} (${vLabel})`,
         usedNames,
       );
-      sheets.push(buildNgcpLineSheet(lineTitle, sheetName, sts, ch.voltage, exaggeration, true));
+      sheets.push(buildNgcpLineSheet(lineTitle, sheetName, sts, ch.voltage, true));
     });
   } else {
     // Fallback when structures exist without spans yet
     const all = Object.values(structures).sort((a, b) => (a.no ?? 0) - (b.no ?? 0));
     const sheetName = sanitizeSheetName('Tower Schedule', usedNames);
-    sheets.push(buildNgcpLineSheet(project, sheetName, all, null, exaggeration, false));
+    sheets.push(buildNgcpLineSheet(project, sheetName, all, null, false));
   }
 
-  const refSheet = buildReferenceSheet(structures, spans, exaggeration);
+  const refSheet = buildReferenceSheet(structures, spans);
   refSheet.sheet = sanitizeSheetName(refSheet.sheet ?? 'Coordinates & Spans', usedNames);
   sheets.push(refSheet);
 

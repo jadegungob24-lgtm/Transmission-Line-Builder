@@ -68,8 +68,19 @@ src/
   map/navigation.ts         Google Earth–style camera: shift-drag orbit, fly-to, keyboard, eye altitude
   map/sceneLayer.ts         Three.js layer: meshes, LOD, shadows, clouds, picking
   map/controller.ts         tools: build / connect / auto-route / move / bulldoze, ghosts, validation
-  ui/                       toolbar, info panels, settings, welcome, rain overlay
+  core/terrain.ts           ground elevation read from the terrain tiles, whatever the camera shows
+  core/elevations.ts        fills in structures whose elevation is missing (after demo, undo, import)
+  ui/Ribbon.tsx             the tool tabs: Project, Build, Stringing, Access roads, Measure, View, Export
+  ui/Shell.tsx              title bar, left panel (lines, layers, legend) and status bar
+  ui/Dock.tsx               bottom panel: Tower schedule, Plan and profile, Checks
+  ui/layout.ts              light / dark theme and which panels are open (kept in this browser)
+  ui/actions.ts             demo, clear, backup / restore and exports
+  ui/                       properties panel, dialogs, rain overlay
+  workspace.css             colours for both themes and the workspace layout (styles.css: the parts inside it)
 ```
+
+Structure elevations (`elev`) are **true metres**; `0` means not read yet. Terrain
+exaggeration only changes how the map is drawn, never the profile, schedule or exports.
 
 ## What's in this prototype
 
@@ -101,7 +112,7 @@ insulator, coordinates, name, straighten) show live but stay unsaved until
 **Save** (or Enter); **Cancel**, closing the panel or selecting something else
 puts everything back, and unsaved changes are never autosaved.
 
-**Ruler, drawing and unstring (left toolbar):** the **Ruler** (L) measures a path
+**Ruler, drawing and unstring (Measure and draw, Stringing tabs):** the **Ruler** (L) measures a path
 click by click, with each segment's length and bearing and the total. Finished ruler
 lines (double-click, Enter or Esc) stay on the map and are saved with the project;
 click one to select it, Ctrl+click for several, and Delete or "Remove selected"
@@ -111,16 +122,15 @@ their length / area and kept per project in "My drawings". **Unstring** (K) remo
 the conductors of a clicked span and leaves both towers standing.
 
 **Tower names & ROW overlaps:** each structure's name floats above it (toggle "Tower
-names" in the Network panel). A tower can't be placed, routed or moved so that its
+names" in the left panel). A tower can't be placed, routed or moved so that its
 centre stands inside another line's right-of-way (NGCP half widths per voltage);
 overlapping or crossing ROW corridors are allowed. Towers whose centre is inside
-another line's ROW are listed as a warning in the Network panel.
+another line's ROW are listed as a warning in the left panel.
 
-**Stringing (left toolbar, C):** one button opens the stringing tools next to the
-toolbar: String Conductors (C), Unstring (K) and Auto Route (DC / SC lattice, steel
+**Stringing (Stringing tab, C):** the stringing tools: String Conductors (C), Unstring (K) and Auto Route (DC / SC lattice, steel
 poles, distribution), with the conductor spec of the current voltage.
 
-**Access roads (left toolbar, G):** a route access map with three classifications,
+**Access roads (Access roads tab, G):** a route access map with three classifications,
 each with its own style: **existing access roads** (solid green), **proposed access
 roads** (dashed orange) and **existing public roads** (barangay / municipal / national,
 solid grey). Click points to draw a road; a click on a structure attaches that vertex
@@ -169,7 +179,7 @@ straightened plan strip with deflection angles and span lengths. Hover for
 elevations and clearance, click a structure to select it, download as SVG.
 
 **Projects & tower schedule:** each project is its own network, saved in the
-browser (new / open / rename / delete from the top bar). Every structure gets a
+browser (new / open / rename / delete from the title bar). Every structure gets a
 number in the order it is plotted (T-001, SS-002 …). The tower schedule lists them
 live with zone, easting/northing, lat/lng, elevation, height, heading, line
 angle and connections, and exports to Excel (.xlsx, with a Spans sheet), DWG or
@@ -181,11 +191,11 @@ PRS92 / PTM (auto zone, or Zones I–V, EPSG:3121–3125), Luzon 1911 / PTM Zone
 change re-projects every Easting / Northing with proj4 (real datum shifts, nothing
 moves); structures outside the chosen zone are flagged. Typed coordinates, the info
 panel and the Excel / DWG exports use the same system.
-**Import** a .kmz/.kml (project menu, schedule or the Network panel) as a reference
+**Import** a .kmz/.kml (project menu, or the left panel) as a reference
 drawing: its pins, lines and areas are shown exactly as in Google Earth, in their own
 colours and widths, with pin names. Nothing is turned into structures or spans. Each
 project keeps its imported layers, which can be hidden, zoomed to or removed from the
-Network panel; click a line or area for its name.
+left panel; click a line or area for its name.
 
 **Phase 3 — conductors:** stringing between towers is automatic while you
 place them, and you can also string between existing structures. Spans follow

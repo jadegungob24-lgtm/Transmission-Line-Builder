@@ -47,7 +47,7 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
   background: var(--bar); color: var(--bar-text); position: relative; z-index: 12;
 }
 .bolt { color: #ffd23d; font-size: 17px; }
-.tb-name { font-size: 15px; white-space: nowrap; margin-right: 8px; }
+.tb-name { font-size: 15px; white-space: nowrap; margin-right: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tb-gap { flex: 1; }
 .tb-btn { width: 30px; height: 30px; flex: none; padding: 5px; background: none; border: 0; border-radius: 4px; color: inherit; }
 .tb-btn:hover:not(:disabled), .tb-btn[aria-pressed='true'] { background: var(--bar2); }
@@ -231,6 +231,7 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
   .check .muted { grid-column: 2; grid-row: 2; }
   .check button { grid-row: 1 / span 2; grid-column: 3; }
 }
+@media (max-width: 900px) { .tb-name { display: none; } }
 @media (max-width: 760px) {
   .tb-name, .tb-saved:not(.failed), .bolt { display: none; }
   .tb-btn { width: 28px; }

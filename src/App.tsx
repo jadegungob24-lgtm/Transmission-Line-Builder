@@ -14,6 +14,7 @@ import { ImportDialog } from './ui/ImportDialog';
 import { focusSearch } from './ui/Search';
 import { openCategory, Ribbon } from './ui/Ribbon';
 import { LeftPanel, StatusBar, TitleBar } from './ui/Shell';
+import { Side } from './ui/Side';
 
 // Keys that move the camera while held down (checked every frame).
 const HELD_KEYS = new Set([
@@ -172,7 +173,7 @@ export default function App() {
       <TitleBar />
       <Ribbon />
       <div className="work">
-        {left && <LeftPanel />}
+        <LeftPanel />
         <main className="centre">
           <div className="stage">
             <MapView />
@@ -185,7 +186,7 @@ export default function App() {
           </div>
           <Dock />
         </main>
-        {right && <aside className="right" aria-label="Properties"><InfoPanel /></aside>}
+        <Side side="right" title="Properties"><InfoPanel /></Side>
       </div>
       <StatusBar />
       <ImportDialog />

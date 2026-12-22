@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { DEF_BY_ID, defSupports, getModel, insulatorRange } from '../catalog/structures';
 import { VOLTAGES, VoltageId } from '../catalog/voltages';
 import { computeNetwork, neighbours, NetworkInfo } from '../network/connectivity';
-import { bearingDeg, distanceM, enuOffset, LL, offsetLL } from './geo';
+import { bearingDeg, distanceM, enuOffset, LL } from './geo';
 import { CrsId, isCrsId, setActiveCrs } from './crs';
 import { migrateRoadClass, roadId, ROAD_CLASSES } from './roads';
 import type { Overlay, ProjectMeta, Road, RoadClass, Selection, Span, Structure, Tool } from './types';
@@ -146,7 +146,6 @@ interface State {
   clearAll: () => void;
   importSave: (json: string) => boolean;
   exportSave: () => string;
-  loadDemo: () => LL;
   newProject: (name: string) => void;
   openProject: (id: string) => void;
   renameProject: (id: string, name: string) => void;
@@ -752,65 +751,6 @@ export const useStore = create<State>()((set, get) => ({
     } catch {
       return false;
     }
-  },
-
-  /** A 230 kV double-circuit line across the Makiling foothills plus a 69 kV feeder. */
-  loadDemo: () => {
-    get().clearAll();
-    const { placeStructure, connect } = get();
-    const t0 = performance.now();
-    let step = 0;
-    const stamp = () => t0 + step++ * 140;
-    const mk = (defId: string, voltage: VoltageId, p: LL, rotation: number, manualRot = false) =>
-      placeStructure({ defId, voltage, lng: p.lng, lat: p.lat, rotation, manualRot, elev: 0 }, stamp());
-
-    const way: LL[] = [
-      { lng: 121.1685, lat: 14.0775 },
-      { lng: 121.1535, lat: 14.1035 },
-      { lng: 121.1345, lat: 14.1385 },
-      { lng: 121.1285, lat: 14.1745 },
-      { lng: 121.1255, lat: 14.2005 },
-    ];
-    const plant = mk('power-plant', 'v230', way[0], bearingDeg(way[0], way[1]) - 43, true);
-    let prev = plant;
-    for (let i = 0; i < way.length - 1; i++) {
-      const a = way[i];
-      const b = way[i + 1];
-      const [e, n] = enuOffset(a, b);
-      const len = Math.hypot(e, n);
-      const first = i === 0 ? 190 : 0;
-      const last = i === way.length - 2 ? len - 150 : len;
-      const count = Math.max(1, Math.round((last - first) / 400));
-      for (let k = i === 0 ? 0 : 1; k <= count; k++) {
-        const d = first + ((last - first) * k) / count;
-        const p = offsetLL(a, (e * d) / len, (n * d) / len);
-        const ends = (i === 0 && k === 0) || (i === way.length - 2 && k === count);
-        const defId = ends ? 'dc-deadend' : k === count ? 'dc-angle' : 'dc-suspension';
-        const id = mk(defId, 'v230', p, 0);
-        connect(prev, id, stamp());
-        prev = id;
-      }
-    }
-    const subPos = way[way.length - 1];
-    const sub = mk('substation', 'v230', subPos, bearingDeg(subPos, way[way.length - 2]), true);
-    connect(prev, sub, stamp());
-
-    // 69 kV steel-pole feeder to a second substation
-    const sub2Pos = offsetLL(subPos, 900, 2300);
-    const [e2, n2] = enuOffset(subPos, sub2Pos);
-    const len2 = Math.hypot(e2, n2);
-    const sub2 = mk('substation', 'v69', sub2Pos, bearingDeg(sub2Pos, subPos), true);
-    prev = sub;
-    const poles = Math.round((len2 - 200) / 170);
-    for (let k = 0; k <= poles; k++) {
-      const d = 100 + ((len2 - 200) * k) / poles;
-      const id = mk('pole-dc', 'v69', offsetLL(subPos, (e2 * d) / len2, (n2 * d) / len2), 0);
-      connect(prev, id, stamp());
-      prev = id;
-    }
-    connect(prev, sub2, stamp());
-    set({ selected: null, chainFrom: null, tool: 'select', buildDefId: null });
-    return way[2];
   },
 }));
 

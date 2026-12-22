@@ -3,7 +3,7 @@ import { useStore } from './store';
 import { hasElev, loadTerrain, sampleTerrain } from './terrain';
 
 // Keeps every structure's ground elevation filled in from the terrain tiles, wherever
-// the camera is: after loading a project or the demo, after undo / redo, and after a
+// the camera is: after loading a project, after undo / redo, and after a
 // structure is placed or moved.
 
 export const useTerrain = create<{ busy: boolean; failed: boolean }>()(() => ({ busy: false, failed: false }));

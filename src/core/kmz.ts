@@ -160,7 +160,7 @@ export function buildKml(project: string, structures: Record<string, Structure>,
   return (
     `<?xml version="1.0" encoding="UTF-8"?>\n` +
     `<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(project)}</name>` +
-    `<description>${esc(`Exported from PH Grid Builder · ${list.length} structures · centerlines, NGCP ROW corridors & access roads`)}</description>` +
+    `<description>${esc(`Exported from Transmission Line Builder · ${list.length} structures · centerlines, NGCP ROW corridors & access roads`)}</description>` +
     styles.join('') +
     `<Folder><name>Structures</name><open>1</open>${pins.join('')}</Folder>` +
     (stationAreas.length ? `<Folder><name>Substation Areas</name><open>1</open>${stationAreas.join('')}</Folder>` : '') +

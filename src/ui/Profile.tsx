@@ -3,13 +3,15 @@ import { VOLTAGES } from '../catalog/voltages';
 import { useStore } from '../core/store';
 import { loadTerrain, pointsBetween, sampleTerrain } from '../core/terrain';
 import type { Selection } from '../core/types';
+import { setProbe } from '../map/profileProbe';
 import { runtime } from '../map/runtime';
-import { chainage, computeProfile, lineRoute, Profile, ProfilePoint } from '../network/profile';
+import { chainage, computeProfile, lineRoute, Profile, ProfilePoint, ProfileSpan } from '../network/profile';
 
 // Plan & profile panel: the ground profile along the whole line with every
 // structure, the sagging lowest conductor (and earth wire) of each span, the
 // clearance target, and below it a straightened plan strip with deflection angles
-// and span lengths. Hover for chainage / elevations, click a structure to select it.
+// and span lengths. Hover for chainage / elevations, with a live marker at the same
+// place on the map; click to bring that place into view, or a structure to select it.
 
 const PLAN_H = 40;
 /** Everything in the drawing below the profile itself: chainages, plan strip, deflections. */
@@ -29,7 +31,8 @@ export function ProfilePanel() {
   const [terrainTick, setTerrainTick] = useState(0);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [hover, setHover] = useState<{ px: number; pt: ProfilePoint; span: number } | null>(null);
+  /** Chainage under the cursor (m), or null. */
+  const [hoverX, setHoverX] = useState<number | null>(null);
 
   // measure the panel's drawing width once it is on screen (it isn't until a profile is opened)
   const open = sel != null;
@@ -82,6 +85,19 @@ export function ProfilePanel() {
     return computeProfile(route, structures, spans, (lng, lat) => sampleTerrain({ lng, lat }), cache.current);
   }, [route, structures, spans, terrainTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const hover = useMemo(() => (profile && hoverX != null ? pointAt(profile, hoverX) : null), [profile, hoverX]);
+
+  // the marker on the map follows the cursor along the drawing
+  useEffect(() => {
+    if (!hover) return setProbe(null);
+    const { span: s, pt, t } = hover;
+    setProbe({
+      from: s.from, to: s.to, t, below: pt.clear < s.target,
+      label: `Ch ${chainage(pt.x)}`, clearance: `Clearance ${pt.clear.toFixed(1)} m`,
+    });
+  }, [hover]);
+  useEffect(() => () => setProbe(null), []);
+
   const close = () => useStore.getState().set({ profileOf: null });
   const refresh = () => void readGround();
   /** The line to offer when none is picked: the selected one, else the first drawn. */
@@ -133,16 +149,26 @@ export function ProfilePanel() {
   const volts = [...new Set(profile.spans.map((s) => VOLTAGES[s.voltage].label))].join(' / ');
   const mc = profile.minClear;
 
-  const onMove = (e: React.MouseEvent) => {
-    const r = svgRef.current!.getBoundingClientRect();
-    const px = ((e.clientX - r.left) / r.width) * W;
+  const chainageAt = (e: React.MouseEvent) => {
+    // the drawing is scaled down and centred when the panel is short, so ask the SVG itself
+    const m = svgRef.current?.getScreenCTM();
+    if (!m) return null;
+    const px = (e.clientX - m.e) / m.a;
     const x = ((px - PAD.l) / innerW) * profile.length;
-    if (x < 0 || x > profile.length) return setHover(null);
-    const si = profile.spans.findIndex((s) => x >= s.x0 && x <= s.x0 + s.length);
-    const s = profile.spans[Math.max(0, si)];
-    const pt = s.pts.reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a));
-    setHover({ px: sx(pt.x), pt, span: Math.max(0, si) });
+    return x < 0 || x > profile.length ? null : x;
   };
+  /** Bring the clicked place on the line into view (structures have their own click). */
+  const goTo = (e: React.MouseEvent) => {
+    const x = chainageAt(e);
+    if (x == null || (e.target as Element).closest('.pp-st')) return;
+    setHoverX(x);
+    const { span: s, t } = pointAt(profile, x);
+    const a = structures[s.from];
+    const b = structures[s.to];
+    runtime.nav?.interrupt();
+    runtime.map?.easeTo({ center: [a.lng + (b.lng - a.lng) * t, a.lat + (b.lat - a.lat) * t], duration: 700 });
+  };
+  const hx = hover ? sx(hover.pt.x) : 0;
   const pick = (id: string) => {
     const st = useStore.getState().structures[id];
     if (!st) return;
@@ -190,7 +216,7 @@ export function ProfilePanel() {
           <button className="btn" onClick={download} title="Download the drawing as an SVG image">Download SVG</button>
           <button className="btn" onClick={close} title="Clear this profile">Clear</button>
       </div>
-      <svg ref={svgRef} className="pp-svg" viewBox={`0 0 ${W} ${H}`} width={W} height={H} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
+      <svg ref={svgRef} className="pp-svg" viewBox={`0 0 ${W} ${H}`} width={W} height={H} onPointerMove={(e) => setHoverX(chainageAt(e))} onPointerLeave={() => setHoverX(null)} onClick={goTo}>
         {/* ---- profile */}
         {ticks.map((z) => (
           <g key={z}>
@@ -265,16 +291,16 @@ export function ProfilePanel() {
         {/* ---- hover read-out */}
         {hover && (
           <g className="pp-hover">
-            <line className="pp-cursor" x1={hover.px} x2={hover.px} y1={PAD.t - 6} y2={planY + 4} />
-            <circle cx={hover.px} cy={sy(hover.pt.cond)} r={3} className="pp-hover-cond" />
-            <circle cx={hover.px} cy={sy(hover.pt.ground)} r={3} fill="#c9a26b" />
-            <foreignObject x={Math.min(hover.px + 10, W - 190)} y={PAD.t} width={180} height={84}>
+            <line className="pp-cursor" x1={hx} x2={hx} y1={PAD.t - 6} y2={planY + 4} />
+            <circle cx={hx} cy={sy(hover.pt.cond)} r={3} className="pp-hover-cond" />
+            <circle cx={hx} cy={sy(hover.pt.ground)} r={3} fill="#c9a26b" />
+            <foreignObject x={Math.min(hx + 10, W - 190)} y={PAD.t} width={180} height={84}>
               <div className="pp-tip">
                 <b>Ch {chainage(hover.pt.x, 1)}</b>
                 <span>Ground {hover.pt.ground.toFixed(1)} m</span>
                 <span>Conductor {hover.pt.cond.toFixed(1)} m</span>
-                <span className={hover.pt.clear < profile.spans[hover.span].target ? 'bad' : 'ok'}>
-                  Clearance {hover.pt.clear.toFixed(1)} m (target {profile.spans[hover.span].target} m)
+                <span className={hover.pt.clear < hover.span.target ? 'bad' : 'ok'}>
+                  Clearance {hover.pt.clear.toFixed(1)} m (target {hover.span.target} m)
                 </span>
               </div>
             </foreignObject>
@@ -291,6 +317,19 @@ export function ProfilePanel() {
       </div>
     </div>
   );
+}
+
+/** The profile at any chainage, read between the samples so it moves smoothly. */
+function pointAt(profile: Profile, x: number): { span: ProfileSpan; pt: ProfilePoint; t: number } {
+  const span = profile.spans.find((s) => x <= s.x0 + s.length) ?? profile.spans[profile.spans.length - 1];
+  const t = Math.max(0, Math.min(1, (x - span.x0) / (span.length || 1)));
+  const n = span.pts.length - 1;
+  const i = Math.min(n - 1, Math.floor(t * n));
+  const f = t * n - i;
+  const a = span.pts[i];
+  const b = span.pts[i + 1];
+  const mix = (p: number, q: number) => p + (q - p) * f;
+  return { span, t, pt: { x: mix(a.x, b.x), ground: mix(a.ground, b.ground), cond: mix(a.cond, b.cond), clear: mix(a.clear, b.clear) } };
 }
 
 function niceStep(raw: number) {

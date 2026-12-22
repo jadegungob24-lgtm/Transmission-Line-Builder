@@ -292,6 +292,29 @@ export class SceneLayer implements CustomLayerInterface {
     return out;
   }
 
+  /**
+   * Screen positions (CSS px) of the point a fraction `t` along the span between two
+   * structures: on the line's centre at the height of its lowest conductor, and on the
+   * drawn ground below. Null if there is no such span or it is behind the camera.
+   */
+  probeAt(from: string, to: string, t: number): { top: { x: number; y: number }; foot: { x: number; y: number } } | null {
+    const P = this.structs.get(from);
+    const Q = this.structs.get(to);
+    if (!P || !Q) return null;
+    for (const w of this.wires.values()) {
+      const rev = w.span.a === to && w.span.b === from;
+      if (!rev && (w.span.a !== from || w.span.b !== to)) continue;
+      const v = new THREE.Vector3().lerpVectors(P.mesh.position, Q.mesh.position, t);
+      const straight = v.z;
+      v.z = this.map.queryTerrainElevation({ lng: P.st.lng + (Q.st.lng - P.st.lng) * t, lat: P.st.lat + (Q.st.lat - P.st.lat) * t }) || straight;
+      const foot = this.project(v);
+      if (w.layout.lowest) v.z = w.mesh.position.z + wireHeightAt(w.layout.lowest, rev ? 1 - t : t) * w.mesh.scale.z;
+      const top = this.project(v);
+      return top && foot && { top, foot };
+    }
+    return null;
+  }
+
   setHighlight(h: Highlight) {
     const a = this.highlight;
     if (a?.id === h?.id && a?.mode === h?.mode && a?.kind === h?.kind) return;

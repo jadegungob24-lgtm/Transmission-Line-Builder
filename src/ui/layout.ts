@@ -17,6 +17,9 @@ interface Layout {
   dock: boolean;
   dockTab: DockTab;
   dockH: number;
+  /** Side panel widths (px) once resized; null = the standard width. */
+  leftW: number | null;
+  rightW: number | null;
   settings: boolean;
 }
 
@@ -24,6 +27,10 @@ const KEY = 'phgrid.layout.v1';
 export const DOCK_MIN = 150;
 const dockMax = () => Math.max(DOCK_MIN, window.innerHeight - 330);
 export const clampDock = (h: number) => Math.round(Math.max(DOCK_MIN, Math.min(dockMax(), h)));
+
+export const SIDE_MIN = 190;
+const sideMax = () => Math.max(SIDE_MIN, Math.min(520, window.innerWidth * 0.36));
+export const clampSide = (w: number) => Math.round(Math.max(SIDE_MIN, Math.min(sideMax(), w)));
 
 /** Below this width the side panels lie over the map instead of beside it. */
 export const NARROW = 1000;
@@ -33,12 +40,13 @@ function load(): Layout {
   const wide = !isNarrow();
   const base: Layout = {
     theme: 'system', tab: 'build', left: wide, right: wide, dock: wide && window.innerHeight >= 760,
-    dockTab: 'schedule', dockH: 250, settings: false,
+    dockTab: 'schedule', dockH: 250, leftW: null, rightW: null, settings: false,
   };
   try {
     const d = JSON.parse(localStorage.getItem(KEY) ?? '{}');
     if (['system', 'light', 'dark'].includes(d.theme)) base.theme = d.theme;
     if (Number.isFinite(d.dockH)) base.dockH = clampDock(d.dockH);
+    for (const k of ['leftW', 'rightW'] as const) if (Number.isFinite(d[k])) base[k] = Math.round(Math.max(SIDE_MIN, Math.min(520, d[k])));
     if (['schedule', 'profile', 'checks'].includes(d.dockTab)) base.dockTab = d.dockTab;
     if (wide) for (const k of ['left', 'right', 'dock'] as const) if (typeof d[k] === 'boolean') base[k] = d[k];
   } catch {
@@ -63,8 +71,8 @@ prefersDark.addEventListener('change', applyTheme);
 useLayout.subscribe((s, p) => {
   if (s.theme !== p.theme) applyTheme();
   try {
-    const { theme, left, right, dock, dockTab, dockH } = s;
-    localStorage.setItem(KEY, JSON.stringify(isNarrow() ? { ...JSON.parse(localStorage.getItem(KEY) ?? '{}'), theme } : { theme, left, right, dock, dockTab, dockH }));
+    const { theme, left, right, dock, dockTab, dockH, leftW, rightW } = s;
+    localStorage.setItem(KEY, JSON.stringify(isNarrow() ? { ...JSON.parse(localStorage.getItem(KEY) ?? '{}'), theme } : { theme, left, right, dock, dockTab, dockH, leftW, rightW }));
   } catch {
     /* storage blocked: the layout just isn't remembered */
   }

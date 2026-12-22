@@ -12,6 +12,8 @@ import { Controller } from './controller';
 import { skyColors, SUN } from './environment';
 import { eyeAltitude, Navigation } from './navigation';
 import { attachOverlays } from './overlayLayer';
+import { keepCameraOnGround } from './groundCamera';
+import { attachProfileProbe } from './profileProbe';
 import { attachSpanLabels } from './spanLabels';
 import { attachTowerLabels } from './towerLabels';
 import { DrawTools } from './drawTools';
@@ -199,6 +201,7 @@ export function MapView() {
       canvasContextAttributes: { antialias: true },
     });
     runtime.map = map;
+    keepCameraOnGround(map);
     map.dragRotate.enable();
     map.touchZoomRotate.enableRotation();
     map.keyboard.disable();
@@ -220,6 +223,7 @@ export function MapView() {
     let detachOverlays: (() => void) | undefined;
     let detachSpanLabels: (() => void) | undefined;
     let detachTowerLabels: (() => void) | undefined;
+    let detachProbe: (() => void) | undefined;
     const pushOverview = () => {
       window.clearTimeout(ovTimer);
       ovTimer = window.setTimeout(() => {
@@ -276,6 +280,7 @@ export function MapView() {
       detachOverlays = attachOverlays(map);
       detachSpanLabels = attachSpanLabels(map);
       detachTowerLabels = attachTowerLabels(map, layer);
+      detachProbe = attachProfileProbe(map, layer);
       runtime.draw = new DrawTools(map);
       runtime.roads = new RoadTools(map);
       pushOverview();
@@ -304,6 +309,7 @@ export function MapView() {
       detachOverlays?.();
       detachSpanLabels?.();
       detachTowerLabels?.();
+      detachProbe?.();
       runtime.draw?.dispose();
       runtime.draw = undefined;
       runtime.roads?.dispose();

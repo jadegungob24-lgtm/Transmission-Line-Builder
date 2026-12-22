@@ -36,7 +36,7 @@ Step-by-step GitHub + Northflank instructions are in [DEPLOY.md](DEPLOY.md).
 | Elevation data | AWS / Mapzen **Terrarium** tiles (z ≤ 15, includes bathymetry) | Global, keyless; the sign of the elevation tells land from sea |
 | Basemaps | Esri World Imagery (satellite), OpenStreetMap, OpenTopoMap + Esri labels | Switchable in Settings |
 | 3D | **Three.js** rendered *inside* MapLibre's WebGL context as a custom layer | Shares the depth buffer, so towers are occluded by hills correctly |
-| UI | **React 18 + TypeScript**, **Zustand** store | Plain React for HUD panels; the 3D layer subscribes to the store directly (no React re-render per frame) |
+| UI | **React 18 + TypeScript**, **Zustand** store, **IBM Plex Sans** (bundled, OFL) | Plain React for HUD panels; the 3D layer subscribes to the store directly (no React re-render per frame) |
 | Models | Procedural geometry (no external assets) | Every voltage class gets correctly proportioned towers; one merged, vertex-coloured mesh per model = 1 draw call |
 
 React Three Fiber was considered. It doesn't fit, because the scene has to

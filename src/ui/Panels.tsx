@@ -1,152 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEF_BY_ID, defSupports, insulatorRange, modelOf, STRUCTURE_DEFS } from '../catalog/structures';
-import { VOLTAGES, VoltageId } from '../catalog/voltages';
+import { groundClearance, VOLTAGES } from '../catalog/voltages';
 import { layoutSpan, wireHeightAt } from '../conductors/spanWires';
 import { makeCatenary, wireLength } from '../conductors/catenary';
 import { bearingDeg, distanceM } from '../core/geo';
 import { CrsId, enProblem, inputCrsOptions, projectLL, unprojectEN } from '../core/crs';
-import { autoTag, editDirty, MAX_NAME, nameProblem, redo, structureTag, undo, useHud, useStore } from '../core/store';
+import { autoTag, editDirty, MAX_NAME, nameProblem, structureTag, useHud, useStore } from '../core/store';
+import { hasElev, loadTerrain, pointsBetween, sampleTerrain } from '../core/terrain';
 import type { Structure } from '../core/types';
 import { angleRemark, lineAngle, neighbours } from '../network/connectivity';
 import { findTowersInRow } from '../network/rowOverlap';
-import { SUN } from '../map/environment';
-import { flyTo, runtime, setView } from '../map/runtime';
-import { StructureIcon, ToolIcon } from './Icons';
-import { isStringingActive, startStringingTool, STRINGING_TOOL_IDS, STRINGING_TOOLS } from './stringingTools';
+import { runtime } from '../map/runtime';
+import { backupJson, clearMap, loadDemo, restoreJson } from './actions';
+import { setLayout, Theme, useLayout } from './layout';
+import { Modal } from './Modal';
 import { flyToBounds, openKmlImport } from './ImportDialog';
-import { ProjectMenu } from './Projects';
-import { Search } from './Search';
-
-// ------------------------------------------------------------------ top bar
-
-export function TopBar({ onSettings, onHelp, onSchedule, scheduleOpen }: { onSettings: () => void; onHelp: () => void; onSchedule: () => void; scheduleOpen: boolean }) {
-  const net = useStore((s) => s.network);
-  const env = useStore((s) => s.env);
-  const setEnv = useStore((s) => s.setEnv);
-  const nStruct = useStore((s) => Object.keys(s.structures).length);
-  // Solar output under the fixed daytime sun (less under rain clouds)
-  const solarNow = net.solarMW * Math.sin((SUN.elevation * Math.PI) / 180) * (env.rain ? 0.35 : 1);
-  const gen = net.capacityMW - net.solarMW + solarNow;
-  const ckm = Object.values(net.circuitKm).reduce((a, b) => a + b, 0);
-  const served = net.loadMW > 0 ? Math.min(1, Math.min(gen, net.servedMW) / net.loadMW) : 0;
-
-  return (
-    <div className="topbar panel">
-      <div className="brand">
-        <span className="bolt">⚡</span>
-        <div>
-          <b>PH Grid Builder</b>
-          <span className="muted">Philippine transmission sandbox</span>
-        </div>
-      </div>
-      <ProjectMenu />
-      <div className="stats">
-        <Stat label="Generation" value={`${gen.toFixed(0)} MW`} color="#ffd23d" />
-        <Stat label="Load served" value={net.loadMW ? `${(served * 100).toFixed(0)}%` : '—'} color={served >= 0.999 ? '#39c98a' : served > 0 ? '#ffa63d' : '#9aa7b4'} />
-        <Stat label="Circuit-km" value={ckm.toFixed(1)} />
-        <Stat label="Structures" value={String(nStruct)} />
-        <Stat label="Energised grids" value={`${net.energizedIslands}/${net.islands}`} />
-      </div>
-      <Search />
-      <div className="weather">
-        <button className={`chip chip-text ${env.row ? 'on' : ''}`} onClick={() => setEnv({ row: !env.row })} title="Toggle NGCP Right-of-Way (ROW) corridor overlay">ROW</button>
-        <button className={`chip ${env.rain ? 'on' : ''}`} onClick={() => setEnv({ rain: !env.rain })} title="Rain and storm wind">🌧</button>
-        <button className={`chip ${env.clouds ? 'on' : ''}`} onClick={() => setEnv({ clouds: !env.clouds })} title="Clouds">☁</button>
-      </div>
-      <div className="top-actions">
-        <button className={`icon-btn ${scheduleOpen ? 'on' : ''}`} onClick={onSchedule} title="Tower schedule & Excel export"><ToolIcon name="table" /></button>
-        <button className="icon-btn" onClick={onHelp} title="Help"><ToolIcon name="help" /></button>
-        <button className="icon-btn" onClick={onSettings} title="Settings"><ToolIcon name="settings" /></button>
-      </div>
-    </div>
-  );
-}
-
-function Stat({ label, value, color }: { label: string; value: string; color?: string }) {
-  return (
-    <div className="stat">
-      <span className="muted">{label}</span>
-      <b style={{ color }}>{value}</b>
-    </div>
-  );
-}
-
-// ------------------------------------------------------------------ left tool column
-
-export function SideTools() {
-  const hist = useStore((s) => s.history);
-  const tool = useStore((s) => s.tool);
-  const setTool = useStore((s) => s.setTool);
-  const stringing = STRINGING_TOOL_IDS.includes(tool);
-  type Btn = { id: 'select' | 'move' | 'bulldoze' | 'stringing' | 'ruler' | 'draw' | 'road'; label: string; key: string };
-  const tools: Btn[] = [
-    { id: 'select', label: 'Select / inspect', key: 'V' },
-    { id: 'move', label: 'Move structure', key: 'M' },
-    { id: 'bulldoze', label: 'Bulldozer', key: 'X' },
-    { id: 'stringing', label: 'Stringing: string conductors, unstring spans, auto-route a line', key: 'C' },
-    { id: 'road', label: 'Access roads: draw, edit and remove', key: 'G' },
-    { id: 'ruler', label: 'Ruler: measure distances', key: 'L' },
-    { id: 'draw', label: 'Draw lines and shapes', key: 'P' },
-  ];
-  const on = (id: Btn['id']) => (id === 'stringing' ? stringing : tool === id);
-  const click = (id: Btn['id']) => {
-    if (id === 'stringing') return stringing ? setTool('select') : startStringingTool(STRINGING_TOOLS[0]);
-    setTool(tool === id && id !== 'select' ? 'select' : id);
-  };
-  return (
-    <div className="side">
-      <div className="panel col">
-        {tools.map((t) => (
-          <button key={t.id} className={`icon-btn ${on(t.id) ? 'on' : ''} ${t.id === 'bulldoze' ? 'danger' : ''}`} onClick={() => click(t.id)} title={`${t.label} (${t.key})`}>
-            <ToolIcon name={t.id} />
-          </button>
-        ))}
-      </div>
-      <div className="panel col">
-        <button className="icon-btn" onClick={() => setView('top')} title="Top-down view (1)"><ToolIcon name="top" /></button>
-        <button className="icon-btn" onClick={() => setView('iso')} title="Isometric view (2)"><ToolIcon name="iso" /></button>
-        <button className="icon-btn" onClick={() => setView('ground')} title="Ground-level view (3)"><ToolIcon name="ground" /></button>
-      </div>
-      <div className="panel col">
-        <button className="icon-btn undo-btn" disabled={!hist.undo} onClick={() => { if (undo()) runtime.ctrl?.refresh(); }} title={`Undo (Ctrl+Z)${hist.undo ? ` · ${hist.undo} step${hist.undo > 1 ? 's' : ''}` : ' · nothing to undo'}`}>↶</button>
-        <button className="icon-btn undo-btn" disabled={!hist.redo} onClick={() => { if (redo()) runtime.ctrl?.refresh(); }} title={`Redo (Ctrl+Y)${hist.redo ? ` · ${hist.redo} step${hist.redo > 1 ? 's' : ''}` : ' · nothing to redo'}`}>↷</button>
-      </div>
-      {stringing && <StringingFlyout />}
-    </div>
-  );
-}
-
-/** Stringing tools, shown next to the tool panel while one of them is active. */
-function StringingFlyout() {
-  const tool = useStore((s) => s.tool);
-  const buildDefId = useStore((s) => s.buildDefId);
-  const voltage = useStore((s) => s.voltage);
-  const V = VOLTAGES[voltage];
-  return (
-    <div className="side-flyout panel">
-      <div className="flyout-head">
-        <b>Stringing</b>
-        <button className="x" onClick={() => useStore.getState().setTool('select')} title="Close (Esc)">×</button>
-      </div>
-      {STRINGING_TOOLS.map((t, i) => (
-        <div key={t.id}>
-          {i === 2 && <div className="flyout-sep">Auto route (places structures and strings them)</div>}
-          <button className={`flyout-item ${isStringingActive(tool, buildDefId, t) ? 'on' : ''}`} onClick={() => startStringingTool(t)} title={t.desc}>
-            <span className="flyout-icon">{t.icon === 'unstring' ? <ToolIcon name="unstring" /> : <StructureIcon icon={t.icon} />}</span>
-            <span className="flyout-name">{t.name}</span>
-            {t.key && <kbd>{t.key}</kbd>}
-          </button>
-        </div>
-      ))}
-      <div className="flyout-spec">
-        <b>{V.label} conductor</b>
-        <span>{V.conductor}</span>
-        <span>{V.groundWires} × OPGW / ground wire · ruling span ≈ {Math.round(V.maxSpan * 0.82)} m</span>
-        <span>ROW ±{V.rowHalfWidthM} m from CL ({V.rowHalfWidthM * 2} m) · change voltage in the bottom bar</span>
-      </div>
-    </div>
-  );
-}
 
 // ------------------------------------------------------------------ info panel
 
@@ -162,7 +30,7 @@ export function InfoPanel() {
   if (multiCount > 1 && !movingId) return <MultiPanel />;
   // While a structure is being moved its panel stays open, so the coordinates update live.
   const structId = movingId ?? (selected?.kind === 'structure' ? selected.id : null);
-  if (!structId && !selected) return <NetworkPanel />;
+  if (!structId && !selected) return <EmptyPanel />;
 
   if (structId) {
     const st = structures[structId];
@@ -172,7 +40,6 @@ export function InfoPanel() {
     const m = modelOf(st);
     const nb = neighbours(st.id, spans);
     const ang = lineAngle(st, structures, spans);
-    const ex = useStore.getState().env.exaggeration || 1;
     const remark = angleRemark(st, ang);
     return (
       <div className={`info panel${dirty && !moving ? ' dirty' : ''}`}>
@@ -207,7 +74,7 @@ export function InfoPanel() {
         <Row k="Circuits" v={def.role === 'line' ? `${def.circuits}` : `${m.circuits.length} line bays`} />
         <Row k="Height" v={`${m.height.toFixed(1)} m`} />
         <InsulatorRow st={st} />
-        <Row k="Ground elevation" v={`${(st.elev / ex).toFixed(0)} m`} />
+        <Row k="Ground elevation" v={hasElev(st) ? `${st.elev.toFixed(0)} m` : <span className="bad">Not read yet</span>} />
         <Row k="Heading" v={`${st.rotation.toFixed(0)}°${st.manualRot ? ' (manual)' : ''}`} />
         <Row k="Connections" v={`${nb.length}`} />
         <SpanRows st={st} />
@@ -241,7 +108,7 @@ export function InfoPanel() {
         {!moving && nb.length > 0 && nb.length <= 2 && (
           <div className="info-actions">
             <button onClick={() => useStore.getState().set({ profileOf: { kind: 'structure', id: st.id } })} title="Ground profile, conductor sag and clearance along the whole line">
-              📈 Plan &amp; profile
+              Plan and profile
             </button>
           </div>
         )}
@@ -260,16 +127,22 @@ function SpanInfo({ id }: { id: string }) {
   const B = useStore((s) => s.structures[sp?.b]);
   const net = useStore((s) => s.network);
   const set = useStore((s) => s.set);
+  const [ground, setGround] = useState(0);
+  useEffect(() => {
+    let live = true;
+    if (A && B) void loadTerrain(pointsBetween(A, B)).then(() => { if (live) setGround((n) => n + 1); });
+    return () => { live = false; };
+  }, [A?.lng, A?.lat, B?.lng, B?.lat]); // eslint-disable-line react-hooks/exhaustive-deps
   const data = useMemo(() => {
     if (!sp || !A || !B) return null;
     const lay = layoutSpan(sp, A, B);
     const w = lay.lowest;
     let clearance = Infinity;
-    if (w && runtime.map) {
+    if (w && hasElev(A) && hasElev(B)) {
       for (let i = 1; i < 20; i++) {
         const t = i / 20;
         const p = { lng: A.lng + (B.lng - A.lng) * t, lat: A.lat + (B.lat - A.lat) * t };
-        const g = runtime.map.queryTerrainElevation(p);
+        const g = sampleTerrain(p);
         if (g == null) continue;
         clearance = Math.min(clearance, A.elev + wireHeightAt(w, t) - g);
       }
@@ -277,12 +150,12 @@ function SpanInfo({ id }: { id: string }) {
     const L = w ? Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) : lay.length;
     const wl = w ? wireLength(makeCatenary(L, w.a.z, w.b.z, w.C)) : lay.length;
     return { lay, clearance, wl };
-  }, [sp, A, B]);
+  }, [sp, A, B, ground]);
   if (!sp || !A || !B || !data) return null;
   const V = VOLTAGES[sp.voltage];
   const nPhase = data.lay.wires.filter((w) => w.kind === 0).length;
   const nGW = data.lay.wires.length - nPhase;
-  const minClear = V.kv >= 500 ? 12 : V.kv >= 350 ? 10.5 : V.kv >= 230 ? 9 : V.kv >= 69 ? 7 : 6;
+  const minClear = groundClearance(V.kv);
   return (
     <div className="info panel">
       <div className="info-head">
@@ -306,7 +179,7 @@ function SpanInfo({ id }: { id: string }) {
       {isFinite(data.clearance) && data.clearance < minClear && <p className="bad small">Below the {minClear} m clearance target. Use taller structures or shorten the span.</p>}
       <div className="info-actions">
         <button onClick={() => useStore.getState().set({ profileOf: { kind: 'span', id: sp.id } })} title="Ground profile, conductor sag and clearance along the whole line">
-          📈 Plan &amp; profile
+          Plan and profile
         </button>
         <button className="danger" onClick={() => useStore.getState().removeSpan(sp.id)}>Remove conductors</button>
       </div>
@@ -355,63 +228,22 @@ function AlignSection({ sel }: { sel: { kind: 'structure' | 'span'; id: string }
   );
 }
 
-function NetworkPanel() {
-  const net = useStore((s) => s.network);
-  const env = useStore((s) => s.env);
-  const setEnv = useStore((s) => s.setEnv);
-  const [open, setOpen] = useState(true);
-  const rows = (Object.keys(VOLTAGES) as VoltageId[]).filter((v) => net.circuitKm[v]);
-  const warnings = Object.keys(net.angleWarnings).length;
+/** Nothing selected: say what this panel is for. */
+function EmptyPanel() {
   return (
-    <div className="info panel">
-      <div className="info-head">
-        <b>Network</b>
-        <button className="x" onClick={() => setOpen(!open)}>{open ? '–' : '+'}</button>
-      </div>
-      {open && (
-        <>
-          <Row k="Route length" v={`${net.routeKm.toFixed(2)} km`} />
-          {rows.length === 0 && <p className="muted small">No lines yet. Open Transmission Towers below, pick a tower and click on land to start a line.</p>}
-          {rows.map((v) => (
-            <Row
-              key={v}
-              k={<span><i className="cl-dot" style={{ background: VOLTAGES[v].color, marginRight: 5 }} />{VOLTAGES[v].label}</span>}
-              v={`${net.circuitKm[v].toFixed(2)} ckm`}
-            />
-          ))}
-          <Row k="Installed capacity" v={`${net.capacityMW} MW`} />
-          <Row k="Connected load" v={`${net.loadMW} MW`} />
-          {warnings > 0 && (
-            <p className="bad small">
-              {warnings === 1 ? '1 structure exceeds its' : `${warnings} structures exceed their`} design line angle. Select it to see where.
-            </p>
-          )}
-          <RowOverlapWarning />
-          <div className="panel-toggles">
-            <Toggle label="ROW corridor" v={env.row} on={(v) => setEnv({ row: v })} />
-            <Toggle label="Centerline" v={env.centerline} on={(v) => setEnv({ centerline: v })} />
-            <Toggle label="Tower names" v={env.towerNames} on={(v) => setEnv({ towerNames: v })} />
-            <RowTriggerInput />
-          </div>
-          <OverlayList />
-          <div className="legend">
-            <span><i className="lg on" /> Energised</span>
-            <span><i className="lg off" /> Not connected to a source</span>
-            <span><i className="lg build" /> Stringing</span>
-            <span><i className="lg row" /> Centerline &amp; ROW corridor</span>
-            <div className="cl-legend">
-              {(['v500', 'v350', 'v230', 'v138', 'v115', 'v69', 'v34', 'v13'] as VoltageId[]).map((v) => (
-                <span key={v} title={`${VOLTAGES[v].label}: ${VOLTAGES[v].centerlineColor} · ±${VOLTAGES[v].rowHalfWidthM} m ROW`}>
-                  <i className="cl-dot" style={{ background: VOLTAGES[v].centerlineColor }} />
-                  {VOLTAGES[v].label.replace(' kV', '')}
-                </span>
-              ))}
-            </div>
-          </div>
-        </>
-      )}
+    <div className="info props-empty">
+      <p>Nothing selected</p>
+      <p className="muted small">Click a structure or span on the map, or a row in the tower schedule, to see and edit it here.</p>
+      <p className="muted small">Ctrl+click selects several structures. Double-click flies in.</p>
     </div>
   );
+}
+
+/** What the current tool is doing, at the bottom of the map. */
+export function Hint() {
+  const msg = useHud((h) => h.msg);
+  const ok = useHud((h) => h.ok);
+  return <div className={`hint ${ok ? '' : 'bad'}`} role="status" hidden={!msg}>{msg}</div>;
 }
 
 /**
@@ -470,7 +302,7 @@ function SpanRows({ st }: { st: Structure }) {
  * Minimum distance (m) from another line's centerline to a tower centre. A tower
  * centre closer than this is blocked / warned. 0 = use that line's ROW half-width.
  */
-function RowTriggerInput() {
+export function RowTriggerInput() {
   const minM = useStore((s) => s.env.rowMinCenterM);
   const [txt, setTxt] = useState(String(minM));
   useEffect(() => setTxt(String(minM)), [minM]);
@@ -496,7 +328,7 @@ function RowTriggerInput() {
 }
 
 /** Warning when a tower's centre stands inside another line's right-of-way (click one to select it). */
-function RowOverlapWarning() {
+export function RowOverlapWarning() {
   const spans = useStore((s) => s.spans);
   const structures = useStore((s) => s.structures);
   const minM = useStore((s) => s.env.rowMinCenterM);
@@ -523,15 +355,14 @@ function RowOverlapWarning() {
 }
 
 /** Google Earth files drawn on the map: show / hide, zoom to, remove. */
-function OverlayList() {
+export function OverlayList() {
   const overlays = useStore((s) => s.overlays);
   return (
     <div className="kmz-list">
       <div className="kmz-list-head">
-        <span>Imported layers (Google Earth)</span>
-        <button className="link" onClick={openKmlImport} title="Draw a .kmz / .kml on the map">+ Import KMZ</button>
+        <span className="muted">{overlays.length ? `${overlays.length} on the map` : 'None yet'}</span>
+        <button className="link" onClick={openKmlImport} title="Draw a .kmz / .kml on the map">Import KMZ</button>
       </div>
-      {overlays.length === 0 && <p className="muted small">None yet.</p>}
       {overlays.map((o) => {
         const n = { pin: 0, line: 0, area: 0 };
         o.items.forEach((it) => n[it.kind]++);
@@ -850,34 +681,13 @@ function Coordinates({ id, lng, lat, editable }: { id: string; lng: number; lat:
   );
 }
 
-function Row({ k, v }: { k: React.ReactNode; v: React.ReactNode }) {
+export function Row({ k, v }: { k: React.ReactNode; v: React.ReactNode }) {
   return (
     <div className="row">
       <span className="muted">{k}</span>
       <span>{v}</span>
     </div>
   );
-}
-
-// ------------------------------------------------------------------ hud
-
-export function Hud() {
-  const h = useHud();
-  const tool = useStore((s) => s.tool);
-  const ex = useStore((s) => s.env.exaggeration);
-  return (
-    <>
-      {h.msg && <div className={`hint ${h.ok ? '' : 'bad'}`}>{h.msg}</div>}
-      <div className="coords">
-        {h.lat.toFixed(4)}°N {h.lng.toFixed(4)}°E · elev {h.elev.toFixed(0)} m{ex !== 1 ? ` (×${ex} relief)` : ''} · eye alt {formatAlt(h.alt)} · heading {Math.round(((h.bearing % 360) + 360) % 360)}° · tilt {Math.round(h.pitch)}°
-        {tool !== 'select' && <span className="muted"> · right-click to cancel</span>}
-      </div>
-    </>
-  );
-}
-
-function formatAlt(m: number) {
-  return m >= 10000 ? `${(m / 1000).toFixed(0)} km` : m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`;
 }
 
 // ------------------------------------------------------------------ settings
@@ -888,22 +698,17 @@ export function Settings({ onClose }: { onClose: () => void }) {
   const autoConnect = useStore((s) => s.autoConnect);
   const autoOrient = useStore((s) => s.autoOrient);
   const set = useStore((s) => s.set);
-  const file = useRef<HTMLInputElement>(null);
-  const [note, setNote] = useState('');
-
-  const exportSave = () => {
-    const blob = new Blob([useStore.getState().exportSave()], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'ph-grid-network.json';
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
+  const theme = useLayout((s) => s.theme);
 
   return (
-    <div className="modal-bg" onClick={onClose}>
-      <div className="modal panel" onClick={(e) => e.stopPropagation()}>
-        <div className="info-head"><b>Settings</b><button className="x" onClick={onClose}>×</button></div>
+    <Modal label="Settings" onClose={onClose}>
+        <div className="info-head"><b>Settings</b><button className="x" onClick={onClose} title="Close (Esc)" aria-label="Close">×</button></div>
+        <h4>Appearance</h4>
+        <div className="seg">
+          {(['light', 'dark', 'system'] as Theme[]).map((m) => (
+            <button key={m} className={theme === m ? 'on' : ''} aria-pressed={theme === m} onClick={() => setLayout({ theme: m })}>{m === 'light' ? 'Light' : m === 'dark' ? 'Dark' : 'Match my computer'}</button>
+          ))}
+        </div>
         <h4>Map</h4>
         <div className="seg">
           {(['satellite', 'streets', 'topo'] as const).map((b) => (
@@ -912,8 +717,8 @@ export function Settings({ onClose }: { onClose: () => void }) {
         </div>
         <Toggle label="Place labels" v={env.labels} on={(v) => setEnv({ labels: v })} />
         <Toggle label="ROW corridor overlay (NGCP)" v={env.row} on={(v) => setEnv({ row: v })} />
-        <Toggle label="Alignment centerline" v={env.centerline} on={(v) => setEnv({ centerline: v })} />
-        <label className="slider">Terrain exaggeration <b>×{env.exaggeration.toFixed(1)}</b>
+        <Toggle label="Alignment centreline" v={env.centerline} on={(v) => setEnv({ centerline: v })} />
+        <label className="slider">Terrain exaggeration (display only) <b>×{env.exaggeration.toFixed(1)}</b>
           <input type="range" min={1} max={3} step={0.5} value={env.exaggeration} onChange={(e) => setEnv({ exaggeration: parseFloat(e.target.value) })} />
         </label>
         <h4>Visual effects</h4>
@@ -931,25 +736,17 @@ export function Settings({ onClose }: { onClose: () => void }) {
         <Toggle label="Auto-orient crossarms to the line" v={autoOrient} on={(v) => set({ autoOrient: v })} />
         <h4>Network file</h4>
         <div className="info-actions">
-          <button onClick={exportSave}>Export JSON</button>
-          <button onClick={() => file.current?.click()}>Import JSON</button>
-          <button onClick={() => { const c = useStore.getState().loadDemo(); flyTo(c.lng, c.lat, 13.2); onClose(); }}>Load demo network</button>
-          <button className="danger" onClick={() => { if (confirm('Remove every structure and line?')) useStore.getState().clearAll(); }}>Clear map</button>
+          <button onClick={backupJson}>Export JSON</button>
+          <button onClick={restoreJson}>Import JSON</button>
+          <button onClick={() => { if (loadDemo()) onClose(); }}>Load demo network</button>
+          <button className="danger" onClick={clearMap}>Clear map</button>
         </div>
-        <input ref={file} type="file" accept=".json,application/json" hidden onChange={async (e) => {
-          const f = e.target.files?.[0];
-          if (!f) return;
-          setNote(useStore.getState().importSave(await f.text()) ? `Loaded ${f.name}` : 'That file is not a valid network');
-          e.target.value = '';
-        }} />
-        {note && <p className="small muted">{note}</p>}
         <p className="small muted">Your network autosaves in this browser.</p>
-      </div>
-    </div>
+    </Modal>
   );
 }
 
-function Toggle({ label, v, on }: { label: string; v: boolean; on: (v: boolean) => void }) {
+export function Toggle({ label, v, on }: { label: string; v: boolean; on: (v: boolean) => void }) {
   return (
     <label className="toggle">
       <span>{label}</span>
@@ -964,9 +761,8 @@ function Toggle({ label, v, on }: { label: string; v: boolean; on: (v: boolean) 
 export function Welcome({ onClose }: { onClose: () => void }) {
   const hasNetwork = useStore((s) => Object.keys(s.structures).length > 0);
   return (
-    <div className="modal-bg">
-      <div className="modal panel welcome">
-        <h2>⚡ PH Grid Builder</h2>
+    <Modal label="PH Grid Builder" className="welcome" onClose={onClose}>
+        <h2>PH Grid Builder</h2>
         <p>Build electrical transmission lines across a 3D Philippines. Place towers on real terrain, string sagging three-phase conductors between them, and connect power plants to substations to energise the grid.</p>
         <div className="keys">
           <div className="keys-head">Camera</div>
@@ -980,9 +776,9 @@ export function Welcome({ onClose }: { onClose: () => void }) {
           <div><kbd>W A S D</kbd> / arrows pan · <kbd>Q E</kbd> orbit</div>
           <div><kbd>V M X</kbd> select · move · bulldoze</div>
           <div><kbd>Shift</kbd>+arrows rotate &amp; tilt · <kbd>+ −</kbd> zoom</div>
-          <div><kbd>C</kbd> stringing · <kbd>K</kbd> unstring · <kbd>[ ]</kbd> voltage</div>
+          <div><kbd>C</kbd> string · <kbd>K</kbd> unstring · <kbd>[ ]</kbd> voltage · <kbd>G</kbd> roads</div>
           <div><kbd>R</kbd> reset view · <kbd>N</kbd> north · <kbd>U</kbd> untilt</div>
-          <div><kbd>F1–F4</kbd> construction menus · <kbd>G</kbd> access roads</div>
+          <div><kbd>F1–F4</kbd> towers · poles · substations · plants</div>
           <div><kbd>1 2 3</kbd> top / isometric / ground view</div>
           <div><kbd>Delete</kbd> demolish selection · <kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd> undo / redo</div>
           <div><kbd>/</kbd> or <kbd>Ctrl+F</kbd> search places</div>
@@ -990,11 +786,10 @@ export function Welcome({ onClose }: { onClose: () => void }) {
         </div>
         <p className="small muted">Tip: start with a Power Plant, then pick a tower and click across the land. Each click adds a tower and strings conductors from the previous one. Finish by clicking a Substation.</p>
         <div className="info-actions">
-          <button className="primary" onClick={() => { const c = useStore.getState().loadDemo(); flyTo(c.lng, c.lat, 13.2); onClose(); }}>Load demo line (Batangas–Laguna, 230 kV)</button>
+          <button className="primary" onClick={() => { if (loadDemo()) onClose(); }}>Load demo line (Batangas–Laguna, 230 kV)</button>
           <button onClick={onClose}>{hasNetwork ? 'Continue my network' : 'Start with an empty map'}</button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 

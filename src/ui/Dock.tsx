@@ -1,0 +1,188 @@
+import { useEffect, useMemo, useState } from 'react';
+import { DEF_BY_ID } from '../catalog/structures';
+import { fillElevations, useTerrain } from '../core/elevations';
+import { structureTag, useStore } from '../core/store';
+import { hasElev, loadTerrain, pointsBetween, sampleTerrain } from '../core/terrain';
+import type { Selection, Span, Structure } from '../core/types';
+import { angleRemark } from '../network/connectivity';
+import { chainage, computeProfile } from '../network/profile';
+import { findTowersInRow } from '../network/rowOverlap';
+import { runtime } from '../map/runtime';
+import { clampDock, DockTab, setLayout, useLayout } from './layout';
+import { ProfilePanel } from './Profile';
+import { SchedulePanel } from './Schedule';
+
+// The bottom dock: tower schedule, plan and profile, and the design checks.
+
+export function Dock() {
+  const { dock, dockTab, dockH } = useLayout();
+  const checks = useChecks();
+  const tabs: { id: DockTab; label: string }[] = [
+    { id: 'schedule', label: 'Tower schedule' },
+    { id: 'profile', label: 'Plan and profile' },
+    { id: 'checks', label: 'Checks' },
+  ];
+  const drag = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const y0 = e.clientY;
+    const h0 = dockH;
+    const move = (ev: PointerEvent) => setLayout({ dockH: clampDock(h0 + y0 - ev.clientY) });
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+  return (
+    <section className={`dock${dock ? '' : ' shut'}`} style={dock ? { height: dockH } : undefined} aria-label="Schedule, profile and checks">
+      {dock && (
+        <div className="dock-grip" role="separator" aria-orientation="horizontal" aria-label="Resize the panel" tabIndex={0} onPointerDown={drag}
+          onKeyDown={(e) => {
+            const d = e.key === 'ArrowUp' ? 20 : e.key === 'ArrowDown' ? -20 : 0;
+            if (d) { e.preventDefault(); e.stopPropagation(); setLayout({ dockH: clampDock(dockH + d) }); }
+          }} />
+      )}
+      <div className="dock-tabs">
+        <div role="tablist" aria-label="Bottom panel">
+          {tabs.map((t) => {
+            const on = dock && dockTab === t.id;
+            return (
+              <button key={t.id} role="tab" aria-selected={on} className={`dock-tab ${on ? 'on' : ''}`} onClick={() => setLayout({ dock: true, dockTab: t.id })}>
+                {t.label}
+                {t.id === 'checks' && <span className={`count ${checks.length ? 'warn' : ''}`}>{checks.length}</span>}
+              </button>
+            );
+          })}
+        </div>
+        <button className="dock-shut" onClick={() => setLayout({ dock: !dock })} title={dock ? 'Hide this panel' : 'Show this panel'} aria-label={dock ? 'Hide the bottom panel' : 'Show the bottom panel'}>{dock ? '▾' : '▴'}</button>
+      </div>
+      {dock && (
+        <div className="dock-body">
+          {dockTab === 'schedule' && <SchedulePanel />}
+          {dockTab === 'profile' && <ProfilePanel />}
+          {dockTab === 'checks' && <ChecksPanel checks={checks} />}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ checks
+
+interface CheckItem {
+  key: string;
+  what: string;
+  detail: string;
+  action: string;
+  run: () => void;
+}
+
+/** Select something and bring it into view. */
+export function showOnMap(sel: Selection) {
+  const s = useStore.getState();
+  const sp = sel.kind === 'span' ? s.spans[sel.id] : null;
+  const a = sel.kind === 'structure' ? s.structures[sel.id] : sp && s.structures[sp.a];
+  const b = sp ? s.structures[sp.b] : a;
+  if (!a || !b) return;
+  s.set({ selected: sel, multi: [] });
+  runtime.nav?.interrupt();
+  runtime.map?.easeTo({ center: [(a.lng + b.lng) / 2, (a.lat + b.lat) / 2], zoom: Math.max(runtime.map.getZoom(), 15.5), duration: 800 });
+}
+
+interface Low { span: string; label: string; clear: number; target: number; at: string }
+
+/** Spans whose lowest conductor comes closer to the ground than its voltage's target. */
+function useLowSpans(): Low[] {
+  const structures = useStore((s) => s.structures);
+  const spans = useStore((s) => s.spans);
+  const moving = useStore((s) => s.movingId != null);
+  const [low, setLow] = useState<Low[]>([]);
+  useEffect(() => {
+    if (moving) return;
+    let live = true;
+    const t = window.setTimeout(async () => {
+      const list = Object.values(spans).filter((sp) => structures[sp.a] && structures[sp.b]);
+      await loadTerrain(list.flatMap((sp) => pointsBetween(structures[sp.a], structures[sp.b])));
+      if (live) setLow(list.flatMap((sp) => lowSpan(sp, structures)));
+    }, 500);
+    return () => { live = false; window.clearTimeout(t); };
+  }, [structures, spans, moving]);
+  return low;
+}
+
+function lowSpan(sp: Span, structures: Record<string, Structure>): Low[] {
+  const A = structures[sp.a];
+  const B = structures[sp.b];
+  if (!hasElev(A) || !hasElev(B)) return [];
+  let known = true;
+  const p = computeProfile([sp.a, sp.b], structures, { [sp.id]: sp }, (lng, lat) => {
+    const z = sampleTerrain({ lng, lat });
+    if (z == null) known = false;
+    return z;
+  }, new Map());
+  const s = p?.spans[0];
+  if (!known || !s || s.minClear.clear >= s.target) return [];
+  return [{ span: sp.id, label: `${structureTag(A)} – ${structureTag(B)}`, clear: s.minClear.clear, target: s.target, at: chainage(s.minClear.x) }];
+}
+
+function useChecks(): CheckItem[] {
+  const structures = useStore((s) => s.structures);
+  const spans = useStore((s) => s.spans);
+  const net = useStore((s) => s.network);
+  const minM = useStore((s) => s.env.rowMinCenterM);
+  const { failed, busy } = useTerrain();
+  const low = useLowSpans();
+  return useMemo(() => {
+    const out: CheckItem[] = [];
+    const flat = Object.values(structures).filter((s) => !hasElev(s));
+    if (flat.length && !busy) {
+      out.push({
+        key: 'elev', what: `${flat.length} structure${flat.length === 1 ? ' has' : 's have'} no ground elevation`,
+        detail: failed ? 'The terrain could not be loaded. Check your connection.' : `Starting with ${structureTag(flat[0])}.`,
+        action: 'Load terrain', run: () => void fillElevations(),
+      });
+    }
+    for (const l of low) {
+      if (!spans[l.span]) continue;
+      const sel: Selection = { kind: 'span', id: l.span };
+      out.push({
+        key: `low-${l.span}`, what: `${l.label}: ${l.clear.toFixed(1)} m ground clearance`,
+        detail: l.clear <= 0 ? `The conductor meets the ground, ${l.at} from the first tower. Target ${l.target} m.` : `Below the ${l.target} m target, ${l.at} from the first tower.`,
+        action: 'Show in profile', run: () => { showOnMap(sel); useStore.getState().set({ profileOf: sel }); },
+      });
+    }
+    for (const [id, a] of Object.entries(net.angleWarnings)) {
+      const st = structures[id];
+      if (!st) continue;
+      out.push({
+        key: `ang-${id}`, what: `${structureTag(st)}: line angle ${a.toFixed(1)}°`, detail: `${DEF_BY_ID[st.defId].short}. ${angleRemark(st, a) ?? ''}`,
+        action: 'Show on map', run: () => showOnMap({ kind: 'structure', id }),
+      });
+    }
+    for (const h of findTowersInRow(spans, structures, minM)) {
+      out.push({
+        key: `row-${h.structure}`, what: h.text, detail: minM > 0 ? `Tower centres must be at least ${minM} m from another line.` : "The tower stands inside the other line's right-of-way.",
+        action: 'Show on map', run: () => showOnMap({ kind: 'structure', id: h.structure }),
+      });
+    }
+    return out;
+  }, [structures, spans, net, minM, low, failed, busy]);
+}
+
+function ChecksPanel({ checks }: { checks: CheckItem[] }) {
+  const empty = useStore((s) => !Object.keys(s.structures).length);
+  if (!checks.length) {
+    return <p className="dock-empty">{empty ? 'Nothing to check yet. Structures and spans are checked as you build.' : 'No problems found. Elevations, ground clearance, line angles and right-of-way are checked as you build.'}</p>;
+  }
+  return (
+    <div className="checks">
+      {checks.map((c) => (
+        <div key={c.key} className="check">
+          <span className="check-mark" aria-hidden>!</span>
+          <span className="check-what">{c.what}</span>
+          <span className="muted">{c.detail}</span>
+          <button onClick={c.run}>{c.action}</button>
+        </div>
+      ))}
+      <p className="muted small">Clearance is checked at everyday tension, not at maximum conductor temperature. Use it to spot problems, not to approve a design.</p>
+    </div>
+  );
+}

@@ -19,14 +19,13 @@ function bounds(pts: { lng: number; lat: number }[]): [number, number, number, n
   const lats = pts.map((q) => q.lat);
   return [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)];
 }
-/** Zoom to a road, keeping it clear of the road panel (left) and the info panel (right). */
+/** Zoom to a road, keeping it clear of the road panel over the left of the map. */
 const zoomTo = (r: Road) => {
   const panel = document.querySelector('.road-panel')?.getBoundingClientRect();
-  const w = window.innerWidth;
-  let left = panel ? panel.right + 30 : 90;
-  let right = Math.min(320, w * 0.25);
-  if (w - left - right < 260) { left = 60; right = 60; } // small window: just centre it
-  flyToBounds(bounds(roadPath(r, useStore.getState().structures)), { top: 90, bottom: 200, left, right });
+  const w = runtime.map?.getContainer().clientWidth ?? 0;
+  let left = panel ? panel.width + 40 : 60;
+  if (w - left < 240) left = 40; // small window: just centre it
+  flyToBounds(bounds(roadPath(r, useStore.getState().structures)), { top: 50, bottom: 50, left, right: 70 });
 };
 
 /** A short line in the road's colour and style, for the legend and the list. */

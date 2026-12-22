@@ -5,13 +5,15 @@ import { VOLTAGES } from '../catalog/voltages';
 import { distanceM } from '../core/geo';
 import { buildNgcpWorkbookSheets } from '../core/excel';
 import { buildKmz } from '../core/kmz';
-import { CRS_BY_ID, CRS_LIST, CrsId, crsTitle, enProblem, projectLL, unprojectEN } from '../core/crs';
+import { CRS_BY_ID, CrsId, crsTitle, enProblem, projectLL, unprojectEN } from '../core/crs';
 import { autoTag, MAX_NAME, nameProblem, structureTag, useStore } from '../core/store';
+import { hasElev } from '../core/terrain';
 import { roadId, roadsByStructure } from '../core/roads';
 import type { Road, Span, Structure } from '../core/types';
 import { angleRemark, lineAngle, neighbours } from '../network/connectivity';
 import { runtime } from '../map/runtime';
-import { openKmlImport } from './ImportDialog';
+import { runExport } from './actions';
+import { CrsSelect } from './Ribbon';
 
 // Tower schedule: every structure in the current project, numbered in the order it
 // was plotted, with PRS92 coordinates. Updates live and exports to Excel (.xlsx).
@@ -32,7 +34,8 @@ export interface ScheduleRow {
   northing: number;
   lat: number;
   lng: number;
-  elev: number;
+  /** Ground elevation (m); null until the terrain has been read. */
+  elev: number | null;
   height: number;
   /** Insulator string length (m); null for stations. */
   insulator: number | null;
@@ -44,7 +47,7 @@ export interface ScheduleRow {
   remark: string | null;
 }
 
-export function scheduleRows(structures: Record<string, Structure>, spans: Record<string, Span>, exaggeration: number, crs: CrsId = 'auto', roads: Record<string, Road> = {}): ScheduleRow[] {
+export function scheduleRows(structures: Record<string, Structure>, spans: Record<string, Span>, crs: CrsId = 'auto', roads: Record<string, Road> = {}): ScheduleRow[] {
   const byStructure = roadsByStructure(roads);
   return Object.values(structures)
     .sort((a, b) => (a.no ?? 0) - (b.no ?? 0))
@@ -71,7 +74,7 @@ export function scheduleRows(structures: Record<string, Structure>, spans: Recor
         northing: c.northing,
         lat: st.lat,
         lng: st.lng,
-        elev: st.elev / (exaggeration || 1),
+        elev: hasElev(st) ? st.elev : null,
         height: modelOf(st).height,
         insulator: insulatorRange(st.defId, st.voltage) ? st.insLen ?? insulatorRange(st.defId, st.voltage)!.std : null,
         heading: st.rotation,
@@ -89,7 +92,7 @@ const safeName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Proj
 export async function exportScheduleXlsx() {
   const s = useStore.getState();
   const project = s.projects.find((p) => p.id === s.projectId)?.name ?? 'Project';
-  const sheets = buildNgcpWorkbookSheets(project, s.structures, s.spans, s.env.exaggeration, s.roads);
+  const sheets = buildNgcpWorkbookSheets(project, s.structures, s.spans, s.roads);
   await writeXlsxFile(sheets as Parameters<typeof writeXlsxFile>[0], {
     fontFamily: 'Calibri',
     fontSize: 10,
@@ -100,7 +103,7 @@ export async function exportScheduleXlsx() {
 export function exportKmz() {
   const s = useStore.getState();
   const project = s.projects.find((p) => p.id === s.projectId)?.name ?? 'Project';
-  const blob = buildKmz(project, s.structures, s.spans, s.env.exaggeration, s.roads);
+  const blob = buildKmz(project, s.structures, s.spans, s.roads);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -116,7 +119,7 @@ export async function exportDwg() {
   const s = useStore.getState();
   const project = s.projects.find((p) => p.id === s.projectId)?.name ?? 'Project';
   const { buildDwg } = await import('../core/dwg');
-  const blob = buildDwg(project, s.structures, s.spans, s.env.exaggeration, s.roads);
+  const blob = buildDwg(project, s.structures, s.spans, s.roads);
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -129,21 +132,17 @@ export async function exportDwg() {
 
 const f3 = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 
-export function SchedulePanel({ onClose }: { onClose: () => void }) {
+export function SchedulePanel() {
   const structures = useStore((s) => s.structures);
   const spans = useStore((s) => s.spans);
-  const ex = useStore((s) => s.env.exaggeration);
   const selected = useStore((s) => s.selected);
   const movingId = useStore((s) => s.movingId);
   const multi = useStore((s) => s.multi);
-  const project = useStore((s) => s.projects.find((p) => p.id === s.projectId)?.name ?? '');
   const crs = useStore((s) => s.crs);
   const roads = useStore((s) => s.roads);
-  const rows = useMemo(() => scheduleRows(structures, spans, ex, crs, roads), [structures, spans, ex, crs, roads]);
+  const rows = useMemo(() => scheduleRows(structures, spans, crs, roads), [structures, spans, crs, roads]);
   const outsideCount = useMemo(() => rows.filter((r) => r.outside).length, [rows]);
-  const [busy, setBusy] = useState(false);
-  const [dwgBusy, setDwgBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState<'' | 'xlsx' | 'kmz' | 'dwg'>('');
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [nameErr, setNameErr] = useState<string | null>(null);
   const [coordEdit, setCoordEdit] = useState<{ id: string; crsId: CrsId; e: string; n: string; focus: 'e' | 'n' } | null>(null);
@@ -185,59 +184,28 @@ export function SchedulePanel({ onClose }: { onClose: () => void }) {
     runtime.nav?.interrupt();
     map?.easeTo({ center: [r.lng, r.lat], zoom: Math.max(map.getZoom(), 16), duration: 800 });
   };
-  const doExport = async () => {
-    setBusy(true);
-    setErr(null);
-    try {
-      await exportScheduleXlsx();
-    } catch {
-      setErr('Export failed. Please try again.');
-    }
-    setBusy(false);
-  };
-  const doExportDwg = async () => {
-    setDwgBusy(true);
-    setErr(null);
-    try {
-      await exportDwg();
-    } catch {
-      setErr('DWG export failed. Please try again.');
-    }
-    setDwgBusy(false);
+  const doExport = async (kind: 'xlsx' | 'kmz' | 'dwg') => {
+    setBusy(kind);
+    await runExport(kind);
+    setBusy('');
   };
   const activeId = movingId ?? (selected?.kind === 'structure' ? selected.id : null);
   const warnCount = useMemo(() => rows.filter((r) => r.remark != null).length, [rows]);
 
   return (
-    <div className="schedule panel">
-      <div className="info-head">
-        <b>Tower schedule · {project}</b>
-        <label className="crs-pick" title="Coordinate system and zone for Easting / Northing. Changing it re-projects every structure (their positions on the map do not change) and is used by the exports.">
-          <span className="muted">Coordinates</span>
-          <select value={crs} onChange={(e) => { setCoordEdit(null); useStore.getState().setCrs(e.target.value as CrsId); }}>
-            {['PRS92', 'Luzon 1911', 'WGS 84'].map((g) => (
-              <optgroup key={g} label={g}>
-                {CRS_LIST.filter((c) => c.group === g).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </optgroup>
-            ))}
-          </select>
-        </label>
-        <div className="schedule-actions">
-          <button className="primary" onClick={doExport} disabled={busy || rows.length === 0} title="Download as an Excel workbook (.xlsx)">
-            {busy ? 'Exporting…' : 'Export to Excel'}
-          </button>
-          <button className="ghost-btn" onClick={openKmlImport} title="Import pins and paths from a Google Earth .kmz / .kml">Import KMZ</button>
-          <button className="primary earth" onClick={exportKmz} disabled={rows.length === 0} title="Download structures, lines, and ROW corridors as a Google Earth .kmz">
-
-            Export to Google Earth
-          </button>
-          <button className="primary cad" onClick={doExportDwg} disabled={dwgBusy || rows.length === 0} title="Download structures, lines, and ROW corridors with PRS92 / PTM coordinates as an AutoCAD .dwg">
-            {dwgBusy ? 'Exporting…' : 'Export to DWG'}
-          </button>
-          <button className="x" onClick={onClose} title="Close">×</button>
-        </div>
+    <div className="schedule">
+      <div className="dock-bar">
+        <span className="muted">
+          {rows.length} structure{rows.length === 1 ? '' : 's'}
+          {warnCount > 0 && <> · <span className="bad">{warnCount} over the design angle</span></>}
+          
+        </span>
+        <span className="tb-gap" />
+        <label className="crs-pick"><span className="muted">Coordinates</span><CrsSelect value={crs} onChange={() => setCoordEdit(null)} /></label>
+        {([['xlsx', 'Excel'], ['kmz', 'Google Earth'], ['dwg', 'AutoCAD']] as const).map(([k, label]) => (
+          <button key={k} className="btn" onClick={() => doExport(k)} disabled={!!busy || rows.length === 0} title={`Export to ${label}`}>{busy === k ? 'Exporting…' : label}</button>
+        ))}
       </div>
-      {err && <p className="bad small">{err}</p>}
       {nameErr && <p className="bad small">{nameErr}</p>}
       {outsideCount > 0 && (
         <p className="crs-warn small">
@@ -344,7 +312,7 @@ export function SchedulePanel({ onClose }: { onClose: () => void }) {
                       <span className="coord-val">{f3(r.northing)}</span>
                     )}
                   </td>
-                  <td className="r">{r.elev.toFixed(0)}</td>
+                  <td className="r" title={r.elev == null ? 'Ground elevation not read yet' : undefined}>{r.elev == null ? <span className="bad">—</span> : r.elev.toFixed(0)}</td>
                   <td className="r">{r.height.toFixed(1)}</td>
                   <td className="r">{r.insulator == null ? '—' : r.insulator.toFixed(2)}</td>
                   <td className="r">{r.heading.toFixed(0)}°</td>
@@ -359,11 +327,6 @@ export function SchedulePanel({ onClose }: { onClose: () => void }) {
           </table>
         </div>
       )}
-      <p className="muted small schedule-foot">
-        {rows.length} structures
-        {warnCount > 0 && <> · <span className="bad">{warnCount} {warnCount === 1 ? 'exceeds' : 'exceed'} design angle</span></>}
-        {` · ${crsTitle(crs)} coordinates · updates as you build`}
-      </p>
     </div>
   );
 }

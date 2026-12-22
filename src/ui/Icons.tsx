@@ -20,14 +20,19 @@ function Lattice({ arms, gw2, heavy, banded }: { arms: 'dc' | 'sc'; gw2?: boolea
   );
 }
 
+/** Conductors pulling away on one side only: what sets a dead-end apart from an angle tower. */
+function Tension({ y }: { y: number[] }) {
+  return <path {...S} strokeWidth={1.3} d={y.map((v) => `M${v === 14 ? 38 : 36} ${v} L47 ${v + 5}`).join(' ')} />;
+}
+
 export function StructureIcon({ icon }: { icon: string }) {
   let body: JSX.Element;
   switch (icon) {
     case 'dc': body = <Lattice arms="dc" gw2 />; break;
     case 'sc': body = <Lattice arms="sc" />; break;
     case 'angle': body = <Lattice arms="dc" gw2 heavy />; break;
-    case 'deadend': body = <Lattice arms="dc" gw2 heavy />; break;
-    case 'scdeadend': body = <Lattice arms="sc" heavy />; break;
+    case 'deadend': body = <g><Lattice arms="dc" gw2 heavy /><Tension y={[8, 14, 20]} /></g>; break;
+    case 'scdeadend': body = <g><Lattice arms="sc" heavy /><Tension y={[12]} /></g>; break;
     case 'crossing': body = <Lattice arms="dc" gw2 heavy banded />; break;
     case 'diving':
       body = <g {...S}><path d="M4 8 C10 22 12 26 16 27 M44 8 C38 22 36 26 32 27" strokeWidth={1} strokeDasharray="2 2" /><path d="M2 12 L46 12" stroke="#ff5a4a" strokeWidth={1.4} /><path d="M8 44 L8 25 M24 44 L24 25 M40 44 L40 25 M6 25 L42 25 M6 28 L42 28" /><path d="M8 25 L8 20 M40 25 L40 20" /><path d="M14 28 L14 31 M19 28 L19 31 M29 28 L29 31 M34 28 L34 31" strokeWidth={1.2} /><path d="M2 44 L46 44" strokeDasharray="3 3" /></g>;
@@ -70,7 +75,7 @@ export function ToolIcon({ name }: { name: string }) {
     top: <g><rect x="10" y="10" width="28" height="28" /><path d="M24 4 L24 10 M24 38 L24 44" /></g>,
     iso: <path d="M24 8 L40 16 L40 34 L24 42 L8 34 L8 16 Z M24 8 L24 24 M8 16 L24 24 L40 16 M24 24 L24 42" />,
     ground: <path d="M4 38 L44 38 M10 38 L14 14 L18 38 M30 38 L34 20 L38 38 M14 16 Q24 24 34 22" />,
-    settings: <path d="M24 16 A8 8 0 1 0 24.1 16 M24 4 L24 10 M24 38 L24 44 M4 24 L10 24 M38 24 L44 24 M10 10 L14 14 M34 34 L38 38 M38 10 L34 14 M14 34 L10 38" />,
+    settings: <path d="M20 5 H28 L29 11 L34 14 L40 12 L44 19 L39 23 V25 L44 29 L40 36 L34 34 L29 37 L28 43 H20 L19 37 L14 34 L8 36 L4 29 L9 25 V23 L4 19 L8 12 L14 14 L19 11 Z M24 18 A6 6 0 1 0 24.1 18" />,
     help: <path d="M17 18 C17 10 31 10 31 18 C31 24 24 24 24 30 M24 36 L24 38" />,
     table: <path d="M7 9 H41 V39 H7 Z M7 17 H41 M7 25 H41 M7 32 H41 M17 9 V39 M29 9 V39" />,
     connect: <path d="M4 40 L4 14 M44 40 L44 14 M4 14 C17 26 31 26 44 14 M4 20 C17 32 31 32 44 20 M1 14 L7 14 M41 14 L47 14" />,
@@ -80,6 +85,21 @@ export function ToolIcon({ name }: { name: string }) {
     road: <path d="M16 44 L21 4 M32 44 L27 4 M24 40 L24 34 M24 27 L24 21 M24 14 L24 9" />,
     stringing: <path d="M5 42 L8 10 L11 42 M37 42 L40 10 L43 42 M8 13 C18 24 30 24 40 13 M8 20 C18 31 30 31 40 20 M22 34 L26 34 M24 32 L24 36" />,
     pin: <path d="M24 44 C24 44 10 28 10 18 A14 14 0 0 1 38 18 C38 28 24 44 24 44 Z M24 13 A5 5 0 1 0 24.1 13" />,
+    folder: <path d="M5 38 V11 H18 L22 16 H43 V38 Z M5 21 H43" />,
+    save: <path d="M24 6 V29 M15 20 L24 29 L33 20 M7 32 V41 H41 V32" />,
+    open: <path d="M24 29 V6 M15 15 L24 6 L33 15 M7 32 V41 H41 V32" />,
+    import: <path d="M7 8 H26 M7 8 V40 H41 V24 M41 7 L21 27 M21 15 V27 H33" />,
+    trash: <path d="M8 13 H40 M18 13 V7 H30 V13 M12 13 L14 42 H34 L36 13 M20 20 V35 M28 20 V35" />,
+    demo: <path d="M4 42 L9 14 L14 42 M34 42 L39 8 L44 42 M9 17 Q25 32 39 12 M4 42 H44" />,
+    globe: <path d="M24 5 A19 19 0 1 0 24.1 5 M5 24 H43 M24 5 C12 16 12 32 24 43 C36 32 36 16 24 5" />,
+    cad: <path d="M24 6 V14 M24 14 L10 42 M24 14 L38 42 M14 33 Q24 39 34 33 M20 10 A4 4 0 1 0 28 10 A4 4 0 1 0 20 10" />,
+    fit: <path d="M6 16 V6 H16 M32 6 H42 V16 M42 32 V42 H32 M16 42 H6 V32 M15 29 L33 19" />,
+    sun: <path d="M24 15 A9 9 0 1 0 24.1 15 M24 4 V9 M24 39 V44 M4 24 H9 M39 24 H44 M10 10 L13 13 M35 35 L38 38 M38 10 L35 13 M13 35 L10 38" />,
+    moon: <path d="M39 29 A17 17 0 1 1 19 9 A14 14 0 0 0 39 29 Z" />,
+    undo: <path d="M16 10 L7 19 L16 28 M7 19 H29 A10 10 0 0 1 29 39 H18" />,
+    redo: <path d="M32 10 L41 19 L32 28 M41 19 H19 A10 10 0 0 0 19 39 H30" />,
+    layers: <path d="M24 7 L43 17 L24 27 L5 17 Z M5 25 L24 35 L43 25 M5 32 L24 42 L43 32" />,
+    props: <path d="M6 12 H28 M36 12 H42 M32 7 V17 M6 24 H12 M20 24 H42 M16 19 V29 M6 36 H26 M34 36 H42 M30 31 V41" />,
     north: <path d="M24 4 L32 40 L24 33 L16 40 Z" />,
   };
   return <svg viewBox="0 0 48 48" width="100%" height="100%"><g {...S} strokeWidth={2.4}>{p[name]}</g></svg>;

@@ -1,4 +1,4 @@
-# Deploying PH Grid Builder: GitHub → Northflank
+# Deploying Transmission Line Builder: GitHub → Northflank
 
 This guide takes the project from your Desktop to a public website in three parts:
 
@@ -19,7 +19,7 @@ Go to **https://github.com** and sign in. If you don't have an account, create o
 
 ### Step 2. Create an empty repository
 1. Click the **+** button (top right) → **New repository**.
-2. **Repository name:** `ph-grid-builder` (or any name you like).
+2. **Repository name:** `transmission-line-builder` (or any name you like).
 3. **Visibility:** choose **Public** or **Private**. Both work with Northflank.
 4. **Important:** leave these **unticked / set to "None"**:
    - *Add a README file*
@@ -32,11 +32,11 @@ Go to **https://github.com** and sign in. If you don't have an account, create o
 GitHub now shows a page with setup commands. Copy the HTTPS address at the top. It looks like:
 
 ```
-https://github.com/YOUR-USERNAME/ph-grid-builder.git
+https://github.com/YOUR-USERNAME/transmission-line-builder.git
 ```
 
 ### Step 3. Open PowerShell in the project folder
-In File Explorer, open **Desktop → PH Grid Builder**, click the address bar, type `powershell` and press **Enter**.
+In File Explorer, open **Desktop → Transmission Line Builder**, click the address bar, type `powershell` and press **Enter**.
 
 Check you're in the right place:
 
@@ -50,7 +50,7 @@ You should see `On branch main` and `nothing to commit, working tree clean`.
 Replace `YOUR-USERNAME` with your GitHub username, then run:
 
 ```powershell
-git remote add origin https://github.com/YOUR-USERNAME/ph-grid-builder.git
+git remote add origin https://github.com/YOUR-USERNAME/transmission-line-builder.git
 ```
 
 ```powershell
@@ -78,12 +78,12 @@ You should **not** see `node_modules` or `dist`. Those are deliberately excluded
 1. In Northflank, open your team's **Git** integrations page:
    **https://app.northflank.com/s/account/integrations/vcs**
 2. Click **Link GitHub**.
-3. On GitHub, choose **Only select repositories**, pick `ph-grid-builder`, then click **Install & Authorize**.
+3. On GitHub, choose **Only select repositories**, pick `transmission-line-builder`, then click **Install & Authorize**.
 4. You're sent back to Northflank, and your GitHub account name now appears next to GitHub.
 
 ### Step 8. Create a project
 1. Click **Create project**.
-2. **Name:** `ph-grid-builder`.
+2. **Name:** `transmission-line-builder`.
 3. **Region:** choose **Asia Southeast**, the closest region to the Philippines, so the site loads faster there.
    > The region **cannot be changed** after the project is created.
 4. Click **Create project**.
@@ -93,7 +93,7 @@ A *combined service* builds your code from GitHub and runs it in one place.
 
 1. Inside the project, click **Create service** → **Combined service**.
 2. **Name:** `web`. This can't be changed later, and it becomes part of your website address.
-3. **Repository:** select `ph-grid-builder`. **Branch:** `main`.
+3. **Repository:** select `transmission-line-builder`. **Branch:** `main`.
 4. **Build options:** choose **Dockerfile**.
    - **Dockerfile location:** `/Dockerfile`
    - **Build context:** `/`
@@ -120,7 +120,7 @@ In the service header, find **Public DNS**. It's an address ending in **`.code.r
 https://p01--web--xxxx.code.run
 ```
 
-Click it. The PH Grid Builder welcome screen should load over HTTPS. Northflank creates the security certificate automatically.
+Click it. The Transmission Line Builder welcome screen should load over HTTPS. Northflank creates the security certificate automatically.
 
 🎉 **Your simulator is live.** Share that link with anyone.
 
@@ -172,9 +172,9 @@ These are fine for a personal project or a demo shared with classmates and colle
 | Problem | Fix |
 |---|---|
 | **`git push` says `rejected … fetch first`** | The GitHub repository wasn't empty (a README or license was added). Run `git pull origin main --rebase --allow-unrelated-histories`, then `git push -u origin main`. |
-| **`remote origin already exists`** | Run `git remote set-url origin https://github.com/YOUR-USERNAME/ph-grid-builder.git`, then push again. |
+| **`remote origin already exists`** | Run `git remote set-url origin https://github.com/YOUR-USERNAME/transmission-line-builder.git`, then push again. |
 | **`Repository not found`** when pushing | Check the username and repository name in the URL, and that you signed in to the right GitHub account. |
-| **Repository doesn't appear in Northflank** | Go back to Step 7 → **edit installation** on GitHub, and give Northflank access to `ph-grid-builder`. |
+| **Repository doesn't appear in Northflank** | Go back to Step 7 → **edit installation** on GitHub, and give Northflank access to `transmission-line-builder`. |
 | **Build fails at `npm ci`** | Make sure `package-lock.json` was pushed. It must be on GitHub alongside `package.json`. |
 | **Build fails at `npm run build`** | This step also typechecks the code. Open the build log, copy the red error lines and send them to Claude. |
 | **Site shows "502" or won't load** | In **Configure → Networking**, check that port **80** exists with protocol **HTTP** and is **Public**. |
@@ -193,6 +193,6 @@ These are fine for a personal project or a demo shared with classmates and colle
 | `nginx.conf` | Web server settings: port 80, caching, `/healthz` check |
 | `.gitignore` | Keeps `node_modules`, `dist` and local settings out of GitHub |
 | `.dockerignore` | Keeps unnecessary files out of the Docker build |
-| `Start PH Grid Builder.bat` | Run the app locally on Windows |
+| `Start Transmission Line Builder.bat` | Run the app locally on Windows |
 | `HOW TO RUN.md` | Running the app on your own PC |
 | `DEPLOY.md` | This guide |

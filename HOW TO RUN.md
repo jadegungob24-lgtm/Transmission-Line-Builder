@@ -1,6 +1,6 @@
-# How to Run PH Grid Builder
+# How to Run Transmission Line Builder
 
-A step-by-step guide to starting the Philippine Power Grid Simulator on your Windows PC.
+A step-by-step guide to starting Transmission Line Builder on your Windows PC.
 
 ---
 
@@ -18,23 +18,25 @@ You need:
 The project lives in this folder:
 
 ```
-Desktop\PH Grid Builder
+Desktop\Transmission Line Builder
 ```
+
+If your folder has a different name, use that name in the steps below.
 
 ---
 
 ## Method 1 — Double-click launcher (recommended)
 
 ### Step 1. Open the project folder
-Open **File Explorer** → **Desktop** → **PH Grid Builder**.
+Open **File Explorer** → **Desktop** → **Transmission Line Builder**.
 
 ### Step 2. Start the launcher
-Double-click **`Start PH Grid Builder.bat`**.
+Double-click **`Start Transmission Line Builder.bat`**.
 
 A black Command Prompt window opens.
 
 - **First time only:** it says `Installing dependencies - first run only...` and downloads the libraries the app needs. This takes about 30 seconds.
-- After that it prints `Starting PH Grid Builder at http://localhost:5173`.
+- After that it prints `Starting Transmission Line Builder at http://localhost:5173`.
 
 ### Step 3. Wait for the browser
 Your browser opens to **http://localhost:5173** automatically.
@@ -59,12 +61,12 @@ Your network is saved automatically in the browser, so it'll be there next time.
 Use this if you prefer typing commands. Run each line in order.
 
 ### Step 1. Open PowerShell in the project folder
-In File Explorer, open **PH Grid Builder**, click the address bar, type `powershell` and press **Enter**.
+In File Explorer, open **Transmission Line Builder**, click the address bar, type `powershell` and press **Enter**.
 
 Or open PowerShell anywhere and run:
 
 ```powershell
-cd "$env:USERPROFILE\Desktop\PH Grid Builder"
+cd "$env:USERPROFILE\Desktop\Transmission Line Builder"
 ```
 
 ### Step 2. Make Node.js available in this window
@@ -174,7 +176,7 @@ The status bar at the bottom shows the cursor position, ground elevation, **eye 
 |---|---|
 | **`npm : The term 'npm' is not recognized`** | Node.js isn't on the PATH in that window. Run the PATH line from Method 2, Step 2, or use the launcher. |
 | **`npm.ps1 cannot be loaded because running scripts is disabled`** | Type **`npm.cmd`** instead of `npm`. You don't need to change any Windows security setting. |
-| **`npm error ... Could not read package.json`** | You're in the wrong folder. `cd` into `Desktop\PH Grid Builder` first. |
+| **`npm error ... Could not read package.json`** | You're in the wrong folder. `cd` into `Desktop\Transmission Line Builder` first. |
 | **`Port 5173 is already in use`** | The simulator is already running in another window. Use that one, or close it and start again. |
 | **"This site can't be reached"** | The server isn't running, or it's still starting. Check the black window is open, wait a few seconds, then press F5. |
 | **The map is dark blue with no imagery** | Check your internet connection, then refresh the page. |
@@ -191,12 +193,12 @@ In PowerShell you'll still need to type `npm.cmd` rather than `npm`.
 
 ## Quick reference
 
-**Every time, easiest:** double-click `Start PH Grid Builder.bat`.
+**Every time, easiest:** double-click `Start Transmission Line Builder.bat`.
 
 **Every time, PowerShell:**
 
 ```powershell
-cd "$env:USERPROFILE\Desktop\PH Grid Builder"
+cd "$env:USERPROFILE\Desktop\Transmission Line Builder"
 $env:PATH = "$env:LOCALAPPDATA\Programs\node-v24.21.0-win-x64;$env:PATH"
 npm.cmd run dev
 ```

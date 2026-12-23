@@ -53,11 +53,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .compass:active { cursor: grabbing; }
 .compass svg { width: 100%; height: 100%; display: block; }
-.compass .ring { fill: none; stroke: var(--line); stroke-width: 1.5; }
-.compass .tick { stroke: var(--muted); stroke-width: 1.5; }
 .compass .needle-n { fill: #ff5a4a; }
-.compass .needle-s { fill: var(--muted); }
-.compass .n-label { fill: #fff; font-size: 7px; font-weight: 700; text-anchor: middle; pointer-events: none; }
+.compass .n-label { fill: var(--text); font-size: 20px; font-weight: 600; text-anchor: middle; pointer-events: none; }
 .compass:hover { border-color: var(--accent); }
 .navw-col { display: flex; flex-direction: column; align-items: stretch; padding: 3px; width: 38px; }
 .navw-col button {

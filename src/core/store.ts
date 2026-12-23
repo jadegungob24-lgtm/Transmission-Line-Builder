@@ -4,7 +4,10 @@ import { VOLTAGES, VoltageId } from '../catalog/voltages';
 import { computeNetwork, neighbours, NetworkInfo } from '../network/connectivity';
 import { bearingDeg, distanceM, enuOffset, LL } from './geo';
 import { CrsId, isCrsId, setActiveCrs } from './crs';
+import { Crossing, LineDesign, EMPTY_DESIGN, readCrossings, readDesign, setActiveDesign } from './lineDesign';
 import { migrateRoadClass, roadId, ROAD_CLASSES } from './roads';
+import { EMPTY_SHEET, readSheetInfo, SheetInfo } from './sheetInfo';
+import { surveyedElev } from './terrain';
 import type { Overlay, ProjectMeta, Road, RoadClass, Selection, Span, Structure, Tool } from './types';
 
 const ROAD_VIS_KEY = 'phgrid.roadVis';
@@ -80,6 +83,18 @@ interface State {
   /** Coordinate reference system the project shows and exports Easting / Northing in. */
   crs: CrsId;
   setCrs: (c: CrsId) => void;
+  /** Sag and clearance values of the project's lines. */
+  design: LineDesign;
+  setDesign: (d: LineDesign) => void;
+  /** Lines crossed by the project's lines, entered by hand. */
+  crossings: Record<string, Crossing>;
+  putCrossing: (c: Omit<Crossing, 'id'> & { id?: string }) => void;
+  removeCrossing: (id: string) => void;
+  /** Title block and tables of the printed sheets. */
+  sheet: SheetInfo;
+  setSheet: (p: Partial<SheetInfo>) => void;
+  /** A span's own catenary constants. */
+  patchSpan: (id: string, p: Pick<Span, 'C' | 'gwC'>) => void;
 
   tool: Tool;
   buildDefId: string | null;
@@ -194,7 +209,10 @@ export function checkLink(A: Structure, B: Structure, spans: Record<string, Span
   const mA = getModel(A.defId, A.voltage);
   const mB = getModel(B.defId, B.voltage);
   const max = V.maxSpan * Math.min(dA.spanFactor, dB.spanFactor);
-  const min = Math.max(V.minSpan, mA.radius + mB.radius);
+  // low structures (diving structures, poles) stand close together where a line ducks under
+  // another: for them the usual minimum span is only a warning
+  const low = [dA, dB].some((d) => d.id === 'diving' || d.category === 'pole');
+  const min = low ? (mA.radius + mB.radius) * 0.75 : Math.max(V.minSpan, mA.radius + mB.radius);
   if (dist > max) return fail(`Span too long: ${dist.toFixed(0)} m (max ${max.toFixed(0)} m for ${V.label})`);
   if (dist < min) return fail(`Span too short: ${dist.toFixed(0)} m (min ${min.toFixed(0)} m)`);
   const fa = mA.exclusive ? freeBays(A, spans) : null;
@@ -239,8 +257,21 @@ function reoriented(structures: Record<string, Structure>, spans: Record<string,
   return out;
 }
 
-type NetData = { structures: Record<string, Structure>; spans: Record<string, Span>; roads: Record<string, Road>; crs: CrsId };
-const EMPTY = (): NetData => ({ structures: {}, spans: {}, roads: {}, crs: 'auto' });
+type NetData = {
+  structures: Record<string, Structure>; spans: Record<string, Span>; roads: Record<string, Road>; crs: CrsId;
+  design: LineDesign; crossings: Record<string, Crossing>; sheet: SheetInfo;
+};
+const EMPTY = (): NetData => ({ structures: {}, spans: {}, roads: {}, crs: 'auto', design: EMPTY_DESIGN(), crossings: {}, sheet: EMPTY_SHEET() });
+
+/** The optional design details of a structure, keeping only sensible values. */
+function readDetails(s: any): Partial<Structure> {
+  const n = (v: unknown, max: number) => (typeof v === 'number' && isFinite(v) && v > 0 && v <= max ? v : undefined);
+  const a = s.attach;
+  const attach = a && [a.gw, a.top, a.mid, a.low].every((v) => n(v, 300)) ? { gw: a.gw, top: a.top, mid: a.mid, low: a.low } : undefined;
+  const q = s.survey;
+  const survey = q && [q.z, q.lng, q.lat].every((v) => typeof v === 'number' && isFinite(v)) ? { z: q.z, lng: q.lng, lat: q.lat } : undefined;
+  return { typeCode: typeof s.typeCode === 'string' && s.typeCode.trim() ? s.typeCode.trim().slice(0, 40) : undefined, heightM: n(s.heightM, 300), attach, survey };
+}
 
 function readJson(key: string): any {
   try {
@@ -293,14 +324,14 @@ function sanitize(d: any): NetData {
   for (const s of Object.values<any>(d.structures)) {
     if (s && DEF_BY_ID[s.defId] && VOLTAGES[s.voltage as VoltageId] && isFinite(s.lng) && isFinite(s.lat))
       structures[s.id] = { ...s, elev: s.elev ?? 0, builtAt: 0, insLen: typeof s.insLen === 'number' && s.insLen > 0 ? s.insLen : undefined,
-        name: typeof s.name === 'string' && s.name.trim() ? s.name.trim().slice(0, MAX_NAME) : undefined };
+        name: typeof s.name === 'string' && s.name.trim() ? s.name.trim().slice(0, MAX_NAME) : undefined, ...readDetails(s) };
   }
   // number any structures saved before numbering existed, in their saved order
   let next = nextNo(structures);
   for (const st of Object.values(structures)) if (!(st.no! > 0)) st.no = next++;
   for (const s of Object.values<any>(d.spans)) {
     if (s && structures[s.a] && structures[s.b] && VOLTAGES[s.voltage as VoltageId])
-      spans[s.id] = { ...s, slotsA: s.slotsA ?? [], slotsB: s.slotsB ?? [], builtAt: 0 };
+      spans[s.id] = { ...s, slotsA: s.slotsA ?? [], slotsB: s.slotsB ?? [], builtAt: 0, C: s.C > 0 ? +s.C : undefined, gwC: s.gwC > 0 ? +s.gwC : undefined };
   }
   // access roads and the coordinate system came later: older saves have neither
   const roads: Record<string, Road> = {};
@@ -320,7 +351,10 @@ function sanitize(d: any): NetData {
     };
     rn = Math.max(rn, roads[r.id].no) + 1;
   }
-  return { structures, spans, roads, crs: isCrsId(d.crs) ? d.crs : 'auto' };
+  return {
+    structures, spans, roads, crs: isCrsId(d.crs) ? d.crs : 'auto',
+    design: readDesign(d.design), crossings: readCrossings(d.crossings), sheet: readSheetInfo(d.sheet),
+  };
 }
 
 export const MAX_REMARKS = 500;
@@ -364,8 +398,8 @@ export function nameProblem(id: string, name: string): string | null {
 }
 
 /** Fields an info-panel edit can change; Cancel puts these back. */
-const EDIT_FIELDS = ['defId', 'lng', 'lat', 'elev', 'rotation', 'manualRot', 'insLen', 'name'] as const;
-const DIRTY_FIELDS = ['defId', 'lng', 'lat', 'rotation', 'manualRot', 'insLen', 'name'] as const;
+const DIRTY_FIELDS = ['defId', 'lng', 'lat', 'rotation', 'manualRot', 'insLen', 'name', 'typeCode', 'heightM', 'attach', 'survey'] as const;
+const EDIT_FIELDS = [...DIRTY_FIELDS, 'elev'] as const;
 
 function changedIds(base: Record<string, Structure>, now: Record<string, Structure>): string[] {
   if (base === now) return [];
@@ -397,6 +431,7 @@ export function editDirty(s: { structures: Record<string, Structure>; edit: { ba
 
 const boot = loadProjects();
 const initial = boot.data;
+setActiveDesign(initial.design);
 
 export const useStore = create<State>()((set, get) => ({
   structures: initial.structures,
@@ -443,6 +478,27 @@ export const useStore = create<State>()((set, get) => ({
   },
   crs: initial.crs,
   setCrs: (c) => { if (c !== get().crs) set({ crs: c }); },
+  design: initial.design,
+  setDesign: (design) => {
+    setActiveDesign(design);
+    // a new structures object, so every drawing of the wires is worked out again
+    set({ design, structures: { ...get().structures } });
+  },
+  crossings: initial.crossings,
+  putCrossing: (c) => {
+    const id = c.id ?? newId('x');
+    set({ crossings: { ...get().crossings, [id]: { ...c, id } } });
+  },
+  removeCrossing: (id) => {
+    const { [id]: _gone, ...rest } = get().crossings;
+    set({ crossings: rest });
+  },
+  sheet: initial.sheet,
+  setSheet: (p) => set({ sheet: { ...get().sheet, ...p } }),
+  patchSpan: (id, p) => {
+    const sp = get().spans[id];
+    if (sp) set({ spans: { ...get().spans, [id]: { ...sp, ...p } } });
+  },
 
   tool: 'select',
   buildDefId: null,
@@ -714,7 +770,7 @@ export const useStore = create<State>()((set, get) => ({
     let structures = s.structures;
     for (const [id, elev] of Object.entries(e)) {
       const st = structures[id];
-      if (st && Math.abs(st.elev - elev) > 0.15) {
+      if (st && Math.abs(st.elev - elev) > (surveyedElev(st) != null ? 0 : 0.15)) {
         if (structures === s.structures) structures = { ...structures };
         structures[id] = { ...st, elev };
       }
@@ -739,13 +795,14 @@ export const useStore = create<State>()((set, get) => ({
     }
   },
 
-  clearAll: () => set({ structures: {}, spans: {}, roads: {}, roadSel: null, network: computeNetwork({}, {}), selected: null, multi: [], chainFrom: null, movingId: null }),
+  clearAll: () => set({ structures: {}, spans: {}, roads: {}, crossings: {}, roadSel: null, network: computeNetwork({}, {}), selected: null, multi: [], chainFrom: null, movingId: null }),
 
-  exportSave: () => JSON.stringify({ version: 1, structures: get().structures, spans: get().spans, roads: get().roads, crs: get().crs }, null, 1),
+  exportSave: () => JSON.stringify({ version: 1, structures: get().structures, spans: get().spans, roads: get().roads, crs: get().crs, design: get().design, crossings: get().crossings, sheet: get().sheet }, null, 1),
 
   importSave: (json) => {
     try {
       const d = sanitize(JSON.parse(json));
+      setActiveDesign(d.design);
       set({ ...d, network: computeNetwork(d.structures, d.spans), selected: null, chainFrom: null, roadSel: null });
       return true;
     } catch {
@@ -764,7 +821,7 @@ function saveNow() {
   saveTimer = undefined;
   const s = useStore.getState();
   // unsaved info-panel edits are not written: closing the app discards them too
-  const saved = writeJson(projectKey(s.projectId), { version: 1, structures: committed(s), spans: s.spans, roads: s.roads, crs: s.crs });
+  const saved = writeJson(projectKey(s.projectId), { version: 1, structures: committed(s), spans: s.spans, roads: s.roads, crs: s.crs, design: s.design, crossings: s.crossings, sheet: s.sheet });
   const projects = s.projects.map((p) => (p.id === s.projectId ? { ...p, updated: Date.now() } : p));
   useStore.setState({ projects, saveFailed: !saved });
   writeJson(PROJECTS_KEY, { current: s.projectId, list: projects });
@@ -781,6 +838,7 @@ function switchTo(id: string, projects: ProjectMeta[], data: NetData) {
   switching = true;
   past.length = 0;
   future.length = 0;
+  setActiveDesign(data.design);
   useStore.setState({
     projects, projectId: id, ...data, network: computeNetwork(data.structures, data.spans), overlays: loadOverlays(id),
     selected: null, roadSel: null, multi: [], profileOf: null, edit: null, chainFrom: null, movingId: null, moveOrigin: null, tool: 'select', buildDefId: null, ghostRot: null, alignUndo: null,
@@ -797,8 +855,10 @@ let switching = false;
 // is one step, and a whole move (pick up → drop) is one step. Background updates
 // (terrain elevations) and project switches are not recorded.
 
-type Snap = { structures: Record<string, Structure>; spans: Record<string, Span>; roads: Record<string, Road>; overlays: Overlay[]; crs: CrsId };
-const snapOf = (s: Snap): Snap => ({ structures: s.structures, spans: s.spans, roads: s.roads, overlays: s.overlays, crs: s.crs });
+type Snap = NetData & { overlays: Overlay[] };
+const snapOf = (s: Snap): Snap => ({
+  structures: s.structures, spans: s.spans, roads: s.roads, overlays: s.overlays, crs: s.crs, design: s.design, crossings: s.crossings, sheet: s.sheet,
+});
 const past: Snap[] = [];
 const future: Snap[] = [];
 const MAX_HISTORY = 100;
@@ -841,8 +901,10 @@ function restore(snap: Snap) {
   const s = useStore.getState();
   const sel = s.selected;
   const selOk = !sel || (sel.kind === 'structure' ? !!snap.structures[sel.id] : !!snap.spans[sel.id]);
+  setActiveDesign(snap.design);
   silently(() =>
     useStore.setState({
+      design: snap.design, crossings: snap.crossings, sheet: snap.sheet,
       structures: snap.structures, spans: snap.spans, network: computeNetwork(snap.structures, snap.spans),
       roads: snap.roads, overlays: snap.overlays, crs: snap.crs, roadSel: s.roadSel && snap.roads[s.roadSel] ? s.roadSel : null,
       selected: selOk ? sel : null, multi: s.multi.filter((id) => snap.structures[id]),
@@ -887,7 +949,8 @@ useStore.subscribe((s, p) => {
     return;
   }
   if (s.movingId) return; // mid-drag
-  if (s.structures === p.structures && s.spans === p.spans && s.roads === p.roads && s.overlays === p.overlays && s.crs === p.crs) return;
+  if (s.structures === p.structures && s.spans === p.spans && s.roads === p.roads && s.overlays === p.overlays && s.crs === p.crs
+    && s.design === p.design && s.crossings === p.crossings && s.sheet === p.sheet) return;
   if (performance.now() - lastPush < 250) { lastPush = performance.now(); return; } // same action
   pushStep(snapOf(p));
 });
@@ -922,7 +985,8 @@ useStore.subscribe((s, p) => {
 });
 
 useStore.subscribe((s, p) => {
-  if (switching || (s.structures === p.structures && s.spans === p.spans && s.roads === p.roads && s.crs === p.crs)) return;
+  if (switching || (s.structures === p.structures && s.spans === p.spans && s.roads === p.roads && s.crs === p.crs
+    && s.design === p.design && s.crossings === p.crossings && s.sheet === p.sheet)) return;
   window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(saveNow, 600);
 });

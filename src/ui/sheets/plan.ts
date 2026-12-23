@@ -1,0 +1,52 @@
+import type { SheetInfo } from '../../core/sheetInfo';
+import type { Profile } from '../../network/profile';
+import { heightRange, PlacedCrossing } from '../profile/draw';
+
+// How a line is cut into A3 sheets: the stretch and heights each one shows, at one
+// scale for the whole set. All paper sizes are in millimetres.
+
+/** The profile, and the map strip right under it. */
+export const DRAW = { left: 12.6, right: 297, top: 54.8, bottom: 161.8, mapTop: 162, mapBottom: 239.6 };
+const WIDTH = (DRAW.right - DRAW.left) / 1000; // metres of paper
+const HEIGHT = (DRAW.bottom - DRAW.top) / 1000;
+/** Stretch shown by a sheet at the automatic scale (m). */
+const AUTO = 940;
+const V_SCALES = [100, 150, 200, 250, 300, 400, 500, 600, 750, 800, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000, 7500, 10000, 15000, 20000, 50000];
+
+export interface SheetPart { x0: number; x1: number; z0: number; z1: number }
+export interface SheetPlan {
+  sheets: SheetPart[];
+  scaleH: number;
+  scaleV: number;
+  /** The chosen vertical scale is too large for the drawing, so its top is cut off. */
+  tooTall: boolean;
+}
+
+export function planSheets(profile: Profile, crossings: PlacedCrossing[], info: Pick<SheetInfo, 'scaleH' | 'scaleV'>): SheetPlan {
+  // larger than 1:200 a sheet would show less than one span
+  const width = info.scaleH ? WIDTH * Math.max(200, info.scaleH) : AUTO;
+  const step = width < 400 ? 20 : 100;
+  const cuts: [number, number][] = [];
+  let x0 = width >= 900 ? -100 : width >= 400 ? -50 : -20;
+  for (;;) {
+    const x1 = x0 + width;
+    cuts.push([x0, x1]);
+    if (x1 >= profile.length) break;
+    const next = Math.floor((x1 - 25) / step) * step;
+    x0 = next > x0 ? next : x0 + width / 2;
+  }
+
+  const parts = cuts.map(([a, b]) => {
+    const [lo, hi] = heightRange(profile, a, b, crossings);
+    return { x0: a, x1: b, z0: Math.floor((lo - 2) / 10) * 10, hi };
+  });
+  const rise = Math.max(...parts.map((s) => s.hi - s.z0));
+  // free space above: 3 m, and never less than the structure names need on paper
+  const scaleV = info.scaleV || (V_SCALES.find((v) => rise + Math.max(3, v * 0.004) <= HEIGHT * v) ?? Math.ceil(rise / HEIGHT / 10000 + 1) * 10000);
+  return {
+    sheets: parts.map(({ hi: _hi, ...s }) => ({ ...s, z1: s.z0 + HEIGHT * scaleV })),
+    scaleH: Math.round(width / WIDTH),
+    scaleV,
+    tooTall: rise > HEIGHT * scaleV,
+  };
+}

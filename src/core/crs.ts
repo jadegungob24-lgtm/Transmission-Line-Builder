@@ -99,6 +99,18 @@ export function projectLL(lng: number, lat: number, crs: CrsId = activeCrs): Pro
 }
 
 /** Easting / Northing in a fixed CRS (not auto) → WGS 84 lng/lat. */
+/**
+ * Length (m) and bearing (°) between two places from their coordinates in the project's system,
+ * so stations, spans and line angles agree with the eastings and northings printed beside them.
+ */
+export function gridLine(a: { lng: number; lat: number }, b: { lng: number; lat: number }): { length: number; bearing: number } {
+  const p = projectLL(a.lng, a.lat);
+  const q = projectLL(b.lng, b.lat, p.crs.id);
+  const e = q.easting - p.easting;
+  const n = q.northing - p.northing;
+  return { length: Math.hypot(e, n), bearing: ((Math.atan2(e, n) * 180) / Math.PI + 360) % 360 };
+}
+
 export function unprojectEN(crsId: CrsId, easting: number, northing: number): { lng: number; lat: number } {
   const c = CRS_BY_ID[crsId === 'auto' ? 'prs92-3' : crsId];
   const [lng, lat] = conv(c.proj!).inverse([easting, northing]);

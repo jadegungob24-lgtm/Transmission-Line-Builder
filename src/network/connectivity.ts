@@ -1,5 +1,5 @@
 import { DEF_BY_ID } from '../catalog/structures';
-import { bearingDeg, distanceM } from '../core/geo';
+import { distanceM, trueBearing } from '../core/geo';
 import type { Span, Structure } from '../core/types';
 
 // Connectivity only (no load flow): a structure is energised when a path of
@@ -27,8 +27,8 @@ export function neighbours(id: string, spans: Record<string, Span>): { span: Spa
 export function lineAngle(st: Structure, structures: Record<string, Structure>, spans: Record<string, Span>): number | null {
   const nb = neighbours(st.id, spans);
   if (nb.length !== 2) return null;
-  const b1 = bearingDeg(st, structures[nb[0].other]);
-  const b2 = bearingDeg(st, structures[nb[1].other]);
+  const b1 = trueBearing(st, structures[nb[0].other]);
+  const b2 = trueBearing(st, structures[nb[1].other]);
   let d = Math.abs(b1 - b2) % 360;
   if (d > 180) d = 360 - d;
   return 180 - d;

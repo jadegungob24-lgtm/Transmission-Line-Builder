@@ -1,13 +1,27 @@
 import maplibregl, { Map as MLMap } from 'maplibre-gl';
-import { DEF_BY_ID } from '../catalog/structures';
-import { VOLTAGES } from '../catalog/voltages';
-import { distanceM } from '../core/geo';
+import { gridLine } from '../core/crs';
+import { DEF_BY_ID, getModel } from '../catalog/structures';
+import { VoltageId, VOLTAGES } from '../catalog/voltages';
 import { editDirty, useStore } from '../core/store';
+import type { Structure } from '../core/types';
 import { neighbours } from '../network/connectivity';
 
 // While a structure is being moved (or its unsaved panel edit moved it), label every
 // span connected to it at its midpoint with the live length and the change from the
 // saved length, so moving tower 2 between towers 1 and 3 shows both spans changing.
+
+/**
+ * Shortest and longest span allowed between two structures (m), as checkLink enforces them,
+ * and the usual minimum, which low structures (diving structures, poles) may go under.
+ */
+export function spanLimits(a: Structure, b: Structure, voltage: VoltageId): { min: number; usual: number; max: number } {
+  const V = VOLTAGES[voltage];
+  const defs = [DEF_BY_ID[a.defId], DEF_BY_ID[b.defId]];
+  const apart = getModel(a.defId, a.voltage).radius + getModel(b.defId, b.voltage).radius;
+  const usual = Math.max(V.minSpan, apart);
+  const low = defs.some((d) => d.id === 'diving' || d.category === 'pole');
+  return { min: low ? apart * 0.75 : usual, usual, max: V.maxSpan * Math.min(...defs.map((d) => d.spanFactor)) };
+}
 
 export function attachSpanLabels(map: MLMap): () => void {
   let markers: maplibregl.Marker[] = [];
@@ -25,13 +39,12 @@ export function attachSpanLabels(map: MLMap): () => void {
     // reuse markers so they don't flicker while dragging
     while (markers.length > want.length) markers.pop()!.remove();
     want.forEach(({ n, o }, i) => {
-      const len = distanceM(st!, o);
+      const len = gridLine(st!, o).length;
       const b0 = base?.[st!.id];
       const b1 = base?.[o.id];
-      const delta = b0 && b1 ? len - distanceM(b0, b1) : 0;
-      const V = VOLTAGES[n.span.voltage];
-      const max = V.maxSpan * Math.min(DEF_BY_ID[st!.defId].spanFactor, DEF_BY_ID[o.defId].spanFactor);
-      const bad = len > max || len < V.minSpan;
+      const delta = b0 && b1 ? len - gridLine(b0, b1).length : 0;
+      const { min, max } = spanLimits(st!, o, n.span.voltage);
+      const bad = len > max || len < min;
       let m = markers[i];
       if (!m) {
         // MapLibre positions the outer element with its own classes; the label is a child
@@ -50,7 +63,7 @@ export function attachSpanLabels(map: MLMap): () => void {
         d.textContent = `${delta > 0 ? '+' : '−'}${Math.abs(delta).toFixed(1)}`;
         el.append(d);
       }
-      el.title = bad ? `Outside the ${V.minSpan.toFixed(0)}–${max.toFixed(0)} m span limits` : '';
+      el.title = bad ? `Outside the ${min.toFixed(0)}–${max.toFixed(0)} m span limits` : '';
       m.setLngLat([(st!.lng + o.lng) / 2, (st!.lat + o.lat) / 2]);
     });
   };

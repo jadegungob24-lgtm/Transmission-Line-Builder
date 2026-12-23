@@ -1,0 +1,45 @@
+/* Line settings window, and the design details in the Properties panel. */
+.modal.line-settings { width: min(1040px, calc(100vw - 24px)); display: flex; flex-direction: column; overflow: hidden; }
+.ls-body { flex: 1; min-height: 0; overflow: auto; }
+.ls-body h4:first-child { margin-top: 0; }
+.ls-body input, .sd-edit input, .span-c input {
+  background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 3px; padding: 3px 6px;
+  font: inherit; font-variant-numeric: tabular-nums; text-align: right; min-width: 0;
+}
+.ls-body input:focus, .sd-edit input:focus, .span-c input:focus { outline: none; border-color: var(--accent); }
+.ls-body input::placeholder, .sd-edit input::placeholder, .span-c input::placeholder { color: var(--muted); font-style: italic; opacity: 1; }
+.ls-body input[aria-invalid='true'], .sd-edit input[aria-invalid='true'], .span-c input[aria-invalid='true'] { border-color: var(--bad); background: var(--bad-bg); }
+.ls-fields { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 8px; padding: 0; border: 0; min-width: 0; }
+.ls-fields legend { padding: 0 0 4px; font-weight: 600; }
+.ls-fields label { display: flex; flex-direction: column; gap: 3px; width: 150px; font-size: 12px; }
+.ls-scroll { overflow: auto; max-height: min(55vh, 560px); border: 1px solid var(--line); }
+/* separate borders: collapsed ones scroll away from under the sticky heading */
+.ls-scroll table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
+.ls-scroll th {
+  position: sticky; top: 0; z-index: 2; background: var(--head); color: var(--muted); font-weight: 600; text-align: left;
+  white-space: nowrap; padding: 6px; border-bottom: 1px solid var(--line);
+}
+.ls-scroll td { padding: 2px 6px; white-space: nowrap; border-bottom: 1px solid var(--hair); }
+.ls-scroll .r { text-align: right; }
+/* the name stays in view when the table scrolls sideways */
+.ls-scroll .ls-name { position: sticky; left: 0; z-index: 1; background: var(--bg); }
+.ls-scroll th.ls-name { z-index: 3; background: var(--head); }
+.ls-scroll input { width: 74px; }
+.ls-scroll input.wide { width: 116px; text-align: left; }
+.ls-scroll .ls-err { white-space: normal; background: var(--bad-bg); }
+.line-settings > .info-actions { align-items: center; }
+.line-settings > .info-actions .small { margin: 0 auto 0 0; }
+
+.sd-edit { padding: 6px 0; }
+.sd-edit label { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 0; }
+.sd-edit input { width: 130px; }
+.sd-edit .small { margin: 2px 0 4px; }
+.sd-left { padding: 6px 0; color: var(--warn-text); }
+.sd-left .ins-ctl { display: flex; margin-top: 4px; color: var(--text); }
+.span-c input { width: 84px; }
+.span-short { margin: 0 0 4px; font-size: 11px; text-align: right; color: var(--warn-text); }
+
+@media (max-width: 760px) {
+  .ls-fields label { width: calc(50% - 8px); }
+  .ls-scroll input.wide { width: 92px; }
+}

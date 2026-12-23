@@ -15,6 +15,7 @@ import { attachOverlays } from './overlayLayer';
 import { keepCameraOnGround } from './groundCamera';
 import { attachProfileProbe } from './profileProbe';
 import { attachViews } from './views';
+import { attachCrossingMarkers } from './crossingMarkers';
 import { attachSpanLabels } from './spanLabels';
 import { attachTowerLabels } from './towerLabels';
 import { DrawTools } from './drawTools';
@@ -238,6 +239,7 @@ export function MapView() {
     let ovTimer: number | undefined;
     let detachOverlays: (() => void) | undefined;
     let detachSpanLabels: (() => void) | undefined;
+    let detachCrossings: (() => void) | undefined;
     let detachTowerLabels: (() => void) | undefined;
     let detachProbe: (() => void) | undefined;
     const pushOverview = () => {
@@ -295,6 +297,7 @@ export function MapView() {
       runtime.nav = nav;
       detachOverlays = attachOverlays(map);
       detachSpanLabels = attachSpanLabels(map);
+      detachCrossings = attachCrossingMarkers(map);
       detachTowerLabels = attachTowerLabels(map, layer);
       detachProbe = attachProfileProbe(map, layer);
       runtime.draw = new DrawTools(map);
@@ -324,6 +327,7 @@ export function MapView() {
       stopElevations();
       detachOverlays?.();
       detachSpanLabels?.();
+      detachCrossings?.();
       detachTowerLabels?.();
       detachProbe?.();
       detachViews();

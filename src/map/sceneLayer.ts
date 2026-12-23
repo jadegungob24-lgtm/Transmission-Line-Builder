@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MLMap } from 'maplibre-gl';
-import { DEF_BY_ID, getModel, modelOf } from '../catalog/structures';
+import { conductorC, earthWireC } from '../core/lineDesign';
+import { DEF_BY_ID, heightScale, getModel, modelOf } from '../catalog/structures';
 import { VOLTAGES } from '../catalog/voltages';
 import { buildSpanGeometry, layoutSpan, SpanLayout, wireHeightAt } from '../conductors/spanWires';
 import { makeWireMaterial, wireShared } from '../conductors/wireMaterial';
@@ -46,6 +47,10 @@ export interface GhostState {
   valid: boolean[];
   spans: { A: Structure; B: Structure; span: Span; valid: boolean }[];
 }
+
+/** Everything entered by hand that changes how a span's wires hang. */
+const wireKey = (sp: Span, A: Structure, B: Structure) =>
+  JSON.stringify([sp.C, sp.gwC, conductorC(sp.voltage), earthWireC(sp.voltage), A.heightM, A.attach, B.heightM, B.attach]);
 
 export class SceneLayer implements CustomLayerInterface {
   id = 'grid-3d';
@@ -252,7 +257,7 @@ export class SceneLayer implements CustomLayerInterface {
     this.worldOf(st, st.elev, mesh.position);
     mesh.rotation.set(0, 0, -st.rotation * D2R);
     const k = mercScale(st.lat) / this.s0;
-    mesh.scale.set(k, k, k * mesh.userData.grow);
+    mesh.scale.set(k, k, k * mesh.userData.grow * heightScale(st));
     if (glow) {
       glow.position.copy(mesh.position);
       glow.rotation.copy(mesh.rotation);
@@ -412,7 +417,7 @@ export class SceneLayer implements CustomLayerInterface {
       const A = structures[sp.a];
       const B = structures[sp.b];
       if (!A || !B) continue;
-      const key = `${A.lng},${A.lat},${A.rotation},${A.elev},${A.defId},${A.insLen}|${B.lng},${B.lat},${B.rotation},${B.elev},${B.defId},${B.insLen}|${sp.slotsA}|${sp.slotsB}`;
+      const key = `${A.lng},${A.lat},${A.rotation},${A.elev},${A.defId},${A.insLen}|${B.lng},${B.lat},${B.rotation},${B.elev},${B.defId},${B.insLen}|${sp.slotsA}|${sp.slotsB}|${wireKey(sp, A, B)}`;
       let w = this.wires.get(sp.id);
       if (!w || w.key !== key) {
         const layout = layoutSpan(sp, A, B);

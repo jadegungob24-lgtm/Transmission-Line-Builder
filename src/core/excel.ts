@@ -1,8 +1,8 @@
 import type { Cell, Row, Sheet, SheetData } from 'write-excel-file/browser';
-import { DEF_BY_ID, insulatorRange, modelOf } from '../catalog/structures';
+import { DEF_BY_ID, insulatorRange, structureHeight } from '../catalog/structures';
 import { VOLTAGES, type VoltageId } from '../catalog/voltages';
-import { bearingDeg, distanceM } from './geo';
-import { crsTitle, projectLL } from './crs';
+import { bearingDeg } from './geo';
+import { crsTitle, projectLL, gridLine } from './crs';
 import { traceAlignmentChains } from './row';
 import { pathLengthM, roadConnections, roadId, ROAD_STYLE } from './roads';
 import { roadPath, structureTag } from './store';
@@ -256,7 +256,7 @@ function buildNgcpLineSheet(
     const isStation = def.role !== 'line';
     const c = projectLL(st.lng, st.lat);
     const elevM = st.elev;
-    const heightFt = modelOf(st).height * M_TO_FT;
+    const heightFt = structureHeight(st) * M_TO_FT;
     const isFirst = i === 0;
     const isLast = i === n - 1;
     const isInterior = !isFirst && !isLast;
@@ -296,7 +296,9 @@ function buildNgcpLineSheet(
 
     // Tower Type: GANTRY for stations, live NGCP angle classification formula for interior towers, DT4 for dead-end terminal towers
     let typeCell: Cell;
-    if (isStation) {
+    if (st.typeCode) {
+      typeCell = strCell(st.typeCode, { fontWeight: 'bold' });
+    } else if (isStation) {
       typeCell = strCell('GANTRY', { fontWeight: 'bold' });
     } else if (isConnectedLine && isInterior) {
       typeCell = fmlCell(
@@ -556,7 +558,7 @@ function buildReferenceSheet(
         .map((n) => structures[n.other])
         .filter(Boolean)
         .sort((a, b) => (a.no ?? 0) - (b.no ?? 0))
-        .map((o) => `${structureTag(o)} (${distanceM(st, o).toFixed(0)} m)`)
+        .map((o) => `${structureTag(o)} (${gridLine(st, o).length.toFixed(0)} m)`)
         .join(', ');
       const vSpec = VOLTAGES[st.voltage];
       return [
@@ -570,7 +572,7 @@ function buildReferenceSheet(
         numCell(st.lat, '0.000000'),
         numCell(st.lng, '0.000000'),
         numCell(st.elev, '0.0'),
-        numCell(modelOf(st).height, '0.0'),
+        numCell(structureHeight(st), '0.0'),
         ins == null ? strCell('—') : numCell(ins, '0.00'),
         numCell(st.rotation, '0.0'),
         ang == null ? strCell('—') : numCell(ang, '0.0', remark ? { textColor: '#B91C1C', fontWeight: 'bold' } : {}),
@@ -599,7 +601,7 @@ function buildReferenceSheet(
         strCell(structureTag(Q), { fontWeight: 'bold' }),
         strCell(vSpec.label),
         numCell(vSpec.rowHalfWidthM, '0.0', { align: 'center' }),
-        numCell(distanceM(P, Q), '#,##0.0'),
+        numCell(gridLine(P, Q).length, '#,##0.0'),
         numCell(bearingDeg(P, Q), '0.0'),
       ]);
     }

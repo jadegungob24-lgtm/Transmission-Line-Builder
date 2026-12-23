@@ -17,8 +17,7 @@ import {
 } from '@node-projects/acad-ts';
 import { DEF_BY_ID } from '../catalog/structures';
 import { VOLTAGES, type VoltageId } from '../catalog/voltages';
-import { distanceM } from './geo';
-import { crsTitle, projectLL } from './crs';
+import { crsTitle, projectLL, gridLine } from './crs';
 import { buildRowCorridorsPlan } from './row';
 import { roadPath } from './store';
 import { fmtRoadLen, pathLengthM, roadId, ROAD_STYLE } from './roads';
@@ -238,7 +237,7 @@ export function buildDwgBytes(
     if (angle < -Math.PI / 2) angle += Math.PI;
 
     const spanText = new TextEntity(
-      `${distanceM(A, B).toFixed(1)} m (${VOLTAGES[sp.voltage].label})`,
+      `${gridLine(A, B).length.toFixed(1)} m (${VOLTAGES[sp.voltage].label})`,
     );
     spanText.insertPoint = new XYZ(mx, my + 4, mz);
     spanText.height = 4.5;

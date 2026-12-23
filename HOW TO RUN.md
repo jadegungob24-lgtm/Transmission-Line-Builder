@@ -162,6 +162,20 @@ The status bar at the bottom shows the cursor position, ground elevation, **eye 
 
 ---
 
+## Plan and profile
+
+Select a tower, pole or span and open the **Plan and profile** tab to see the whole line from the side.
+
+- **Line settings:** enter the catenary constants and ground clearance from your sag-tension design, so the wires hang as designed. A clearance line is drawn below the lowest conductor. Anything left out uses a standard value.
+- **Heights and elevations:** enter structure heights and surveyed ground elevations where you have them.
+- **The drawing:** shows all wires, a 20 m × 2 m grid (coarser when zoomed out), a data block for each structure and a satellite map strip. Pick a scale, or fit the whole line to the width.
+- **Line crossings:** add another line that yours passes under or over. The profile shows the gap, and **Checks** lists the gaps below the minimum.
+- **Printing:** lay the drawing out on A3 sheets, print, and choose **Save as PDF** in the print window.
+
+> Lengths and angles are now computed on the WGS 84 ellipsoid. Before, north-south distances read up to 0.7% long, so lengths in older projects may change slightly.
+
+---
+
 ## Saving and sharing your network
 
 - **Autosave:** your network saves in the browser every time you change it.

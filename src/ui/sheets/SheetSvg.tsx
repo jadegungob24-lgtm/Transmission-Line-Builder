@@ -1,0 +1,302 @@
+import { memo } from 'react';
+import logo from '../../assets/logo.png';
+import { VOLTAGES } from '../../catalog/voltages';
+import type { CrsId } from '../../core/crs';
+import { clearanceTarget } from '../../core/lineDesign';
+import { MAX_REVISIONS, SheetInfo, tableRows } from '../../core/sheetInfo';
+import type { Span, Structure } from '../../core/types';
+import type { Profile } from '../../network/profile';
+import { blocksHeight, Frame, Grid, layoutBlocks, PAPER, PlacedCrossing, ProfileLayers, StructureBlocks, textW } from '../profile/draw';
+import { MapStrip } from '../profile/MapStrip';
+import { DRAW, SheetPlan } from './plan';
+
+// One A3 sheet, drawn in millimetres: structure data, profile and map strip on the
+// left, the engineer's tables and the legend on the right, the title block below.
+
+const U = 1.9;
+const INK = { stroke: '#000', strokeWidth: 0.18, fill: 'none' };
+const THIN = { stroke: '#000', strokeWidth: 0.1, fill: 'none' };
+
+export interface SheetProps {
+  /** Which sheet of the plan, from 0. */
+  i: number;
+  plan: SheetPlan;
+  info: SheetInfo;
+  crs: CrsId;
+  crossMin: Record<string, number>;
+  profile: Profile;
+  structures: Record<string, Structure>;
+  spans: Record<string, Span>;
+  crossings: PlacedCrossing[];
+  /** The map picture is in place, or could not be loaded. */
+  onReady?: (i: number, ok: boolean) => void;
+}
+
+export const SheetSvg = memo(function SheetSvg({ i, plan, info, crs, crossMin, profile, structures, spans, crossings, onReady }: SheetProps) {
+  const f: Frame = { ...plan.sheets[i], left: DRAW.left, right: DRAW.right, top: DRAW.top, bottom: DRAW.bottom, u: U, pal: PAPER };
+  const blocks = layoutBlocks(f, profile, structures, crs, 2);
+  return (
+    <svg className="sheet-svg" viewBox="0 0 420 297" role="img" aria-label={`Sheet ${i + 1} of ${plan.sheets.length}`} style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}>
+      <rect width={420} height={297} fill="#fff" />
+      {blocks
+        ? <StructureBlocks f={f} y={f.top - blocksHeight(blocks.lanes, U)} layout={blocks} />
+        : <text x={f.left} y={f.top - 1.5} fontSize={U}>The structures are too close together to write their data at this scale.</text>}
+      <Grid f={f} km={false} />
+      <ProfileLayers f={f} p={profile} o={{ wires: true, clearance: true, crossings, lengths: true }} />
+      <MapStrip
+        f={f} box={{ x: DRAW.left, y: DRAW.mapTop, w: DRAW.right - DRAW.left, h: DRAW.mapBottom - DRAW.mapTop }}
+        p={profile} structures={structures} spans={spans} crossings={crossings} px={onReady ? 7 : 4} onReady={onReady && ((ok) => onReady(i, ok))}
+      />
+      <text x={(DRAW.left + DRAW.right) / 2} y={DRAW.mapBottom + 4.4} fontSize={2.6} fontWeight={700} textAnchor="middle">
+        {`SCALE H 1:${plan.scaleH.toLocaleString('en-US')}\u2003V 1:${plan.scaleV.toLocaleString('en-US')} (A3)`}
+      </text>
+      <text x={(DRAW.left + DRAW.right) / 2} y={DRAW.mapBottom + 7.8} fontSize={U} textAnchor="middle">Ground between structures is read from a satellite terrain model, not surveyed.</text>
+      <SidePanel info={info} profile={profile} crossMin={crossMin} />
+      <TitleBlock info={info} no={i + 1} of={plan.sheets.length} />
+      <rect x={6} y={6} width={408} height={285} {...INK} strokeWidth={0.4} />
+    </svg>
+  );
+});
+
+// ------------------------------------------------------------------ text
+
+/** Width on paper. Arial's capitals and bold are wider than the font textW measures. */
+const wide = (s: string, u: number, bold = false) => textW(s, u) * (bold ? 1.16 : 1.08);
+
+/** Break a text into lines no wider than `w`; a word is only cut when it can't fit alone. */
+function wrap(s: string, w: number, u: number, bold = false): string[] {
+  const out: string[] = [];
+  for (const para of s.trim().split('\n')) {
+    let line = '';
+    for (let word of para.split(/\s+/)) {
+      if (line && wide(`${line} ${word}`, u, bold) <= w) { line += ` ${word}`; continue; }
+      if (line) out.push(line);
+      while (word.length > 1 && wide(word, u, bold) > w) {
+        let n = Math.max(1, Math.floor((word.length * w) / wide(word, u, bold)));
+        while (n > 1 && wide(word.slice(0, n), u, bold) > w) n--;
+        out.push(word.slice(0, n));
+        word = word.slice(n);
+      }
+      line = word;
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+/** A text inside a box: wrapped, and made smaller until it fits. */
+function Fit({ t, x, y, w, h, u, bold, mid }: { t: string; x: number; y: number; w: number; h: number; u: number; bold?: boolean; mid?: boolean }) {
+  if (!t.trim()) return null;
+  let lines = wrap(t, w, u, bold);
+  // smaller rather than cutting a word in two
+  const cut = () => u > 1.4 && Math.max(...t.split(/\s+/).map((s) => wide(s, u, bold))) > w;
+  while ((lines.length * u * 1.2 > h || cut()) && u > 0.3) { u *= 0.93; lines = wrap(t, w, u, bold); }
+  const top = y + (h - lines.length * u * 1.2) / 2;
+  return (
+    <text fontSize={u} fontWeight={bold ? 700 : undefined} textAnchor={mid ? 'middle' : undefined}>
+      {lines.map((l, i) => <tspan key={i} x={mid ? x + w / 2 : x} y={top + (i * 1.2 + 0.95) * u}>{l}</tspan>)}
+    </text>
+  );
+}
+
+// ------------------------------------------------------------------ side panel
+
+const P = { x: 309.5, w: 102.5, top: 8.5, bottom: 263 };
+const LEGEND_H = 54;
+
+interface Section { title: string; rows: string[][]; ruled: boolean; head?: boolean }
+interface Laid extends Section { u: number; cols: number[]; cells: string[][][]; heights: number[]; h: number }
+
+const sum = (a: number[]) => a.reduce((p, q) => p + q, 0);
+
+/** Column widths, wrapped cells and row heights of a table, at text height `u` or smaller. */
+function layTable(s: Section, u: number): Laid {
+  const n = Math.max(...s.rows.map((r) => r.length));
+  const pad = s.ruled ? 1.1 : 2; // of the text height
+  const isHead = (r: string[]) => !!s.head && r === s.rows[0];
+  // a lone cell in a wider table is a sub-heading across all columns
+  const full = s.rows.filter((r) => r.length > 1 || n === 1);
+  const width = (size: (c: string, bold: boolean) => number) => Array.from({ length: n }, (_, j) => Math.max(...full.map((r) => size(r[j] ?? '', isHead(r)))) + pad);
+  const min = width((c, bold) => Math.min(20, Math.max(...c.split(/\s+/).map((q) => wide(q, 1, bold)))));
+  u = Math.min(u, P.w / sum(min));
+  const least = min.map((c) => c * u);
+  const want = width((c, bold) => wide(c, 1, bold)).map((c) => c * u);
+  let cols = want;
+  if (sum(want) > P.w) {
+    // too wide: only the widest columns give way, and none below its longest word
+    let lo = 0;
+    let hi = P.w;
+    for (let k = 0; k < 30; k++) {
+      const cap = (lo + hi) / 2;
+      cols = want.map((c, j) => Math.max(least[j], Math.min(c, cap)));
+      if (sum(cols) > P.w) hi = cap; else lo = cap;
+    }
+  } else if (s.ruled) cols = want.map((c) => c * (P.w / sum(want)));
+  const cells = s.rows.map((r) => (r.length === 1 && n > 1
+    ? [wrap(r[0], P.w - pad * u, u, isHead(r))]
+    : r.map((c, j) => wrap(c, cols[j] - pad * u + 0.01, u, isHead(r)))));
+  const heights = cells.map((r) => (Math.max(...r.map((c) => c.length)) * 1.15 + (s.ruled ? 0.5 : 0.2)) * u);
+  return { ...s, u, cols, cells, heights, h: sum(heights) };
+}
+
+function SidePanel({ info, profile, crossMin }: { info: SheetInfo; profile: Profile; crossMin: Record<string, number> }) {
+  // without a table of its own, the sheet lists the clearances this project is checked with
+  const project = (): string[][] => [
+    ...[...new Set(profile.spans.map((s) => s.voltage))].map((v) => [`Ground clearance, ${VOLTAGES[v].label}`, `${clearanceTarget(v)} m`]),
+    ...Object.entries(crossMin).filter(([, m]) => m > 0).sort(([a], [b]) => Number(a) - Number(b)).map(([kv, m]) => [`Minimum gap to a ${kv} kV line`, `${m} m`]),
+  ];
+  const clearances = tableRows(info.clearances);
+  const sections: Section[] = [
+    { title: 'CONDUCTOR DETAILS', rows: tableRows(info.conductor), ruled: true },
+    { title: 'TOWER SPOTTING DATA', rows: tableRows(info.spotting), ruled: true, head: true },
+    { title: 'CLEARANCES', rows: clearances.length ? clearances : project(), ruled: false },
+    { title: 'SAG TEMPLATE DATA', rows: tableRows(info.sag), ruled: false },
+  ].filter((s) => s.rows.length > 0);
+
+  const room = P.bottom - LEGEND_H - P.top;
+  let u = 2.1;
+  const lay = () => sections.map((s) => layTable(s, u));
+  const height = (t: Laid[]) => t.reduce((h, s) => h + s.h + u * 3.6, 0);
+  let laid = lay();
+  while (height(laid) > room && u > 0.2) { u *= 0.93; laid = lay(); }
+
+  let y = P.top;
+  return (
+    <g>
+      <line x1={307.5} x2={307.5} y1={6} y2={267.5} {...INK} />
+      {laid.map((s) => {
+        const at = y + u * 2.2;
+        y += s.h + u * 3.6;
+        return <Table key={s.title} t={s} y={at} title={u * 1.1} />;
+      })}
+      <Legend y={P.bottom - LEGEND_H} />
+    </g>
+  );
+}
+
+function Table({ t, y, title }: { t: Laid; y: number; title: number }) {
+  const xs = t.cols.reduce((a, c) => [...a, a[a.length - 1] + c], [P.x]);
+  const ys = t.heights.reduce((a, h) => [...a, a[a.length - 1] + h], [y]);
+  return (
+    <g fontSize={t.u}>
+      <text x={P.x} y={y - title * 0.5} fontSize={title} fontWeight={700}>{t.title}</text>
+      {t.ruled && <rect x={P.x} y={y} width={P.w} height={t.h} {...THIN} />}
+      {t.cells.map((r, i) => (
+        <g key={i} fontWeight={t.head && !i ? 700 : undefined}>
+          {t.ruled && i > 0 && <line x1={P.x} x2={P.x + P.w} y1={ys[i]} y2={ys[i]} {...THIN} />}
+          {r.map((c, j) => (
+            <g key={j}>
+              {t.ruled && j > 0 && <line x1={xs[j]} x2={xs[j]} y1={ys[i]} y2={ys[i + 1]} {...THIN} />}
+              {c.map((l, k) => <text key={k} x={xs[j] + (t.ruled ? t.u * 0.5 : 0)} y={ys[i] + (k * 1.15 + (t.ruled ? 1.1 : 0.95)) * t.u}>{l}</text>)}
+            </g>
+          ))}
+        </g>
+      ))}
+    </g>
+  );
+}
+
+/** Two structures and the lines between them, named, in the colours of the drawing. */
+function Legend({ y }: { y: number }) {
+  const a = P.x + 5;
+  const b = P.x + 56;
+  const top = y + 9;
+  const foot = y + 47;
+  const wires: [string, number, string, number][] = [
+    ['OPGW', 0, PAPER.gw, 0.2], ['TOP CONDUCTOR', 6, PAPER.cond!, 0.2], ['MIDDLE CONDUCTOR', 11, PAPER.cond!, 0.2],
+    ['BOTTOM CONDUCTOR', 16, PAPER.cond!, 0.34], ['GROUND CLEARANCE LINE', 28, PAPER.clear, 0.2],
+  ];
+  return (
+    <g fontSize={2.1}>
+      <text x={P.x} y={y + 4} fontSize={2.3} fontWeight={700}>LEGENDS</text>
+      {wires.map(([name, dy, color, w], i) => (
+        <g key={name}>
+          <path d={`M${a} ${top + dy} Q${(a + b) / 2} ${top + dy + (i ? 11 : 8)} ${b} ${top + dy}`} stroke={color} strokeWidth={w} fill="none" />
+          <text x={b + 3} y={top + dy + 0.7}>{name}</text>
+        </g>
+      ))}
+      <path d={`M${a - 4} ${foot - 0.6} L${a} ${foot} Q${(a + b) / 2} ${foot + 4} ${b} ${foot} L${b + 2} ${foot - 0.3}`} stroke={PAPER.ground} strokeWidth={0.3} fill="none" />
+      <text x={b + 3} y={foot + 0.7}>GROUND</text>
+      {[a, b].map((x) => <line key={x} x1={x} x2={x} y1={top} y2={foot} stroke={PAPER.tower} strokeWidth={0.5} />)}
+      <circle cx={(a + b) / 2} cy={top + 21.5} r={0.75} fill={PAPER.bad} />
+      <text x={b + 3} y={top + 22.2}>BELOW GROUND CLEARANCE</text>
+    </g>
+  );
+}
+
+// ------------------------------------------------------------------ title block
+
+const T = { y: 267.5, h: 23.5 };
+/** Left edges of the cells, and the right edge of the last one. */
+const CELLS = [62, 84, 70, 74, 66, 52].reduce((a, w) => [...a, a[a.length - 1] + w], [6]);
+
+function Caption({ x, y, t }: { x: number; y: number; t: string }) {
+  return <text x={x + 1} y={y + 2} fontSize={1.5} fill="#333">{t}</text>;
+}
+
+function TitleBlock({ info, no, of }: { info: SheetInfo; no: number; of: number }) {
+  const [company, project, drawing, revs, sign, client] = CELLS;
+  const { y, h } = T;
+  const split = y + 14; // titles above, numbers below
+  const rh = h / (MAX_REVISIONS + 1);
+  const revCols = [revs, revs + 10, revs + 55];
+  const named = info.client.trim() || info.clientAddress.trim();
+  const logoW = info.clientLogo ? (named ? 17 : 50) : 0;
+  return (
+    <g>
+      <line x1={6} x2={414} y1={y} y2={y} {...INK} strokeWidth={0.4} />
+      {CELLS.slice(1, -1).map((x) => <line key={x} x1={x} x2={x} y1={y} y2={y + h} {...INK} />)}
+
+      <image href={logo} x={company + 2} y={y + 4} width={15.5} height={15.5} />
+      <Fit t={info.company} x={company + 19.5} y={y + 2} w={41} h={info.companyAddress.trim() ? 9 : 19.5} u={3.2} bold />
+      <Fit t={info.companyAddress} x={company + 19.5} y={y + 12} w={41} h={9.5} u={1.9} />
+
+      <Caption x={project} y={y} t="PROJECT TITLE" />
+      <Fit t={info.projectTitle} x={project + 2} y={y + 2.6} w={80} h={10.8} u={3} bold mid />
+      <Caption x={project} y={split} t="PROJECT ID" />
+      <Fit t={info.projectId} x={project + 1.5} y={split + 2.4} w={29} h={6.6} u={2.3} mid />
+      <line x1={project + 32} x2={project + 32} y1={split} y2={y + h} {...THIN} />
+      <Caption x={project + 32} y={split} t="LOCATION" />
+      <Fit t={info.location} x={project + 33.5} y={split + 2.4} w={49} h={6.6} u={2.3} mid />
+
+      <Caption x={drawing} y={y} t="DRAWING TITLE" />
+      <Fit t={info.drawingTitle.trim() || 'PLAN & PROFILE'} x={drawing + 2} y={y + 2.6} w={66} h={10.8} u={3} bold mid />
+      <Caption x={drawing} y={split} t="DRAWING NO." />
+      <Fit t={info.drawingNo} x={drawing + 1.5} y={split + 2.4} w={45} h={6.6} u={2.5} bold mid />
+      <line x1={drawing + 48} x2={drawing + 48} y1={split} y2={y + h} {...THIN} />
+      <Caption x={drawing + 48} y={split} t="SHEET" />
+      <Fit t={`${no}/${of}`} x={drawing + 49} y={split + 2.4} w={20} h={6.6} u={2.8} bold mid />
+      <line x1={project} x2={revs} y1={split} y2={split} {...THIN} />
+
+      {/* the oldest revision sits on the heading, newer ones stack on top */}
+      {Array.from({ length: MAX_REVISIONS }, (_, i) => <line key={i} x1={revs} x2={sign} y1={y + (i + 1) * rh} y2={y + (i + 1) * rh} {...THIN} />)}
+      {revCols.slice(1).map((x) => <line key={x} x1={x} x2={x} y1={y} y2={y + h} {...THIN} />)}
+      {[{ rev: 'REV', text: 'DESCRIPTION', date: 'DATE' }, ...info.revisions].map((r, i) => {
+        const top = y + h - (i + 1) * rh;
+        return (
+          <g key={i}>
+            <Fit t={r.rev} x={revCols[0] + 0.7} y={top + 0.3} w={8.6} h={rh - 0.6} u={1.9} bold={!i} mid />
+            <Fit t={r.text} x={revCols[1] + 1} y={top + 0.3} w={43} h={rh - 0.6} u={1.9} bold={!i} mid={!i} />
+            <Fit t={r.date} x={revCols[2] + 0.7} y={top + 0.3} w={17.6} h={rh - 0.6} u={1.9} bold={!i} mid />
+          </g>
+        );
+      })}
+
+      {/* the space between the heading and the initials is for signing by hand */}
+      {([['PREPARED', info.prepared], ['CHECKED', info.checked], ['APPROVED', info.approved]] as const).map(([t, who], i) => (
+        <g key={t}>
+          {i > 0 && <line x1={sign + i * 22} x2={sign + i * 22} y1={y} y2={y + h} {...THIN} />}
+          <Fit t={t} x={sign + i * 22 + 1} y={y + 0.5} w={20} h={3} u={1.9} bold mid />
+          <line x1={sign + i * 22} x2={sign + (i + 1) * 22} y1={y + 4} y2={y + 4} {...THIN} />
+          <line x1={sign + i * 22} x2={sign + (i + 1) * 22} y1={y + 18.5} y2={y + 18.5} {...THIN} />
+          <Fit t={who} x={sign + i * 22 + 1} y={y + 18.9} w={20} h={4.2} u={2.2} mid />
+        </g>
+      ))}
+
+      <Caption x={client} y={y} t="CLIENT" />
+      {info.clientLogo && <image href={info.clientLogo} x={client + 1} y={y + 3.5} width={logoW} height={18.5} />}
+      <Fit t={info.client} x={client + logoW + 2} y={y + 3} w={48.5 - logoW} h={info.clientAddress.trim() ? 9.5 : 19} u={2.6} bold />
+      <Fit t={info.clientAddress} x={client + logoW + 2} y={y + 13} w={48.5 - logoW} h={9.5} u={1.8} />
+    </g>
+  );
+}

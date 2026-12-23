@@ -1,20 +1,23 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { DEF_BY_ID, defSupports, insulatorRange, modelOf, STRUCTURE_DEFS } from '../catalog/structures';
-import { groundClearance, VOLTAGES } from '../catalog/voltages';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { DEF_BY_ID, defSupports, insulatorRange, modelOf, structureHeight, STRUCTURE_DEFS } from '../catalog/structures';
+import { VOLTAGES } from '../catalog/voltages';
 import { layoutSpan, wireHeightAt } from '../conductors/spanWires';
 import { makeCatenary, wireLength } from '../conductors/catenary';
-import { bearingDeg, distanceM } from '../core/geo';
-import { CrsId, enProblem, inputCrsOptions, projectLL, unprojectEN } from '../core/crs';
+import { bearingDeg } from '../core/geo';
+import { CrsId, enProblem, inputCrsOptions, projectLL, unprojectEN, gridLine } from '../core/crs';
+import { clearanceTarget } from '../core/lineDesign';
 import { autoTag, editDirty, MAX_NAME, nameProblem, structureTag, useHud, useStore } from '../core/store';
-import { hasElev, loadTerrain, pointsBetween, sampleTerrain } from '../core/terrain';
-import type { Structure } from '../core/types';
+import { hasElev, loadTerrain, pointsBetween, sampleTerrain, surveyShift } from '../core/terrain';
+import type { Span, Structure } from '../core/types';
 import { angleRemark, lineAngle, neighbours } from '../network/connectivity';
 import { findTowersInRow } from '../network/rowOverlap';
 import { runtime } from '../map/runtime';
+import { spanLimits } from '../map/spanLabels';
 import { backupJson, clearMap, restoreJson } from './actions';
 import { setLayout, showMap, Theme, useLayout } from './layout';
 import { Modal } from './Modal';
 import { flyToBounds, openKmlImport } from './ImportDialog';
+import { elevText, readNum, StructureDetails } from './StructureDetails';
 
 // ------------------------------------------------------------------ info panel
 
@@ -72,9 +75,9 @@ export function InfoPanel() {
           />
         )}
         <Row k="Circuits" v={def.role === 'line' ? `${def.circuits}` : `${m.circuits.length} line bays`} />
-        <Row k="Height" v={`${m.height.toFixed(1)} m`} />
+        {def.role === 'line' ? <StructureDetails key={`${st.id}-details`} st={st} /> : <Row k="Height" v={`${structureHeight(st).toFixed(1)} m`} />}
         <InsulatorRow st={st} />
-        <Row k="Ground elevation" v={hasElev(st) ? `${st.elev.toFixed(0)} m` : <span className="bad">Not read yet</span>} />
+        {def.role !== 'line' && <Row k="Ground elevation" v={elevText(st)} />}
         <Row k="Heading" v={`${st.rotation.toFixed(0)}°${st.manualRot ? ' (manual)' : ''}`} />
         <Row k="Connections" v={`${nb.length}`} />
         <SpanRows st={st} />
@@ -139,23 +142,26 @@ function SpanInfo({ id }: { id: string }) {
     const w = lay.lowest;
     let clearance = Infinity;
     if (w && hasElev(A) && hasElev(B)) {
+      const shift = surveyShift(A, B, sampleTerrain(A), sampleTerrain(B));
       for (let i = 1; i < 20; i++) {
         const t = i / 20;
         const p = { lng: A.lng + (B.lng - A.lng) * t, lat: A.lat + (B.lat - A.lat) * t };
         const g = sampleTerrain(p);
         if (g == null) continue;
-        clearance = Math.min(clearance, A.elev + wireHeightAt(w, t) - g);
+        clearance = Math.min(clearance, A.elev + wireHeightAt(w, t) - g - shift(t));
       }
     }
-    const L = w ? Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) : lay.length;
-    const wl = w ? wireLength(makeCatenary(L, w.a.z, w.b.z, w.C)) : lay.length;
-    return { lay, clearance, wl };
+    const length = gridLine(A, B).length;
+    const wl = w ? wireLength(makeCatenary(w.len, w.a.z, w.b.z, w.C)) : length;
+    // the constants used when the span has none of its own
+    const line = layoutSpan({ ...sp, C: undefined, gwC: undefined }, A, B);
+    return { lay, clearance, length, wl, lineC: line.lowest?.C, lineGwC: line.wires.find((x) => x.kind === 1)?.C };
   }, [sp, A, B, ground]);
   if (!sp || !A || !B || !data) return null;
   const V = VOLTAGES[sp.voltage];
   const nPhase = data.lay.wires.filter((w) => w.kind === 0).length;
   const nGW = data.lay.wires.length - nPhase;
-  const minClear = groundClearance(V.kv);
+  const minClear = clearanceTarget(sp.voltage);
   return (
     <div className="info panel">
       <div className="info-head">
@@ -164,13 +170,15 @@ function SpanInfo({ id }: { id: string }) {
       </div>
       <Row k="Status" v={net.energizedSpans.has(sp.id) ? <span className="ok">● Energised</span> : <span className="muted">○ De-energised</span>} />
       <Row k="From → to" v={`${DEF_BY_ID[A.defId].short} → ${DEF_BY_ID[B.defId].short}`} />
-      <Row k="Span length" v={`${data.lay.length.toFixed(0)} m`} />
+      <Row k="Span length" v={`${data.length.toFixed(2)} m`} />
       <Row k="Bearing" v={`${bearingDeg(A, B).toFixed(0)}°`} />
       <Row k="Elevation difference" v={`${(B.elev - A.elev).toFixed(1)} m`} />
       <Row k="Mid-span sag" v={`${data.lay.sag.toFixed(1)} m`} />
       <Row k="Conductor length" v={`${data.wl.toFixed(1)} m`} />
       <Row k="Circuits" v={`${data.lay.circuits} × 3-phase`} />
       <Row k="Conductor" v={V.conductor} />
+      {data.lineC != null && <SpanConstant key={`${sp.id}-C`} sp={sp} field="C" label="Conductor constant" line={data.lineC} />}
+      {data.lineGwC != null && <SpanConstant key={`${sp.id}-gwC`} sp={sp} field="gwC" label="OPGW constant" line={data.lineGwC} />}
       <Row k="Wires in span" v={`${nPhase} phase + ${nGW} OPGW/GW`} />
       <Row k="ROW corridor" v={`±${V.rowHalfWidthM} m from CL (${V.rowHalfWidthM * 2} m total)`} />
       {isFinite(data.clearance) && (
@@ -185,6 +193,35 @@ function SpanInfo({ id }: { id: string }) {
       </div>
       <AlignSection sel={{ kind: 'span', id: sp.id }} />
     </div>
+  );
+}
+
+/** A catenary constant of this span alone; empty = the line's value. */
+function SpanConstant({ sp, field, label, line }: { sp: Span; field: 'C' | 'gwC'; label: string; line: number }) {
+  const saved = sp[field] != null ? String(sp[field]) : '';
+  const [txt, setTxt] = useState(saved);
+  const [bad, setBad] = useState(false);
+  useEffect(() => { setTxt(saved); setBad(false); }, [saved]);
+  const apply = () => {
+    if (txt.trim() === saved) return setBad(false);
+    const v = readNum(txt, 50, 20000);
+    setBad(v === null);
+    if (v !== null) useStore.getState().patchSpan(sp.id, { [field]: v });
+  };
+  return (
+    <>
+      <label className="row span-c" title="Catenary constant H/w of this span only. Empty = the line's value.">
+        <span className="muted">{label}</span>
+        <span>
+          <input
+            inputMode="decimal" maxLength={12} placeholder={String(+line.toFixed(1))} value={txt} aria-invalid={bad}
+            onChange={(e) => setTxt(e.target.value)} onBlur={apply}
+            onKeyDown={(e) => { if (e.key === 'Enter') apply(); if (e.key === 'Escape') { setTxt(saved); setBad(false); } }}
+          /> m
+        </span>
+      </label>
+      {bad && <p className="bad small">Enter 50 to 20000 m, or leave empty for the line's value</p>}
+    </>
   );
 }
 
@@ -250,7 +287,8 @@ export function Hint() {
  * The spans at a structure: back span (to the lower-numbered neighbour) and ahead
  * span (higher-numbered), or every connection at a station. While the structure is
  * being moved or edited, each shows how much it changed from the saved length, and
- * turns red when it is outside the span limits for its voltage and structures.
+ * turns red when it is outside the span limits for its voltage and structures. Low
+ * structures may stand closer than usual, which is only pointed out.
  */
 function SpanRows({ st }: { st: Structure }) {
   const spans = useStore((s) => s.spans);
@@ -261,14 +299,11 @@ function SpanRows({ st }: { st: Structure }) {
       .map((n) => ({ n, o: structures[n.other] }))
       .filter((r) => r.o)
       .map(({ n, o }) => {
-        const len = distanceM(st, o);
+        const len = gridLine(st, o).length;
         const b0 = base?.[st.id];
         const b1 = base?.[o.id];
-        const was = b0 && b1 ? distanceM(b0, b1) : len;
-        const V = VOLTAGES[n.span.voltage];
-        const max = V.maxSpan * Math.min(DEF_BY_ID[st.defId].spanFactor, DEF_BY_ID[o.defId].spanFactor);
-        const min = Math.max(V.minSpan, modelOf(st).radius + modelOf(o).radius);
-        return { o, len, delta: len - was, max, min, ahead: (o.no ?? 0) > (st.no ?? 0) };
+        const was = b0 && b1 ? gridLine(b0, b1).length : len;
+        return { o, len, delta: len - was, ...spanLimits(st, o, n.span.voltage), ahead: (o.no ?? 0) > (st.no ?? 0) };
       })
       .sort((a, b) => Number(a.ahead) - Number(b.ahead) || (a.o.no ?? 0) - (b.o.no ?? 0));
     return out;
@@ -280,18 +315,21 @@ function SpanRows({ st }: { st: Structure }) {
       {rows.map((r) => {
         const bad = r.len > r.max ? `Over the ${r.max.toFixed(0)} m maximum` : r.len < r.min ? `Under the ${r.min.toFixed(0)} m minimum` : '';
         return (
-          <div key={r.o.id} className={`row span-row${bad ? ' bad-span' : ''}`} title={bad || `Allowed ${r.min.toFixed(0)}–${r.max.toFixed(0)} m`}>
-            <span className="muted">
-              {isLine ? (r.ahead ? 'Ahead span' : 'Back span') : 'Span'} →{' '}
-              <button className="link" onClick={() => useStore.getState().set({ selected: { kind: 'structure', id: r.o.id }, multi: [] })} title="Select it">
-                {structureTag(r.o)}
-              </button>
-            </span>
-            <span className="span-len">
-              <b>{r.len.toFixed(1)} m</b>
-              {Math.abs(r.delta) >= 0.05 && <span className={`span-delta ${r.delta > 0 ? 'up' : 'down'}`}>{r.delta > 0 ? '+' : '−'}{Math.abs(r.delta).toFixed(1)} m</span>}
-            </span>
-          </div>
+          <Fragment key={r.o.id}>
+            <div className={`row span-row${bad ? ' bad-span' : ''}`} title={bad || `Allowed ${r.min.toFixed(0)}–${r.max.toFixed(0)} m`}>
+              <span className="muted">
+                {isLine ? (r.ahead ? 'Ahead span' : 'Back span') : 'Span'} →{' '}
+                <button className="link" onClick={() => useStore.getState().set({ selected: { kind: 'structure', id: r.o.id }, multi: [] })} title="Select it">
+                  {structureTag(r.o)}
+                </button>
+              </span>
+              <span className="span-len">
+                <b>{r.len.toFixed(1)} m</b>
+                {Math.abs(r.delta) >= 0.05 && <span className={`span-delta ${r.delta > 0 ? 'up' : 'down'}`}>{r.delta > 0 ? '+' : '−'}{Math.abs(r.delta).toFixed(1)} m</span>}
+              </span>
+            </div>
+            {!bad && r.len < r.usual && <p className="span-short">Shorter than the usual {r.usual.toFixed(0)} m</p>}
+          </Fragment>
         );
       })}
     </div>

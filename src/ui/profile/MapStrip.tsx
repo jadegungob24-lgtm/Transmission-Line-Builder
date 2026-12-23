@@ -1,0 +1,241 @@
+import { useEffect, useId, useMemo, useState } from 'react';
+import { VOLTAGES } from '../../catalog/voltages';
+import { enuOffset, LL, mercScale, mercX, mercY } from '../../core/geo';
+import { buildRowCorridorsGeo } from '../../core/row';
+import type { Span, Structure } from '../../core/types';
+import { pointOnLine, Profile } from '../../network/profile';
+import { Frame, kvColor, PlacedCrossing, textW } from './draw';
+
+// The satellite picture under the profile: the same stretch of the line, turned so it
+// runs left to right. It is put together from map tiles on its own canvas, so the
+// main map does not move.
+
+export interface Box { x: number; y: number; w: number; h: number }
+interface View { c: LL; cos: number; sin: number; /** metres per drawing unit */ m: number; box: Box }
+
+const TILES = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile';
+const CREDIT = 'Imagery © Esri, Maxar, Earthstar Geographics';
+
+function viewOf(p: Profile, structures: Record<string, Structure>, x0: number, x1: number, box: Box): View {
+  const a = Math.max(0, x0);
+  const b = Math.min(p.length, x1);
+  const at = [a, ...p.stations.filter((s) => s.x > a && s.x < b).map((s) => s.x), b].map((x) => pointOnLine(p, structures, x));
+  const first = at[0];
+  const pts = at.map((q) => enuOffset(first, q));
+  const [ex, ny] = pts[pts.length - 1];
+  const len = Math.hypot(ex, ny) || 1;
+  const cos = ex / len;
+  const sin = ny / len;
+  const rx = pts.map(([e, n]) => e * cos + n * sin);
+  const ry = pts.map(([e, n]) => -e * sin + n * cos);
+  const lo = [Math.min(...rx), Math.min(...ry)];
+  const hi = [Math.max(...rx), Math.max(...ry)];
+  // a sheet can start before the line or end after it: leave the same gap here as in the profile
+  const mx = (lo[0] - (a - x0) + hi[0] + (x1 - b)) / 2;
+  const my = (lo[1] + hi[1]) / 2;
+  // same scale as the profile above, unless the line wanders too far sideways for the strip
+  const m = Math.max((x1 - x0) / box.w, Math.max(mx - lo[0], hi[0] - mx) / (box.w * 0.49), (hi[1] - lo[1]) / (box.h * 0.72));
+  const e = mx * cos - my * sin;
+  const n = mx * sin + my * cos;
+  const s = mercScale(first.lat);
+  const X = mercX(first.lng) + e * s;
+  const Y = mercY(first.lat) - n * s;
+  const c = { lng: X * 360 - 180, lat: (360 / Math.PI) * Math.atan(Math.exp(((180 - Y * 360) * Math.PI) / 180)) - 90 };
+  return { c, cos, sin, m, box };
+}
+
+const place = (v: View) => (q: LL): [number, number] => {
+  const [e, n] = enuOffset(v.c, q);
+  return [v.box.x + v.box.w / 2 + (e * v.cos + n * v.sin) / v.m, v.box.y + v.box.h / 2 - (-e * v.sin + n * v.cos) / v.m];
+};
+
+const tiles = new Map<string, Promise<HTMLImageElement | null>>();
+function tile(z: number, x: number, y: number) {
+  const url = `${TILES}/${z}/${y}/${x}`;
+  let t = tiles.get(url);
+  if (!t) {
+    if (tiles.size > 400) tiles.delete(tiles.keys().next().value!);
+    t = new Promise((done) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => done(img);
+      img.onerror = () => { tiles.delete(url); done(null); };
+      img.src = url;
+    });
+    tiles.set(url, t);
+  }
+  return t;
+}
+
+const pictures = new Map<string, string>();
+const keyOf = (v: View, px: number) => [v.c.lng.toFixed(7), v.c.lat.toFixed(7), v.cos.toFixed(6), v.sin.toFixed(6), v.m.toFixed(5), v.box.w, v.box.h, px].join();
+
+/**
+ * Draw the picture at `px` pixels per drawing unit; null if no tile could be loaded.
+ * While tiles are still on their way, `part` gets the picture as far as it has come.
+ */
+async function picture(v: View, px: number, part?: (url: string) => void): Promise<string | null> {
+  const key = keyOf(v, px);
+  const had = pictures.get(key);
+  if (had) return had;
+  const W = Math.round(v.box.w * px);
+  const H = Math.round(v.box.h * px);
+  const k = mercScale(v.c.lat); // map units (0–1) per metre
+  const mpp = v.m / px;
+  const cx = mercX(v.c.lng);
+  const cy = mercY(v.c.lat);
+  const hw = (W / 2) * mpp;
+  const hh = (H / 2) * mpp;
+  const ex = (hw * Math.abs(v.cos) + hh * Math.abs(v.sin)) * k;
+  const ey = (hw * Math.abs(v.sin) + hh * Math.abs(v.cos)) * k;
+  let z = Math.max(1, Math.min(18, Math.ceil(Math.log2(1 / (256 * mpp * k)) - 0.4)));
+  const cover = () => { const n = 2 ** z; return [Math.floor((cx - ex) * n), Math.floor((cx + ex) * n), Math.floor((cy - ey) * n), Math.floor((cy + ey) * n)]; };
+  let [x0, x1, y0, y1] = cover();
+  while ((x1 - x0 + 1) * (y1 - y0 + 1) > 90 && z > 1) { z--; [x0, x1, y0, y1] = cover(); }
+  const n = 2 ** z;
+  type Got = { x: number; y: number; img: HTMLImageElement | null };
+  const jobs: Promise<Got>[] = [];
+  const got: Got[] = [];
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) jobs.push(tile(z, x, y).then((img) => { const q = { x, y, img }; got.push(q); return q; }));
+  let shown = 0;
+  const early = part && window.setInterval(() => {
+    const now = got.filter((q) => q.img).length;
+    if (now === shown) return;
+    shown = now;
+    const url = draw();
+    if (url) part(url);
+  }, 400);
+  await Promise.all(jobs);
+  window.clearInterval(early);
+  if (!got.some((q) => q.img)) return null;
+  const url = draw();
+  // a missing tile may load next time, so only complete pictures are kept
+  if (url && got.every((q) => q.img)) {
+    if (pictures.size > 60) pictures.delete(pictures.keys().next().value!);
+    pictures.set(key, url);
+  }
+  return url;
+
+  function draw(): string | null {
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const g = canvas.getContext('2d');
+    if (!g) return null;
+    g.fillStyle = '#55604f';
+    g.fillRect(0, 0, W, H);
+    const s = 1 / (k * mpp); // pixels per map unit
+    // map x runs east and map y runs south
+    g.setTransform(v.cos, v.sin, -v.sin, v.cos, W / 2, H / 2);
+    for (const { x, y, img } of got) if (img) g.drawImage(img, (x / n - cx) * s, (y / n - cy) * s, s / n + 0.6, s / n + 0.6);
+    return canvas.toDataURL('image/jpeg', 0.86);
+  }
+}
+
+export function MapStrip({ f, box, p, structures, spans, crossings, px, onReady, onStation }: {
+  f: Frame; box: Box; p: Profile; structures: Record<string, Structure>; spans: Record<string, Span>; crossings: PlacedCrossing[];
+  /** Picture pixels per drawing unit. */
+  px: number;
+  onReady?: (ok: boolean) => void;
+  onStation?: (id: string) => void;
+}) {
+  const clip = useId();
+  const v = useMemo(() => viewOf(p, structures, f.x0, f.x1, box), [p, structures, f.x0, f.x1, box.x, box.y, box.w, box.h]); // eslint-disable-line react-hooks/exhaustive-deps
+  const key = keyOf(v, px);
+  const [pic, setPic] = useState<{ key: string; url: string | null } | null>(() => (pictures.has(key) ? { key, url: pictures.get(key)! } : null));
+  useEffect(() => {
+    let live = true;
+    const t = window.setTimeout(() => {
+      void picture(v, px, (url) => { if (live) setPic({ key, url }); }).catch(() => null).then((url) => {
+        if (!live) return;
+        setPic({ key, url });
+        onReady?.(url != null);
+      });
+    }, pictures.has(key) ? 0 : 150);
+    return () => { live = false; window.clearTimeout(t); };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const to = place(v);
+  const line = (q: LL[]) => q.map((c) => to(c).map((n) => n.toFixed(2)).join()).join(' ');
+  const mine = useMemo(() => new Set(p.stations.map((s) => s.id)), [p]);
+  const corridors = useMemo(() => buildRowCorridorsGeo(structures, spans), [structures, spans]);
+  const { x, y, w, h } = box;
+  const u = f.u;
+  const halo = { stroke: '#000', strokeWidth: u * 0.22, strokeOpacity: 0.65, paintOrder: 'stroke' as const, strokeLinejoin: 'round' as const };
+  const inside = ([a, b]: [number, number]) => a > x && a < x + w && b > y && b < y + h;
+  const north = (Math.atan2(v.sin, v.cos) * 180) / Math.PI;
+  const taken: { x: number; y: number; w: number }[] = [];
+  const free = (q: { x: number; y: number; w: number }) => {
+    if (taken.some((t) => Math.abs(t.y - q.y) < u * 1.05 && q.x < t.x + t.w && t.x < q.x + q.w)) return false;
+    taken.push(q);
+    return true;
+  };
+  // crossings at one place share a dot, so its label names them all
+  const dots: { key: string; at: [number, number]; kv: PlacedCrossing['kv']; labels: string[] }[] = [];
+  for (const c of crossings) {
+    const at = to(c);
+    if (!inside(at)) continue;
+    const same = dots.find((d) => Math.hypot(d.at[0] - at[0], d.at[1] - at[1]) < u * 0.5);
+    if (!same) dots.push({ key: c.key, at, kv: c.kv, labels: [c.label] });
+    else if (!same.labels.includes(c.label)) same.labels.push(c.label);
+  }
+  // the north arrow goes in the corner farthest from the line
+  const track = p.stations.map((s) => to(structures[s.id]));
+  const gap = (q: [number, number]) => Math.min(...track.slice(1).map((b, i) => {
+    const a = track[i];
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+    const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(a[0] + dx * t - q[0], a[1] + dy * t - q[1]);
+  }));
+  const corners: [number, number][] = [[x + w - u * 3, y + u * 3], [x + u * 3, y + u * 3], [x + u * 3, y + h - u * 3]];
+  const arrow = corners.find((q) => gap(q) > u * 7) ?? corners.reduce((a, b) => (gap(b) > gap(a) ? b : a));
+  return (
+    <g fontSize={u}>
+      <clipPath id={clip}><rect x={x} y={y} width={w} height={h} /></clipPath>
+      <rect x={x} y={y} width={w} height={h} fill="#4d584a" />
+      <g clipPath={`url(#${clip})`}>
+        {pic?.key === key && pic.url && <image href={pic.url} x={x} y={y} width={w} height={h} preserveAspectRatio="none" />}
+        {corridors.map((c, i) => (
+          <g key={i} fill="none" stroke="#35e0f0" strokeWidth={u * 0.1} strokeDasharray={`${u} ${u * 0.4}`}>
+            <polyline points={line(c.left)} />
+            <polyline points={line(c.right)} />
+          </g>
+        ))}
+        {Object.values(spans).filter((s) => structures[s.a] && structures[s.b] && !(mine.has(s.a) && mine.has(s.b))).map((s) => (
+          <polyline key={s.id} fill="none" stroke={VOLTAGES[s.voltage].color} strokeWidth={u * 0.13} points={line([structures[s.a], structures[s.b]])} />
+        ))}
+        <polyline fill="none" stroke="#ff2fd0" strokeWidth={u * 0.2} points={line(p.stations.map((s) => structures[s.id]))} />
+        {p.stations.map((s) => {
+          const at = to(structures[s.id]);
+          if (!inside(at)) return null;
+          const tw = textW(s.tag, u);
+          const spot = [[u * 0.6, -u * 0.5], [u * 0.6, u * 1.2], [-tw - u * 0.6, -u * 0.5], [-tw - u * 0.6, u * 1.2]].map(([a, b]) => ({ x: at[0] + a, y: at[1] + b, w: tw })).find(free);
+          return (
+            <g key={s.id} className="pp-st" onClick={onStation && ((e) => { e.stopPropagation(); onStation(s.id); })}>
+              <rect x={at[0] - u * 0.35} y={at[1] - u * 0.35} width={u * 0.7} height={u * 0.7} fill="#ff2fd0" stroke="#fff" strokeWidth={u * 0.08} />
+              {spot && <text x={spot.x} y={spot.y} fill="#fff" {...halo}>{s.tag}</text>}
+            </g>
+          );
+        })}
+        {dots.map(({ key: id, at, kv, labels }) => {
+          const label = labels.join(' / ');
+          const tw = textW(label, u * 0.9);
+          const spot = [[u * 0.7, u * 0.35], [-tw - u * 0.7, u * 0.35], [u * 0.5, u * 1.5], [u * 0.5, -u]].map(([a, b]) => ({ x: at[0] + a, y: at[1] + b, w: tw })).find(free);
+          return (
+            <g key={id}>
+              <circle cx={at[0]} cy={at[1]} r={u * 0.4} fill={kvColor(kv)} stroke="#fff" strokeWidth={u * 0.1} />
+              {spot && <text x={spot.x} y={spot.y} fontSize={u * 0.9} fill="#fff" {...halo}>{label}</text>}
+            </g>
+          );
+        })}
+        {pic?.key === key && !pic.url && <text x={x + w / 2} y={y + u * 1.6} textAnchor="middle" fill="#fff" {...halo}>The satellite picture could not be loaded</text>}
+        <g transform={`translate(${arrow[0]} ${arrow[1]}) rotate(${north})`} fill="#fff" {...halo}>
+          <path d={`M0 ${-u * 1.2} L${u * 0.5} ${u * 0.9} L0 ${u * 0.5} L${-u * 0.5} ${u * 0.9} Z`} />
+          <text y={u * 1.9} textAnchor="middle" fontWeight={700}>N</text>
+        </g>
+        <text x={x + w - u * 0.4} y={y + h - u * 0.4} textAnchor="end" fontSize={u * 0.7} fill="#fff" {...halo}>{CREDIT}</text>
+      </g>
+      <rect x={x} y={y} width={w} height={h} fill="none" stroke={f.pal.axis} strokeWidth={u * 0.08} />
+    </g>
+  );
+}

@@ -147,7 +147,6 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .lsec-body .toggle { padding: 4px 0; }
 .lsec-body .kmz-list { margin: 0; padding: 0; border: 0; }
 .lsec-body .kmz-list-head { font-weight: 400; }
-.lsec-body .legend { margin-top: 0; }
 .info { padding: 12px; }
 /* a value that doesn't fit beside its label in a narrow panel goes on the next line */
 .right .row { flex-wrap: wrap; row-gap: 2px; }

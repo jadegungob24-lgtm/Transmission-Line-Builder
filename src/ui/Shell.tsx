@@ -4,7 +4,6 @@ import { VOLTAGES, VoltageId } from '../catalog/voltages';
 import { useTerrain } from '../core/elevations';
 import { redo, undo, useHud, useStore } from '../core/store';
 import { hasElev } from '../core/terrain';
-import { SUN } from '../map/environment';
 import { runtime } from '../map/runtime';
 import { ToolIcon } from './Icons';
 import { isDark, setLayout, useLayout } from './layout';
@@ -43,16 +42,6 @@ export function TitleBar() {
   );
 }
 
-/** Generation and load under the fixed daytime sun (solar gives less under rain clouds). */
-function usePower() {
-  const net = useStore((s) => s.network);
-  const rain = useStore((s) => s.env.rain);
-  const solarNow = net.solarMW * Math.sin((SUN.elevation * Math.PI) / 180) * (rain ? 0.35 : 1);
-  const gen = net.capacityMW - net.solarMW + solarNow;
-  const served = net.loadMW > 0 ? Math.min(1, Math.min(gen, net.servedMW) / net.loadMW) : 0;
-  return { net, gen, served };
-}
-
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
@@ -68,7 +57,7 @@ export function LeftPanel() {
 }
 
 function LeftSections() {
-  const { net, gen, served } = usePower();
+  const net = useStore((s) => s.network);
   const env = useStore((s) => s.env);
   const setEnv = useStore((s) => s.setEnv);
   const nStruct = useStore((s) => Object.keys(s.structures).length);
@@ -94,28 +83,6 @@ function LeftSections() {
         <RowTriggerInput />
       </Section>
       <Section title="Imported drawings"><OverlayList /></Section>
-      <Section title="System">
-        <Row k="Generation" v={`${gen.toFixed(0)} MW`} />
-        <Row k="Installed capacity" v={`${net.capacityMW} MW`} />
-        <Row k="Connected load" v={`${net.loadMW} MW`} />
-        <Row k="Load served" v={<span className={!net.loadMW ? 'muted' : served >= 0.999 ? 'ok' : 'bad'}>{net.loadMW ? `${(served * 100).toFixed(0)}%` : '—'}</span>} />
-        <Row k="Energised grids" v={`${net.energizedIslands} of ${net.islands}`} />
-      </Section>
-      <Section title="Legend">
-        <div className="legend">
-          <span><i className="lg on" /> Energised</span>
-          <span><i className="lg off" /> Not connected to a source</span>
-          <span><i className="lg build" /> Stringing</span>
-          <span><i className="lg row" /> Centreline and ROW corridor</span>
-          <div className="cl-legend">
-            {(['v500', 'v350', 'v230', 'v138', 'v115', 'v69', 'v34', 'v13'] as VoltageId[]).map((v) => (
-              <span key={v} title={`${VOLTAGES[v].label}: ${VOLTAGES[v].centerlineColor} · ±${VOLTAGES[v].rowHalfWidthM} m ROW`}>
-                <i className="cl-dot" style={{ background: VOLTAGES[v].centerlineColor }} />{VOLTAGES[v].label.replace(' kV', '')}
-              </span>
-            ))}
-          </div>
-        </div>
-      </Section>
     </>
   );
 }

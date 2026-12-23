@@ -8,12 +8,6 @@ import type { Span, Structure } from '../core/types';
 export interface NetworkInfo {
   energizedStructures: Set<string>;
   energizedSpans: Set<string>;
-  islands: number;
-  energizedIslands: number;
-  capacityMW: number;
-  solarMW: number;
-  loadMW: number;
-  servedMW: number;
   circuitKm: Record<string, number>;
   routeKm: number;
   /** Line structures whose deflection angle exceeds what their type is meant for. */
@@ -59,8 +53,8 @@ export function computeNetwork(structures: Record<string, Structure>, spans: Rec
   }
 
   const info: NetworkInfo = {
-    energizedStructures: new Set(), energizedSpans: new Set(), islands: 0, energizedIslands: 0,
-    capacityMW: 0, solarMW: 0, loadMW: 0, servedMW: 0, circuitKm: {}, routeKm: 0, angleWarnings: {},
+    energizedStructures: new Set(), energizedSpans: new Set(),
+    circuitKm: {}, routeKm: 0, angleWarnings: {},
   };
 
   const seen = new Set<string>();
@@ -79,20 +73,7 @@ export function computeNetwork(structures: Record<string, Structure>, spans: Rec
         }
       }
     }
-    let gen = 0;
-    let load = 0;
-    for (const id of comp) {
-      const d = DEF_BY_ID[structures[id].defId];
-      gen += d.capacityMW ?? 0;
-      load += d.loadMW ?? 0;
-      if (d.id === 'solar-farm') info.solarMW += d.capacityMW ?? 0;
-    }
-    info.capacityMW += gen;
-    info.loadMW += load;
-    if (comp.length > 1) info.islands++;
-    if (gen > 0) {
-      if (comp.length > 1) info.energizedIslands++;
-      info.servedMW += Math.min(gen, load);
+    if (comp.some((id) => (DEF_BY_ID[structures[id].defId].capacityMW ?? 0) > 0)) {
       for (const id of comp) {
         info.energizedStructures.add(id);
         for (const n of adj.get(id) ?? []) info.energizedSpans.add(n.span.id);

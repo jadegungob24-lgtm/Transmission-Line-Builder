@@ -101,12 +101,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .info-actions button:hover, .seg button:hover { border-color: var(--accent); }
 .info-actions button.danger { color: var(--bad); }
 .info-actions button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
-.legend { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 12px; color: var(--muted); }
-.lg { display: inline-block; width: 22px; height: 3px; vertical-align: middle; margin-right: 6px; border-radius: 2px; }
-.lg.on { background: linear-gradient(90deg, #ff5a5f, #ffe7a0, #ff5a5f); box-shadow: 0 0 6px #ff5a5f; }
-.lg.off { background: #6f767d; }
-.lg.build { background: repeating-linear-gradient(90deg, #ffa21a 0 5px, #333 5px 10px); }
-.lg.row { height: 7px; background: rgba(255, 0, 0, 0.1); border-top: 1px dashed rgba(255, 0, 0, 0.65); border-bottom: 1px dashed rgba(255, 0, 0, 0.65); border-radius: 1px; }
 .panel-toggles { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 6px; font-size: 12px; }
 .panel-toggles .toggle { padding: 3px 0; }
 .row-trigger-wrap { padding: 3px 0; }
@@ -114,8 +108,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .row-trigger { display: flex; align-items: center; gap: 6px; cursor: help; }
 .row-trigger > span:first-child { flex: 1; }
 .row-trigger input { width: 56px; text-align: right; padding: 2px 4px; font-size: 12px; }
-.cl-legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; font-size: 11px; color: var(--muted); }
-.cl-legend span { display: inline-flex; align-items: center; gap: 3px; }
 .cl-dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; border: 1px solid var(--dot); margin-right: 5px; vertical-align: -1px; }
 
 /* hud */

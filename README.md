@@ -63,7 +63,7 @@ src/
   conductors/catenary.ts    true catenary maths (sag, low point, wire length)
   conductors/spanWires.ts   attachment matching (circuits, phases, bundles, OPGW) + tube geometry
   conductors/wireMaterial.ts shader: wind sway, energised glow, power-flow pulses, stringing animation
-  network/connectivity.ts   graph search: energised islands, MW served, circuit-km, angle checks
+  network/connectivity.ts   graph search: energised lines, circuit-km, angle checks
   map/MapView.tsx           map, terrain, sky/fog, weather styling, 2D overview layers
   map/navigation.ts         Google Earth–style camera: shift-drag orbit, fly-to, keyboard, eye altitude
   map/sceneLayer.ts         Three.js layer: meshes, LOD, shadows, clouds, picking
@@ -71,7 +71,7 @@ src/
   core/terrain.ts           ground elevation read from the terrain tiles, whatever the camera shows
   core/elevations.ts        fills in structures whose elevation is missing (after undo, import)
   ui/Ribbon.tsx             the tool tabs: Project, Build, Stringing, Access roads, Measure, View, Export
-  ui/Shell.tsx              title bar, left panel (lines, layers, legend) and status bar
+  ui/Shell.tsx              title bar, left panel (lines, layers, imported drawings) and status bar
   ui/Side.tsx               side panel frame: heading, hide button, draggable edge (width is remembered)
   ui/Dock.tsx               bottom panel: Tower schedule, Plan and profile, Checks
   ui/layout.ts              opening layout, light / dark theme and panel sizes (kept in this browser)
@@ -214,8 +214,8 @@ animations, wind sway with gusts, glow and moving power-flow pulses on
 energised lines, a fixed late-morning sun with dynamic shadows on the
 terrain, a drifting cloud deck, and rain with lightning flashes.
 
-**Phase 5 — network:** generation (solar output drops under rain), substation
-load, energised and de-energised states, circuit-km per voltage, and a
+**Phase 5 — network:** generating sources and substation loads,
+energised and de-energised states, circuit-km per voltage, and a
 line-angle compliance warning.
 
 **Phase 6 — performance:** shared cached geometry per (type, voltage), always

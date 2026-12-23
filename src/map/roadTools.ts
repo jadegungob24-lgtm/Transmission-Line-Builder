@@ -104,7 +104,7 @@ export class RoadTools {
         this.cursor = null;
         if (p.tool === 'road' && s.roadSel) useStore.setState({ roadSel: null });
       }
-      if (s.roads !== p.roads || s.roadSel !== p.roadSel || s.tool !== p.tool || s.structures !== p.structures || s.roadVis !== p.roadVis) this.redraw();
+      if (s.roads !== p.roads || s.roadSel !== p.roadSel || s.picks !== p.picks || s.tool !== p.tool || s.structures !== p.structures || s.roadVis !== p.roadVis) this.redraw();
     });
     this.unsubDraft = useRoadDraft.subscribe(() => this.redrawEdit());
     this.redraw();
@@ -207,6 +207,11 @@ export class RoadTools {
     const r = 6;
     const hit = this.map.queryRenderedFeatures([[px.x - r, px.y - r], [px.x + r, px.y + r]], { layers: ['roads-casing'] })[0];
     return (hit?.properties.id as string | undefined) ?? null;
+  }
+
+  private isSel(id: string) {
+    const s = useStore.getState();
+    return s.roadSel === id || s.picks.includes(keyOf('r', id));
   }
 
   private metresPerPixel() {
@@ -392,7 +397,7 @@ export class RoadTools {
       const st = ROAD_STYLE[r.cls];
       feats.push({
         type: 'Feature',
-        properties: { id: r.id, c: st.color, dash: st.dash, w: r.widthM, mn: st.minPx, sel: r.id === s.roadSel },
+        properties: { id: r.id, c: st.color, dash: st.dash, w: r.widthM, mn: st.minPx, sel: this.isSel(r.id) },
         geometry: { type: 'LineString', coordinates: roadPath(r, s.structures).map(ll) },
       });
     }
@@ -413,7 +418,7 @@ export class RoadTools {
       const b = path[i + 1];
       const outer = document.createElement('div');
       const el = document.createElement('div');
-      el.className = `road-tag${r.id === s.roadSel ? ' sel' : ''}`;
+      el.className = `road-tag${this.isSel(r.id) ? ' sel' : ''}`;
       el.textContent = r.name ? `${roadId(r)} ${r.name}` : roadId(r);
       el.title = `${ROAD_STYLE[r.cls].label} · ${fmtRoadLen(pathLengthM(path))} · ${r.widthM} m wide`;
       el.style.borderColor = ROAD_STYLE[r.cls].color;

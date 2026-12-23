@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { currentTree, objectsOf, TreeNode } from '../../core/explorerTree';
 import { useStore } from '../../core/store';
 import {
-  ask, canDelete, canMove, canRename, isOpen, isPlaced, newFolder, nodesOf, openProperties, setOpen, shownOf, toggleShown, useExplorerUi, zoomTo,
+  ask, canDelete, canMove, canRename, isOpen, isPlaced, newFolder, nodesOf, openProperties, outermost, setOpen, shownOf, toggleShown, useExplorerUi, zoomTo,
 } from './actions';
 import { walkTree } from '../../core/explorerTree';
 
@@ -15,15 +15,14 @@ function itemsFor(nodes: TreeNode[]): Item[] {
   if (!nodes.length) return [{ label: 'New folder', run: () => newFolder() }];
   const n = nodes[0];
   const one = nodes.length === 1;
-  const keys = nodes.map((q) => q.key);
   const shown = shownOf(nodes);
   const out: Item[] = [];
   if (one && n.kind === 'folder') out.push({ label: 'New folder inside', run: () => newFolder(n.key.slice(2)) }, null);
   if (one && canRename(n)) out.push({ label: 'Rename', key: 'F2', run: () => useExplorerUi.setState({ renaming: n.key }) });
   if (one && n.key[0] === 'i') out.push({ label: 'Duplicate', run: () => { const id = s.copyItem(n.key.slice(2)); if (id) s.choose(`i:${id}`); } });
   if (nodes.every(canMove)) {
-    out.push({ label: 'Move to folder…', run: () => ask('move', keys) });
-    if (nodes.some(isPlaced)) out.push({ label: n.kind === 'folder' ? 'Move to the top' : 'Take out of the folder', run: () => s.moveTo(keys, null) });
+    out.push({ label: 'Move to folder…', run: () => ask('move', nodes) });
+    if (nodes.some(isPlaced)) out.push({ label: n.kind === 'folder' ? 'Move to the top' : 'Take out of the folder', run: () => s.moveTo(outermost(nodes).map((q) => q.key), null) });
   }
   out.push(null);
   if (shown) out.push({ label: shown === 'all' ? 'Hide' : shown === 'some' ? 'Show all' : 'Show', key: 'Space', run: () => toggleShown(nodes) });
@@ -32,7 +31,7 @@ function itemsFor(nodes: TreeNode[]): Item[] {
   if (one && n.kind === 'line') out.push({ label: 'Plan and profile', run: () => s.set({ profileOf: { kind: 'span', id: n.spans![0] } }) });
   if (one && n.children) {
     const sts = objectsOf(n).filter((k) => k[0] === 's').map((k) => k.slice(2));
-    if (sts.length > 1) out.push({ label: `Select its ${sts.length.toLocaleString()} structures`, run: () => { s.choose(null); s.set({ multi: sts }); } });
+    if (sts.length > 1) out.push({ label: `Select its ${sts.length.toLocaleString()} structures`, run: () => { s.chooseMany(sts.map((id) => `s:${id}`)); } });
     const inner: string[] = [];
     walkTree([n], (q) => { if (q.children) inner.push(q.key); });
     if (inner.length > 1) {
@@ -40,7 +39,8 @@ function itemsFor(nodes: TreeNode[]): Item[] {
       out.push({ label: all ? 'Close all inside' : 'Open all inside', run: () => setOpen(inner, !all) });
     }
   }
-  if (nodes.every(canDelete)) out.push(null, { label: 'Delete…', key: 'Del', danger: true, run: () => ask('delete', keys) });
+  if (nodes.every(canDelete)) out.push(null, { label: 'Delete…', key: 'Del', danger: true, run: () => ask('delete', nodes) });
+  if (!one) out.push(null, { label: 'Clear the selection', key: 'Esc', run: () => s.choose(null) });
   if (one) out.push(null, { label: 'Properties', run: () => openProperties(n.key) });
   // no line at the ends, or two in a row
   return out.filter((it, i) => it || (i > 0 && i < out.length - 1 && out[i - 1]));

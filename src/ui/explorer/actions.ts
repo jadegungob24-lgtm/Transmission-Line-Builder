@@ -17,10 +17,6 @@ interface Ui {
 }
 export const useExplorerUi = create<Ui>()(() => ({ dialog: null, renaming: null }));
 
-type St = ReturnType<typeof useStore.getState>;
-/** The one thing that is selected, as an explorer key. */
-export const selectedKey = (s: St) =>
-  (s.selected ? keyOf(s.selected.kind === 'structure' ? 's' : 'c', s.selected.id) : s.roadSel ? keyOf('r', s.roadSel) : s.pick);
 
 export const nodesOf = (keys: string[]) => keys.flatMap((k) => currentTree().byKey.get(k) ?? []);
 
@@ -29,6 +25,11 @@ export function setOpen(keys: string[], on: boolean) {
   const s = useStore.getState();
   const change = nodesOf(keys).filter((n) => n.children && isOpen(n, s.treeOpen) !== on);
   if (change.length) s.set({ treeOpen: { ...s.treeOpen, ...Object.fromEntries(change.map((n) => [n.key, on])) } });
+}
+/** Without what is inside another one of them, so a folder moves as a whole. */
+export function outermost(nodes: TreeNode[]): TreeNode[] {
+  const all = new Set(nodes);
+  return nodes.filter((n) => { for (let p = n.parent; p; p = p.parent) if (all.has(p)) return false; return true; });
 }
 export function parentsOf(n: TreeNode): string[] {
   const out: string[] = [];
@@ -172,4 +173,7 @@ export function deletePlan(nodes: TreeNode[]) {
   const extra = Object.values(s.spans).filter((sp) => !objects.has(keyOf('c', sp.id)) && (objects.has(keyOf('s', sp.a)) || objects.has(keyOf('s', sp.b)))).length;
   return { objects: [...objects], folders, kept, extra };
 }
-export const ask = (kind: 'delete' | 'move', keys: string[]) => { if (keys.length) useExplorerUi.setState({ dialog: { kind, keys } }); };
+export const ask = (kind: 'delete' | 'move', nodes: TreeNode[]) => {
+  const keys = outermost(nodes).filter(kind === 'delete' ? canDelete : canMove).map((n) => n.key);
+  if (keys.length) useExplorerUi.setState({ dialog: { kind, keys } });
+};

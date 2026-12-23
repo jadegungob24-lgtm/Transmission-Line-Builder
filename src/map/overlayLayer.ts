@@ -65,8 +65,8 @@ export function attachOverlays(map: MLMap): () => void {
 
   let markers: maplibregl.Marker[] = [];
   const pins = new Map<string, HTMLElement>();
-  /** Ring the selected pin. */
-  const mark = () => { const on = useStore.getState().pick; pins.forEach((el, key) => el.classList.toggle('on', key === on)); };
+  /** Ring the selected pins. */
+  const mark = () => { const { pick, picks } = useStore.getState(); const on = new Set(picks.length ? picks : [pick]); pins.forEach((el, key) => el.classList.toggle('on', on.has(key))); };
   const popup = new maplibregl.Popup({ closeButton: true, closeOnClick: true, maxWidth: '280px', className: 'kmz-popup' });
 
   const sync = () => {
@@ -100,7 +100,7 @@ export function attachOverlays(map: MLMap): () => void {
     taken = e.originalEvent;
     const p = e.features[0].properties as { id: string; name: string; folder: string; file: string };
     // a structure, road or crossing under the pointer was selected first and stays selected
-    if (!s.selected && !s.roadSel && !s.pick) s.choose(keyOf('i', p.id));
+    if (!s.selected && !s.roadSel && !s.pick && !s.picks.length) s.choose(keyOf('i', p.id));
     popup.setLngLat(e.lngLat).setDOMContent(popupHtml(p.name, p.folder, p.file)).addTo(map);
   };
   map.on('click', 'kmz-line', onClick);
@@ -114,7 +114,7 @@ export function attachOverlays(map: MLMap): () => void {
   const unsub = useStore.subscribe((s, p) => {
     if (s.tool !== p.tool) pinsClickable();
     if (s.overlays !== p.overlays) sync();
-    else if (s.pick !== p.pick) mark();
+    else if (s.pick !== p.pick || s.picks !== p.picks) mark();
   });
   return () => {
     unsub();

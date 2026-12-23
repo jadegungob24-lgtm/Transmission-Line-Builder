@@ -142,8 +142,14 @@ interface State {
   treeOpen: Record<string, boolean>;
   /** What is selected when it is not a structure, a span or a road: an explorer key. */
   pick: string | null;
+  /** Several objects selected together, as explorer keys. Used when they are not all structures, which are in `multi`. */
+  picks: string[];
   /** Select any object by its explorer key; null = nothing. */
   choose: (key: string | null) => void;
+  /** Select these together, whatever they are. */
+  chooseMany: (keys: string[]) => void;
+  /** Add an object to what is selected, or take it out. */
+  toggleKey: (key: string) => void;
   /** Show or hide objects on the map. Their data stays as it is. */
   setVisible: (keys: string[], on: boolean) => void;
   putFolder: (f: Omit<Folder, 'id'> & { id?: string }) => string;
@@ -426,6 +432,14 @@ function sanitize(d: any): Saved {
   };
 }
 
+/** Everything that is selected, as explorer keys; the last one was picked last. */
+export function selectedKeys(s: Pick<State, 'selected' | 'multi' | 'roadSel' | 'pick' | 'picks'>): string[] {
+  if (s.picks.length) return s.picks;
+  if (s.multi.length) return s.multi.map((id) => keyOf('s', id));
+  const one = s.selected ? keyOf(s.selected.kind === 'structure' ? 's' : 'c', s.selected.id) : s.roadSel ? keyOf('r', s.roadSel) : s.pick;
+  return one ? [one] : [];
+}
+
 export const MAX_REMARKS = 500;
 
 /** The access road's label: its name if it has one, else its ID (AR-01 …). */
@@ -663,10 +677,21 @@ export const useStore = create<State>()((set, get) => ({
   explorer: initial.explorer,
   treeOpen: initial.treeOpen,
   pick: null,
+  picks: [],
   choose: (key) => {
     const [kind, id] = key ? splitKey(key) : ['', ''];
     const own = kind === 's' ? 'structure' : kind === 'c' ? 'span' : null;
-    set({ selected: own ? { kind: own, id } : null, multi: [], roadSel: kind === 'r' ? id : null, pick: key && !own && kind !== 'r' ? key : null });
+    set({ selected: own ? { kind: own, id } : null, multi: [], roadSel: kind === 'r' ? id : null, pick: key && !own && kind !== 'r' ? key : null, picks: [] });
+  },
+  chooseMany: (list) => {
+    const keys = [...new Set(list)];
+    if (keys.length < 2) return get().choose(keys[0] ?? null);
+    const sts = keys.every((k) => k[0] === 's') ? keys.map((k) => k.slice(2)) : null;
+    set({ selected: sts ? { kind: 'structure', id: sts[sts.length - 1] } : null, multi: sts ?? [], roadSel: null, pick: null, picks: sts ? [] : keys });
+  },
+  toggleKey: (key) => {
+    const now = selectedKeys(get());
+    get().chooseMany(now.includes(key) ? now.filter((k) => k !== key) : [...now, key]);
   },
   setVisible: (keys, on) => {
     putBack();
@@ -792,7 +817,7 @@ export const useStore = create<State>()((set, get) => ({
     }
     const left = touched.filter((id) => !sts.has(id));
     // the panel closes first: unsaved changes in it are put back before anything goes
-    set({ selected: null, multi: [], roadSel: null, pick: null, chainFrom: null, movingId: null, moveOrigin: null });
+    set({ selected: null, multi: [], roadSel: null, pick: null, picks: [], chainFrom: null, movingId: null, moveOrigin: null });
     const s = get();
     const net = sts.size || touched.length;
     const structures = net ? reoriented(without(s.structures, sts), spans, left, s.autoOrient) : s.structures;
@@ -949,6 +974,7 @@ export const useStore = create<State>()((set, get) => ({
       chainFrom: t === 'build' || t === 'connect' || t === 'route' ? (t === s.tool ? s.chainFrom : null) : null,
       selected: t === 'select' ? s.selected : null,
       pick: t === 'select' ? s.pick : null,
+      picks: t === 'select' ? s.picks : [],
       multi: t === 'select' ? s.multi : [],
     });
   },
@@ -1031,6 +1057,7 @@ export const useStore = create<State>()((set, get) => ({
   toggleMulti: (id) => {
     const s = get();
     if (!s.structures[id]) return;
+    if (s.picks.length) return s.toggleKey(keyOf('s', id));
     const base = s.multi.length ? s.multi : s.selected?.kind === 'structure' ? [s.selected.id] : [];
     const had = base.includes(id);
     const multi = had ? base.filter((x) => x !== id) : [...base, id];
@@ -1107,7 +1134,7 @@ export const useStore = create<State>()((set, get) => ({
 
   clearAll: () => {
     setActiveGround([]);
-    set({ structures: {}, spans: {}, roads: {}, crossings: {}, zones: {}, ground: [], notes: {}, roadSel: null, pick: null, network: computeNetwork({}, {}), selected: null, multi: [], chainFrom: null, movingId: null });
+    set({ structures: {}, spans: {}, roads: {}, crossings: {}, zones: {}, ground: [], notes: {}, roadSel: null, pick: null, picks: [], network: computeNetwork({}, {}), selected: null, multi: [], chainFrom: null, movingId: null });
   },
 
   exportSave: () => JSON.stringify({ version: 1, structures: get().structures, spans: get().spans, roads: get().roads, crs: get().crs, design: get().design, crossings: get().crossings, sheet: get().sheet, zones: get().zones, ground: get().ground, notes: get().notes, explorer: get().explorer, treeOpen: get().treeOpen }, null, 1),
@@ -1119,7 +1146,7 @@ export const useStore = create<State>()((set, get) => ({
       // an open panel edit belongs to the old structures: closing it later must not put them back
       set({
         ...d, network: computeNetwork(d.structures, d.spans), selected: null, multi: [], edit: null, alignUndo: null,
-        chainFrom: null, roadSel: null, pick: null, movingId: null, moveOrigin: null,
+        chainFrom: null, roadSel: null, pick: null, picks: [], movingId: null, moveOrigin: null,
       });
       return true;
     } catch {
@@ -1158,7 +1185,7 @@ function switchTo(id: string, projects: ProjectMeta[], data: Saved) {
   activate(data);
   useStore.setState({
     projects, projectId: id, ...data, network: computeNetwork(data.structures, data.spans), overlays: loadOverlays(id),
-    selected: null, roadSel: null, pick: null, multi: [], profileOf: null, edit: null, chainFrom: null, movingId: null, moveOrigin: null, tool: 'select', buildDefId: null, ghostRot: null, alignUndo: null,
+    selected: null, roadSel: null, pick: null, picks: [], multi: [], profileOf: null, edit: null, chainFrom: null, movingId: null, moveOrigin: null, tool: 'select', buildDefId: null, ghostRot: null, alignUndo: null,
     history: { undo: 0, redo: 0 },
   });
   switching = false;
@@ -1334,6 +1361,7 @@ useStore.subscribe((s, p) => {
   const struct = s.selected && s.selected !== p.selected;
   const road = s.roadSel && s.roadSel !== p.roadSel;
   if ((struct || road) && s.pick && s.pick === p.pick) useStore.setState({ pick: null });
+  if ((struct || road) && s.picks.length && s.picks === p.picks) useStore.setState({ picks: [] });
   if (struct && s.roadSel && s.roadSel === p.roadSel) useStore.setState({ roadSel: null });
   if (road && s.selected && s.selected === p.selected) useStore.setState({ selected: null, multi: [] });
 });

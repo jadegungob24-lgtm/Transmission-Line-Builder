@@ -26,7 +26,7 @@ export function attachTowerLabels(map: MLMap, layer: SceneLayer): () => void {
     const placed: { l: number; r: number; t: number; b: number }[] = [];
     const shown = new Set<string>();
     const sel = s.selected?.kind === 'structure' ? s.selected.id : null;
-    const multi = new Set(s.multi);
+    const multi = new Set(s.multi.length ? s.multi : s.picks.flatMap((k) => (k[0] === 's' ? [k.slice(2)] : [])));
     for (const t of tops) {
       if (shown.size >= MAX_LABELS) break;
       const st = s.structures[t.id];

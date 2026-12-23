@@ -7,6 +7,7 @@ import { hasElev, loadTerrain, pointsBetween, sampleTerrain } from '../core/terr
 import type { Selection, Span, Structure } from '../core/types';
 import { angleRemark } from '../network/connectivity';
 import { alongSpan, CrossPoint, findCrossings, nearestOnSpan, SNAP_M } from '../network/crossings';
+import { noteOnSpan, noteTitle, placeNotes } from '../network/lineNotes';
 import { checkLimits, loadSpans, towerTypeOf } from '../network/loadSpans';
 import { chainage, computeProfile, lineRoute } from '../network/profile';
 import { findTowersInRow } from '../network/rowOverlap';
@@ -119,6 +120,46 @@ function useLowSpans(): Low[] {
   return low;
 }
 
+interface LowNote { id: string; label: string; gap: number; at: string; span: string }
+
+/** Trees and buildings that come closer to the conductors than the project allows. */
+function useLowNotes(): LowNote[] {
+  const structures = useStore((s) => s.structures);
+  const spans = useStore((s) => s.spans);
+  const notes = useStore((s) => s.notes);
+  const min = useStore((s) => s.design.objectGap);
+  const moving = useStore((s) => s.movingId != null);
+  const [low, setLow] = useState<LowNote[]>([]);
+  useEffect(() => {
+    if (moving) return;
+    if (min == null || !Object.values(notes).some((n) => n.height)) { setLow((l) => (l.length ? [] : l)); return; }
+    let live = true;
+    const t = window.setTimeout(async () => {
+      const near = Object.values(spans).filter((sp) => structures[sp.a] && structures[sp.b] && hasElev(structures[sp.a]) && hasElev(structures[sp.b])
+        && Object.values(notes).some((n) => noteOnSpan(structures[sp.a], structures[sp.b], n)));
+      await loadTerrain(near.flatMap((sp) => pointsBetween(structures[sp.a], structures[sp.b])));
+      if (!live) return;
+      const worst = new Map<string, LowNote>();
+      const seen = new Set<string>();
+      for (const sp of near) {
+        const route = lineRoute({ kind: 'span', id: sp.id }, structures, spans);
+        if (!route || seen.has(route.join())) continue;
+        seen.add(route.join());
+        const p = computeProfile(route, structures, spans, (lng, lat) => sampleTerrain({ lng, lat }), new Map());
+        for (const q of p ? placeNotes(p, structures, notes) : []) {
+          if (q.gap == null || q.gap >= min) continue;
+          const on = p!.spans.find((s) => q.at <= s.x0 + s.length) ?? p!.spans[0];
+          const had = worst.get(q.note.id);
+          if (!had || q.gap < had.gap) worst.set(q.note.id, { id: q.note.id, label: noteTitle(q.note), gap: q.gap, at: chainage(q.at), span: on.id });
+        }
+      }
+      setLow([...worst.values()]);
+    }, 500);
+    return () => { live = false; window.clearTimeout(t); };
+  }, [structures, spans, notes, min, moving]);
+  return low;
+}
+
 function lowSpan(sp: Span, structures: Record<string, Structure>, zones: ZoneMap): Low[] {
   const A = structures[sp.a];
   const B = structures[sp.b];
@@ -143,7 +184,9 @@ function useChecks(): CheckItem[] {
   const crossings = useStore((s) => s.crossings);
   const design = useStore((s) => s.design); // holds the smallest gaps and the tower limits
   const zones = useStore((s) => s.zones);
+  const notes = useStore((s) => s.notes);
   const low = useLowSpans();
+  const lowNotes = useLowNotes();
   return useMemo(() => {
     const out: CheckItem[] = [];
     const flat = Object.values(structures).filter((s) => !hasElev(s));
@@ -161,6 +204,25 @@ function useChecks(): CheckItem[] {
         key: `low-${l.span}`, what: `${l.label}: ${l.clear.toFixed(1)} m ground clearance`,
         detail: l.clear <= 0 ? `The conductor meets the ground, ${l.at} from the first tower. Target ${l.target} m.` : `Below the ${l.target} m target, ${l.at} from the first tower.`,
         action: 'Show in profile', run: () => { showOnMap(sel); useStore.getState().set({ profileOf: sel }); },
+      });
+    }
+    for (const n of lowNotes) {
+      const sel: Selection = { kind: 'span', id: n.span };
+      if (!spans[n.span] || !notes[n.id]) continue;
+      out.push({
+        key: `note-${n.id}`, what: n.gap <= 0 ? `${n.label}: reaches the conductor` : `${n.label}: ${n.gap.toFixed(1)} m below the conductor`,
+        detail: n.gap <= 0 ? `${n.gap < -0.05 ? `Its top is ${(-n.gap).toFixed(1)} m above the lowest conductor` : "Its top touches the lowest conductor"}, at ${n.at}. Minimum ${design.objectGap} m.` : `Closer than the ${design.objectGap} m minimum, at ${n.at}.`,
+        action: 'Show in profile', run: () => { showOnMap(sel); useStore.getState().set({ profileOf: sel }); },
+      });
+    }
+    for (const n of Object.values(notes)) {
+      const ends = n.st ? Object.values(spans).filter((sp) => sp.a === n.st || sp.b === n.st).length : 0;
+      const lost = n.kind === 'underground' ? ends !== 1 || !structures[n.st!] : !Object.values(spans).some((sp) => structures[sp.a] && structures[sp.b] && noteOnSpan(structures[sp.a], structures[sp.b], n));
+      if (!lost) continue;
+      out.push({
+        key: `notelost-${n.id}`, what: `${noteTitle(n)} is not on any line`,
+        detail: n.kind === 'underground' ? 'It has to go on from the first or last structure of a line.' : `It is more than ${SNAP_M} m from every span, so it is not drawn.`,
+        action: 'Remove', run: () => { if (confirm(`Remove "${noteTitle(n)}"?`)) useStore.getState().removeNote(n.id); },
       });
     }
     const pairs = new Set<string>();
@@ -245,7 +307,7 @@ function useChecks(): CheckItem[] {
       });
     }
     return out;
-  }, [structures, spans, crossings, zones, design, net, minM, low, failed, busy]);
+  }, [structures, spans, crossings, zones, design, net, minM, low, lowNotes, notes, failed, busy]);
 }
 
 function ChecksPanel({ checks }: { checks: CheckItem[] }) {

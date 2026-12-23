@@ -1,5 +1,6 @@
 import { VOLTAGES } from '../../catalog/voltages';
-import { clearanceTarget, LAND_USE_LABEL, LAND_USES, LineDesign, TowerType, useClearance } from '../../core/lineDesign';
+import { clearanceTarget, LAND_USE_LABEL, LAND_USES, LineDesign, TowerType, useClearance, WireConstants } from '../../core/lineDesign';
+import { sagConstants, SagWire } from '../../core/sagTension';
 import { chainage, Profile } from '../../network/profile';
 import { zoneRuns } from '../profile/zones';
 
@@ -25,6 +26,48 @@ export function clearanceRows(profile: Profile, crossMin: LineDesign['crossMin']
     if (m > 0) rows.push([`Minimum gap to a ${kv} kV line`, `${m} m`]);
   }
   return rows;
+}
+
+/** The voltages of a line that have a sag design, each with the ending its rows need to be told apart. */
+function sagDesigns(profile: Profile, design: LineDesign) {
+  const volts = [...new Set(profile.spans.map((s) => s.voltage))];
+  return volts.flatMap((v) => { const d = design.sag[v]; return d ? [{ v, d, by: volts.length > 1 ? `, ${VOLTAGES[v].label}` : '' }] : []; });
+}
+
+/** Wire data entered for the sag calculation. */
+export function conductorRows(profile: Profile, design: LineDesign): string[][] {
+  return sagDesigns(profile, design).flatMap(({ d, by }) => ([['Conductor', d.cond], ['OPGW', d.gw]] as const).flatMap(([name, w]) => (w ? [
+    [`${name}${by}`, w.name ?? '-'],
+    ['Area', `${w.area} mm²`],
+    ['Diameter', `${w.dia} mm`],
+    ['Weight', `${w.weight} kg/m`],
+    ['Modulus', `${w.modulus} kg/mm²`],
+    ['Expansion', `${w.expansion.toExponential()} per °C`],
+    ['Rated strength', `${w.strength} kg`],
+  ] : [])));
+}
+
+const tensionText = (w: SagWire) => (w.refBy === 'kg' ? `${w.ref} kg` : w.refBy === 'pct' ? `${w.ref}% of strength` : `H/w ${w.ref} m`);
+
+/** The conditions of the sag calculation. */
+export function sagRows(profile: Profile, design: LineDesign): string[][] {
+  return sagDesigns(profile, design).flatMap(({ v, d, by }) => {
+    // left out when the line uses other constants, typed by hand or set by section
+    const c = sagConstants(d);
+    const inUse = (keys: readonly (keyof WireConstants)[]) => !!c && keys.every((k) => c[k] != null && c[k] === design.wires[v]?.[k]);
+    const constants = (name: string, keys: readonly (keyof WireConstants)[]) =>
+      (inUse(keys) ? [[`${name} constant, hot / everyday / cold`, `${keys.map((k) => c![k]).join(' / ')} m`]] : []);
+    return [
+      [`Basic span${by}`, `${d.span} m`],
+      ['Conductor tension', `${tensionText(d.cond)} at ${d.refT} °C`],
+      ...(d.gw ? [['OPGW tension', `${tensionText(d.gw)} at ${d.refT} °C`]] : []),
+      ['Hot / everyday / cold', `${d.hotT} / ${d.everydayT} / ${d.coldT} °C`],
+      ['Wind', d.wind ? `${d.wind} kg/m² at ${d.windT} °C` : 'None'],
+      ...(d.creep ? [['Permanent stretch', `${d.creep} °C`]] : []),
+      ...constants('Conductor', ['hotC', 'C', 'coldC']),
+      ...constants('OPGW', ['hotGwC', 'gwC', 'coldGwC']),
+    ];
+  });
 }
 
 /** The tower types with their limits; a column nobody filled in is left out. */

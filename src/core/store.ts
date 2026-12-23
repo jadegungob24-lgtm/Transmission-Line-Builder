@@ -7,6 +7,7 @@ import { CrsId, isCrsId, setActiveCrs } from './crs';
 import { Crossing, LineDesign, EMPTY_DESIGN, readConstants, readCrossings, readDesign, readZones, setActiveDesign, WireConstants, Zone } from './lineDesign';
 import { migrateRoadClass, roadId, ROAD_CLASSES } from './roads';
 import { EMPTY_SHEET, readSheetInfo, SheetInfo } from './sheetInfo';
+import { LineNote, readNotes } from '../network/lineNotes';
 import { GroundPt, readGround, setActiveGround } from './surveyGround';
 import { surveyedElev } from './terrain';
 import type { Overlay, ProjectMeta, Road, RoadClass, Selection, Span, Structure, Tool } from './types';
@@ -95,6 +96,10 @@ interface State {
   zones: Record<string, Zone>;
   putZone: (z: Omit<Zone, 'id'> & { id?: string }) => void;
   removeZone: (id: string) => void;
+  /** Trees, buildings, roads, rivers and underground parts along the lines. */
+  notes: Record<string, LineNote>;
+  putNote: (n: Omit<LineNote, 'id'> & { id?: string }) => void;
+  removeNote: (id: string) => void;
   /** Surveyed ground levels. */
   ground: GroundPt[];
   setGround: (g: GroundPt[]) => void;
@@ -108,6 +113,8 @@ interface State {
   setSheet: (p: Partial<SheetInfo>) => void;
   /** A span's own catenary constants. */
   patchSpan: (id: string, p: WireConstants) => void;
+  /** Constants of several spans, together with the line design they come from, in one step. */
+  applySag: (design: LineDesign, spans: Record<string, WireConstants>) => void;
 
   tool: Tool;
   buildDefId: string | null;
@@ -273,13 +280,14 @@ function reoriented(structures: Record<string, Structure>, spans: Record<string,
 type NetData = {
   structures: Record<string, Structure>; spans: Record<string, Span>; roads: Record<string, Road>; crs: CrsId;
   design: LineDesign; crossings: Record<string, Crossing>; sheet: SheetInfo; zones: Record<string, Zone>; ground: GroundPt[];
+  notes: Record<string, LineNote>;
 };
 /** Hand the values used by the drawing and the checks to them. */
 function activate(d: Pick<NetData, 'design' | 'ground'>) {
   setActiveDesign(d.design);
   setActiveGround(d.ground);
 }
-const EMPTY = (): NetData => ({ structures: {}, spans: {}, roads: {}, crs: 'auto', design: EMPTY_DESIGN(), crossings: {}, sheet: EMPTY_SHEET(), zones: {}, ground: [] });
+const EMPTY = (): NetData => ({ structures: {}, spans: {}, roads: {}, crs: 'auto', design: EMPTY_DESIGN(), crossings: {}, sheet: EMPTY_SHEET(), zones: {}, ground: [], notes: {} });
 
 /** The optional design details of a structure, keeping only sensible values. */
 function readDetails(s: any): Partial<Structure> {
@@ -378,7 +386,7 @@ function sanitize(d: any): NetData {
   }
   return {
     structures, spans, roads, crs: isCrsId(d.crs) ? d.crs : 'auto',
-    design: readDesign(d.design), crossings: readCrossings(d.crossings), sheet: readSheetInfo(d.sheet), zones: readZones(d.zones), ground: readGround(d.ground),
+    design: readDesign(d.design), crossings: readCrossings(d.crossings), sheet: readSheetInfo(d.sheet), zones: readZones(d.zones), ground: readGround(d.ground), notes: readNotes(d.notes),
   };
 }
 
@@ -527,6 +535,15 @@ export const useStore = create<State>()((set, get) => ({
     const { [id]: _gone, ...rest } = get().zones;
     set({ zones: rest });
   },
+  notes: initial.notes,
+  putNote: (n) => {
+    const id = n.id ?? newId('n');
+    set({ notes: { ...get().notes, [id]: { ...n, id } } });
+  },
+  removeNote: (id) => {
+    const { [id]: _gone, ...rest } = get().notes;
+    set({ notes: rest });
+  },
   ground: initial.ground,
   setGround: (ground) => {
     setActiveGround(ground);
@@ -566,6 +583,13 @@ export const useStore = create<State>()((set, get) => ({
     if (sp) set({ spans: { ...get().spans, [id]: { ...sp, ...p } } });
   },
 
+  applySag: (design, p) => {
+    setActiveDesign(design);
+    const spans = { ...get().spans };
+    for (const [id, c] of Object.entries(p)) if (spans[id]) spans[id] = { ...spans[id], ...c };
+    set({ design, spans, structures: { ...get().structures } });
+  },
+
   tool: 'select',
   buildDefId: null,
   voltage: 'v230',
@@ -597,7 +621,7 @@ export const useStore = create<State>()((set, get) => ({
       }),
     );
     // the cancelled changes are not steps to undo any more
-    dropStepsSince(depth);
+    dropStepsSince(depth, s);
   },
   renameStructure: (id, name) => {
     const s = get();
@@ -861,15 +885,22 @@ export const useStore = create<State>()((set, get) => ({
     }
   },
 
-  clearAll: () => set({ structures: {}, spans: {}, roads: {}, crossings: {}, zones: {}, ground: [], roadSel: null, network: computeNetwork({}, {}), selected: null, multi: [], chainFrom: null, movingId: null }),
+  clearAll: () => {
+    setActiveGround([]);
+    set({ structures: {}, spans: {}, roads: {}, crossings: {}, zones: {}, ground: [], notes: {}, roadSel: null, network: computeNetwork({}, {}), selected: null, multi: [], chainFrom: null, movingId: null });
+  },
 
-  exportSave: () => JSON.stringify({ version: 1, structures: get().structures, spans: get().spans, roads: get().roads, crs: get().crs, design: get().design, crossings: get().crossings, sheet: get().sheet, zones: get().zones, ground: get().ground }, null, 1),
+  exportSave: () => JSON.stringify({ version: 1, structures: get().structures, spans: get().spans, roads: get().roads, crs: get().crs, design: get().design, crossings: get().crossings, sheet: get().sheet, zones: get().zones, ground: get().ground, notes: get().notes }, null, 1),
 
   importSave: (json) => {
     try {
       const d = sanitize(JSON.parse(json));
       activate(d);
-      set({ ...d, network: computeNetwork(d.structures, d.spans), selected: null, chainFrom: null, roadSel: null });
+      // an open panel edit belongs to the old structures: closing it later must not put them back
+      set({
+        ...d, network: computeNetwork(d.structures, d.spans), selected: null, multi: [], edit: null, alignUndo: null,
+        chainFrom: null, roadSel: null, movingId: null, moveOrigin: null,
+      });
       return true;
     } catch {
       return false;
@@ -887,7 +918,7 @@ function saveNow() {
   saveTimer = undefined;
   const s = useStore.getState();
   // unsaved info-panel edits are not written: closing the app discards them too
-  const saved = writeJson(projectKey(s.projectId), { version: 1, structures: committed(s), spans: s.spans, roads: s.roads, crs: s.crs, design: s.design, crossings: s.crossings, sheet: s.sheet, zones: s.zones, ground: s.ground });
+  const saved = writeJson(projectKey(s.projectId), { version: 1, structures: committed(s), spans: s.spans, roads: s.roads, crs: s.crs, design: s.design, crossings: s.crossings, sheet: s.sheet, zones: s.zones, ground: s.ground, notes: s.notes });
   const projects = s.projects.map((p) => (p.id === s.projectId ? { ...p, updated: Date.now() } : p));
   useStore.setState({ projects, saveFailed: !saved });
   writeJson(PROJECTS_KEY, { current: s.projectId, list: projects });
@@ -923,7 +954,7 @@ let switching = false;
 
 type Snap = NetData & { overlays: Overlay[] };
 const snapOf = (s: Snap): Snap => ({
-  structures: s.structures, spans: s.spans, roads: s.roads, overlays: s.overlays, crs: s.crs, design: s.design, crossings: s.crossings, sheet: s.sheet, zones: s.zones, ground: s.ground,
+  structures: s.structures, spans: s.spans, roads: s.roads, overlays: s.overlays, crs: s.crs, design: s.design, crossings: s.crossings, sheet: s.sheet, zones: s.zones, ground: s.ground, notes: s.notes,
 });
 const past: Snap[] = [];
 const future: Snap[] = [];
@@ -955,11 +986,23 @@ function pushStep(snap: Snap) {
   publishHistory();
 }
 
-/** Drop the steps recorded since `depth` (an unsaved panel edit that was cancelled or discarded). */
-function dropStepsSince(depth: number | undefined) {
+/**
+ * Drop the steps an unsaved panel edit recorded since it began, now that it is cancelled or
+ * discarded (`s` = the state just before that). Other changes made meanwhile stay undoable.
+ */
+function dropStepsSince(depth: number | undefined, s: State) {
   if (depth == null || past.length <= depth) return;
-  past.length = depth;
+  const steps = past.splice(depth);
+  // each step without the edit: what then no longer differs from the next one was the edit's own
+  const clean = [...steps, snapOf(s)].map((q) => ({ ...q, structures: committed({ structures: q.structures, edit: s.edit }) }));
+  const same = (a: Snap, b: Snap) => (Object.keys(a) as (keyof Snap)[]).every((k) => (k === 'structures' ? sameStructures(a.structures, b.structures) : a[k] === b[k]));
+  steps.forEach((_, i) => { if (!same(clean[i], clean[i + 1])) past.push(clean[i]); });
   publishHistory();
+}
+/** The same structures standing in the same places; what the panel edits is already put back. */
+function sameStructures(a: Record<string, Structure>, b: Record<string, Structure>) {
+  const ids = Object.keys(a);
+  return a === b || (ids.length === Object.keys(b).length && ids.every((id) => b[id] && (a[id] === b[id] || JSON.stringify(a[id]) === JSON.stringify(b[id]))));
 }
 
 /** Restore a snapshot (undo / redo) and tidy anything that pointed at what changed. */
@@ -970,7 +1013,7 @@ function restore(snap: Snap) {
   activate(snap);
   silently(() =>
     useStore.setState({
-      design: snap.design, crossings: snap.crossings, sheet: snap.sheet, zones: snap.zones, ground: snap.ground,
+      design: snap.design, crossings: snap.crossings, sheet: snap.sheet, zones: snap.zones, ground: snap.ground, notes: snap.notes,
       structures: snap.structures, spans: snap.spans, network: computeNetwork(snap.structures, snap.spans),
       roads: snap.roads, overlays: snap.overlays, crs: snap.crs, roadSel: s.roadSel && snap.roads[s.roadSel] ? s.roadSel : null,
       selected: selOk ? sel : null, multi: s.multi.filter((id) => snap.structures[id]),
@@ -1016,7 +1059,7 @@ useStore.subscribe((s, p) => {
   }
   if (s.movingId) return; // mid-drag
   if (s.structures === p.structures && s.spans === p.spans && s.roads === p.roads && s.overlays === p.overlays && s.crs === p.crs
-    && s.design === p.design && s.crossings === p.crossings && s.sheet === p.sheet && s.zones === p.zones && s.ground === p.ground) return;
+    && s.design === p.design && s.crossings === p.crossings && s.sheet === p.sheet && s.zones === p.zones && s.ground === p.ground && s.notes === p.notes) return;
   if (performance.now() - lastPush < 250) { lastPush = performance.now(); return; } // same action
   pushStep(snapOf(p));
 });
@@ -1039,7 +1082,7 @@ useStore.subscribe((s, p) => {
       }),
     );
     // the discarded changes are not steps to undo any more
-    if (restored !== s.structures) dropStepsSince(depth);
+    if (restored !== s.structures) dropStepsSince(depth, s);
   }
   const cur = useStore.getState();
   if (shown && !cur.edit && cur.structures[shown]) useStore.setState({ edit: { id: shown, base: cur.structures, hist: past.length } });
@@ -1052,7 +1095,7 @@ useStore.subscribe((s, p) => {
 
 useStore.subscribe((s, p) => {
   if (switching || (s.structures === p.structures && s.spans === p.spans && s.roads === p.roads && s.crs === p.crs
-    && s.design === p.design && s.crossings === p.crossings && s.sheet === p.sheet && s.zones === p.zones && s.ground === p.ground)) return;
+    && s.design === p.design && s.crossings === p.crossings && s.sheet === p.sheet && s.zones === p.zones && s.ground === p.ground && s.notes === p.notes)) return;
   window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(saveNow, 600);
 });

@@ -1,5 +1,6 @@
 import { groundClearance, VOLTAGES, VoltageId } from '../catalog/voltages';
 import type { LL } from './geo';
+import { readSagDesign, SagDesign } from './sagTension';
 import { DEFAULT_SURVEY_GAP } from './surveyGround';
 import type { Span } from './types';
 
@@ -69,6 +70,10 @@ export interface LineDesign {
   weightAt: 'both' | 'hot' | 'cold';
   /** Surveyed ground levels up to this far apart are joined by a straight line (m). */
   surveyGap: number;
+  /** Wire data and known tension the constants can be worked out from. They only count once applied. */
+  sag: Partial<Record<VoltageId, SagDesign>>;
+  /** Smallest gap from the conductors down to trees and buildings (m); omitted = not checked. */
+  objectGap?: number;
   /** Minimum vertical gap to a crossing line, by its kV; 0 = no minimum set. */
   crossMin: Record<string, number>;
 }
@@ -86,7 +91,7 @@ export const DEFAULT_CROSS_MIN: Record<string, number> = { '34.5': 0.8, '138': 2
 /** A new project keeps 8.5 m below a 69 kV line; projects saved before this setting existed keep the class standard. */
 export const EMPTY_DESIGN = (): LineDesign => ({
   wires: { v69: { clearance: 8.5, uses: { rail: 8.3, road: 5.8, farm: 5.8, pedestrian: 4.6 } } }, crossMin: { ...DEFAULT_CROSS_MIN },
-  towers: [], weightAt: 'both', surveyGap: DEFAULT_SURVEY_GAP,
+  towers: [], weightAt: 'both', surveyGap: DEFAULT_SURVEY_GAP, sag: {},
 });
 
 const pos = (v: unknown, max: number): number | undefined => (typeof v === 'number' && isFinite(v) && v > 0 && v <= max ? v : undefined);
@@ -131,6 +136,11 @@ export function readDesign(d: any): LineDesign {
   if (Array.isArray(d?.towers)) out.towers = d.towers.slice(0, 40).flatMap((t: any) => readTower(t) ?? []);
   if (d?.weightAt === 'hot' || d?.weightAt === 'cold') out.weightAt = d.weightAt;
   if (pos(d?.surveyGap, 1000)) out.surveyGap = d.surveyGap;
+  if (pos(d?.objectGap, 50)) out.objectGap = d.objectGap;
+  for (const id of Object.keys(d?.sag ?? {}) as VoltageId[]) {
+    const s = VOLTAGES[id] && readSagDesign(d.sag[id]);
+    if (s) out.sag[id] = s;
+  }
   if (d?.crossMin && typeof d.crossMin === 'object') {
     for (const [k, v] of Object.entries(d.crossMin)) if (Number(k) > 0 && typeof v === 'number' && isFinite(v) && v >= 0 && v <= 50) out.crossMin[k] = v;
   }

@@ -4,13 +4,15 @@ import type { CrsId } from '../../core/crs';
 import { LAND_USE_LABEL, LAND_USES, LineDesign, LandUse } from '../../core/lineDesign';
 import { MAX_REVISIONS, SheetInfo, tableRows } from '../../core/sheetInfo';
 import type { Span, Structure } from '../../core/types';
+import { NOTE_LABEL, NotedProfile, NoteKind, tooClose } from '../../network/lineNotes';
 import type { Profile } from '../../network/profile';
 import { groundSource, HotValues } from '../profile/at';
-import { blocksHeight, Frame, Grid, layoutBlocks, PAPER, PlacedCrossing, ProfileLayers, StructureBlocks, textW } from '../profile/draw';
+import { blocksHeight, CAD, Frame, Grid, layoutBlocks, PAPER, PlacedCrossing, ProfileLayers, StructureBlocks, textW } from '../profile/draw';
 import { MapStrip } from '../profile/MapStrip';
+import { kindsOf, NoteSwatch } from '../profile/notes';
 import { bandRows, UseSwatch, ZoneBand, zoneRuns } from '../profile/zones';
 import { DRAW, SheetPlan, U, ZONE_LANES } from './plan';
-import { clearanceRows, towerRows } from './tables';
+import { clearanceRows, conductorRows, sagRows, towerRows } from './tables';
 
 // One A3 sheet, drawn in millimetres: structure data, profile and map strip on the
 // left, the engineer's tables and the legend on the right, the title block below.
@@ -27,7 +29,8 @@ export interface SheetProps {
   design: LineDesign;
   /** Whether hot values were entered; without them the wires hang at the everyday sag. */
   hot: HotValues;
-  profile: Profile;
+  /** The line at its most sag, with its notes. */
+  profile: NotedProfile;
   structures: Record<string, Structure>;
   spans: Record<string, Span>;
   crossings: PlacedCrossing[];
@@ -52,25 +55,28 @@ export const SheetSvg = memo(function SheetSvg({ i, plan, info, crs, design, hot
   const zones = zoneRuns(profile, ZONE_LANES);
   return (
     <svg className="sheet-svg" viewBox="0 0 420 297" role="img" aria-label={`Sheet ${i + 1} of ${plan.sheets.length}`} style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}>
-      <rect width={420} height={297} fill="#fff" />
+      <rect data-cad="skip" width={420} height={297} fill="#fff" />
       {blocks
         ? <StructureBlocks f={f} y={f.top - blocksHeight(blocks.lanes, U)} layout={blocks} />
         : <text x={f.left} y={f.top - 1.5} fontSize={U}>The structures are too close together to write their data at this scale.</text>}
       <Grid f={f} km={false} />
-      <ProfileLayers f={f} p={profile} o={{ wires: true, clearance: true, crossings, lengths: true, foot: bandRows(zones) * U }} />
+      <ProfileLayers f={f} p={profile} o={{ wires: true, clearance: true, crossings, lengths: true, foot: bandRows(zones) * U, notes: profile.notes, objectGap: design.objectGap }} />
       <ZoneBand f={f} runs={zones} />
       <MapStrip
         f={f} box={{ x: DRAW.left, y: DRAW.mapTop, w: DRAW.right - DRAW.left, h: DRAW.mapBottom - DRAW.mapTop }}
-        p={profile} structures={structures} spans={spans} crossings={crossings} px={onReady ? 7 : 4} onReady={onReady && ((ok) => onReady(i, ok))}
+        p={profile} structures={structures} spans={spans} crossings={crossings} notes={profile.notes} px={onReady ? 7 : 4} onReady={onReady && ((ok) => onReady(i, ok))}
       />
-      <text x={(DRAW.left + DRAW.right) / 2} y={DRAW.mapBottom + 4.4} fontSize={2.6} fontWeight={700} textAnchor="middle">
+      <text data-layer={CAD.scales} x={(DRAW.left + DRAW.right) / 2} y={DRAW.mapBottom + 4.4} fontSize={2.6} fontWeight={700} textAnchor="middle">
         {`SCALE H 1:${plan.scaleH.toLocaleString('en-US')}\u2003V 1:${plan.scaleV.toLocaleString('en-US')} (A3)`}
       </text>
-      <text x={(DRAW.left + DRAW.right) / 2} y={DRAW.mapBottom + 7.8} fontSize={U} textAnchor="middle">{GROUND[groundSource(profile, f.x0, f.x1)]}</text>
-      <text x={(DRAW.left + DRAW.right) / 2} y={DRAW.mapBottom + 10.6} fontSize={U} textAnchor="middle">{DRAWN[hot]}</text>
-      <SidePanel info={info} profile={profile} design={design} hot={hot} uses={LAND_USES.filter((u) => zones.some((z) => z.use === u))} />
+      <text data-layer={CAD.scales} x={(DRAW.left + DRAW.right) / 2} y={DRAW.mapBottom + 7.8} fontSize={U} textAnchor="middle">{GROUND[groundSource(profile, f.x0, f.x1)]}</text>
+      <text data-layer={CAD.scales} x={(DRAW.left + DRAW.right) / 2} y={DRAW.mapBottom + 10.6} fontSize={U} textAnchor="middle">{DRAWN[hot]}</text>
+      <SidePanel
+        info={info} profile={profile} design={design} hot={hot} uses={LAND_USES.filter((u) => zones.some((z) => z.use === u))} kinds={kindsOf(profile.notes)}
+        close={profile.notes?.placed.some((q) => tooClose(q, design.objectGap)) ? design.objectGap : undefined}
+      />
       <TitleBlock info={info} no={i + 1} of={plan.sheets.length} />
-      <rect x={6} y={6} width={408} height={285} {...INK} strokeWidth={0.4} />
+      <rect data-layer={CAD.border} x={6} y={6} width={408} height={285} {...INK} strokeWidth={0.4} />
     </svg>
   );
 });
@@ -158,17 +164,25 @@ function layTable(s: Section, u: number): Laid {
   return { ...s, u, cols, cells, heights, h: sum(heights) };
 }
 
-function SidePanel({ info, profile, design, hot, uses }: { info: SheetInfo; profile: Profile; design: LineDesign; hot: HotValues; uses: LandUse[] }) {
+/** What the legend lists only when it is on the line. */
+interface Used {
+  uses: LandUse[];
+  kinds: NoteKind[];
+  /** The gap to keep (m), when something is closer than that. */
+  close?: number;
+}
+
+function SidePanel({ info, profile, design, hot, uses, kinds, close }: { info: SheetInfo; profile: Profile; design: LineDesign; hot: HotValues } & Used) {
   // what the engineer typed always wins; without it the sheet lists the project's own values
   const typed = (s: string, own: () => string[][]) => { const rows = tableRows(s); return rows.length ? rows : own(); };
   const sections: Section[] = [
-    { title: 'CONDUCTOR DETAILS', rows: tableRows(info.conductor), ruled: true },
+    { title: 'CONDUCTOR DETAILS', rows: typed(info.conductor, () => conductorRows(profile, design)), ruled: true },
     { title: 'TOWER SPOTTING DATA', rows: typed(info.spotting, () => towerRows(design.towers)), ruled: true, head: true },
     { title: 'CLEARANCES', rows: typed(info.clearances, () => clearanceRows(profile, design.crossMin)), ruled: false },
-    { title: 'SAG TEMPLATE DATA', rows: tableRows(info.sag), ruled: false },
+    { title: 'SAG TEMPLATE DATA', rows: typed(info.sag, () => sagRows(profile, design)), ruled: false },
   ].filter((s) => s.rows.length > 0);
 
-  const legend = LEGEND_H + ((hot === 'none' ? 0 : 1) + Math.ceil(uses.length / 2)) * EXTRA_H;
+  const legend = LEGEND_H + ((hot === 'none' ? 0 : 1) + Math.ceil(uses.length / 2) + Math.ceil(kinds.length / 2) + (close == null ? 0 : 1)) * EXTRA_H;
   const room = P.bottom - legend - P.top;
   let u = 2.1;
   const lay = () => sections.map((s) => layTable(s, u));
@@ -178,14 +192,14 @@ function SidePanel({ info, profile, design, hot, uses }: { info: SheetInfo; prof
 
   let y = P.top;
   return (
-    <g>
+    <g data-layer={CAD.title}>
       <line x1={307.5} x2={307.5} y1={6} y2={267.5} {...INK} />
       {laid.map((s) => {
         const at = y + u * 2.2;
         y += s.h + u * 3.6;
         return <Table key={s.title} t={s} y={at} title={u * 1.1} />;
       })}
-      <Legend y={P.bottom - legend} hot={hot !== 'none'} uses={uses} />
+      <Legend y={P.bottom - legend} hot={hot !== 'none'} uses={uses} kinds={kinds} close={close} />
     </g>
   );
 }
@@ -213,13 +227,14 @@ function Table({ t, y, title }: { t: Laid; y: number; title: number }) {
 }
 
 /** Two structures and the lines between them, named, in the colours of the drawing. */
-function Legend({ y, hot, uses }: { y: number; hot: boolean; uses: LandUse[] }) {
+function Legend({ y, hot, uses, kinds, close }: { y: number; hot: boolean } & Used) {
   const a = P.x + 5;
   const b = P.x + 56;
   const top = y + 9;
   const foot = y + 47;
   const extra = y + LEGEND_H - 1;
   const usesY = extra + (hot ? EXTRA_H : 0);
+  const kindsY = usesY + Math.ceil(uses.length / 2) * EXTRA_H;
   const wires: [string, number, string, number][] = [
     ['OPGW', 0, PAPER.gw, 0.2], ['TOP CONDUCTOR', 6, PAPER.cond!, 0.2], ['MIDDLE CONDUCTOR', 11, PAPER.cond!, 0.2],
     ['BOTTOM CONDUCTOR', 16, PAPER.cond!, 0.34], ['GROUND CLEARANCE LINE', 28, PAPER.clear, 0.2],
@@ -249,6 +264,17 @@ function Legend({ y, hot, uses }: { y: number; hot: boolean; uses: LandUse[] }) 
           </g>
         );
       })}
+      {kinds.map((k, i) => {
+        const x = P.x + (i % 2) * (P.w / 2);
+        const at = kindsY + Math.floor(i / 2) * EXTRA_H;
+        return (
+          <g key={k}>
+            <NoteSwatch kind={k} x={x} y={at - 1.4} w={8} h={2.6} u={U} pal={PAPER} />
+            <text x={x + 10} y={at + 0.7}>{k === 'underground' ? 'UNDERGROUND, NOT TO SCALE' : k === 'other' ? 'OTHER NOTE' : NOTE_LABEL[k].toUpperCase()}</text>
+          </g>
+        );
+      })}
+      {close != null && <text x={P.x} y={kindsY + Math.ceil(kinds.length / 2) * EXTRA_H + 0.7} fill={PAPER.bad}>{`IN RED: LESS THAN ${close} m BELOW THE CONDUCTOR`}</text>}
     </g>
   );
 }
@@ -272,7 +298,7 @@ function TitleBlock({ info, no, of }: { info: SheetInfo; no: number; of: number 
   const named = info.client.trim() || info.clientAddress.trim();
   const logoW = info.clientLogo ? (named ? 17 : 50) : 0;
   return (
-    <g>
+    <g data-layer={CAD.title}>
       <line x1={6} x2={414} y1={y} y2={y} {...INK} strokeWidth={0.4} />
       {CELLS.slice(1, -1).map((x) => <line key={x} x1={x} x2={x} y1={y} y2={y + h} {...INK} />)}
 

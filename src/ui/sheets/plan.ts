@@ -1,6 +1,7 @@
 import type { SheetInfo } from '../../core/sheetInfo';
-import type { Profile } from '../../network/profile';
+import type { NotedProfile } from '../../network/lineNotes';
 import { heightRange, PlacedCrossing } from '../profile/draw';
+import { DEEP } from '../profile/notes';
 import { bandRows, zoneRuns } from '../profile/zones';
 
 // How a line is cut into A3 sheets: the stretch and heights each one shows, at one
@@ -27,7 +28,7 @@ export interface SheetPlan {
   tooTall: boolean;
 }
 
-export function planSheets(profile: Profile, crossings: PlacedCrossing[], info: Pick<SheetInfo, 'scaleH' | 'scaleV'>): SheetPlan {
+export function planSheets(profile: NotedProfile, crossings: PlacedCrossing[], info: Pick<SheetInfo, 'scaleH' | 'scaleV'>): SheetPlan {
   // larger than 1:200 a sheet would show less than one span
   const width = info.scaleH ? WIDTH * Math.max(200, info.scaleH) : AUTO;
   const step = width < 400 ? 20 : 100;
@@ -42,17 +43,19 @@ export function planSheets(profile: Profile, crossings: PlacedCrossing[], info: 
   }
 
   const parts = cuts.map(([a, b]) => {
-    const [lo, hi] = heightRange(profile, a, b, crossings);
-    return { x0: a, x1: b, lo, hi };
+    const [lo, hi] = heightRange(profile, a, b, crossings, profile.notes?.placed);
+    // an underground part is drawn below the ground of its end structure
+    const ends = (profile.notes?.ends ?? []).map((e) => profile.stations[e.end === 'end' ? profile.stations.length - 1 : 0]).filter((s) => s.x >= a && s.x <= b);
+    return { x0: a, x1: b, lo, hi, deep: Math.min(...ends.map((s) => s.ground)) };
   });
   // the land use band needs room of its own below the ground: more metres at a smaller scale
   const band = (bandRows(zoneRuns(profile, ZONE_LANES)) * U) / 1000;
-  const foot = (lo: number, v: number) => Math.floor((lo - Math.max(2, band * v)) / 10) * 10;
-  const riseAt = (v: number) => Math.max(...parts.map((s) => s.hi - foot(s.lo, v)));
+  const foot = (s: { lo: number; deep: number }, v: number) => Math.floor(Math.min(s.lo - Math.max(2, band * v), s.deep - (band + (DEEP * U) / 1000) * v) / 10) * 10;
+  const riseAt = (v: number) => Math.max(...parts.map((s) => s.hi - foot(s, v)));
   // free space above: 3 m, and never less than the structure names need on paper
   const scaleV = info.scaleV || (V_SCALES.find((v) => riseAt(v) + Math.max(3, v * 0.004) <= HEIGHT * v) ?? Math.ceil(riseAt(0) / HEIGHT / 10000 + 1) * 10000);
   return {
-    sheets: parts.map(({ x0: a, x1: b, lo }) => { const z0 = foot(lo, scaleV); return { x0: a, x1: b, z0, z1: z0 + HEIGHT * scaleV }; }),
+    sheets: parts.map((s) => { const z0 = foot(s, scaleV); return { x0: s.x0, x1: s.x1, z0, z1: z0 + HEIGHT * scaleV }; }),
     scaleH: Math.round(width / WIDTH),
     scaleV,
     tooTall: riseAt(scaleV) > HEIGHT * scaleV,

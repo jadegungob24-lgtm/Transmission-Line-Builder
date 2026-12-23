@@ -6,7 +6,9 @@ import { Condition, CONDITION_LABEL } from '../../core/lineDesign';
 import { hasElev } from '../../core/terrain';
 import type { Structure } from '../../core/types';
 import type { CrossPoint } from '../../network/crossings';
+import type { LineNote, LineNotes, PlacedNote } from '../../network/lineNotes';
 import { chainage, Profile, ProfileSpan } from '../../network/profile';
+import { noteRects, NoteMarks, topsOf } from './notes';
 
 // The drawing parts of a line profile, used by the panel on screen (units: pixels) and
 // by the printed sheets (units: millimetres), so both always show the same thing.
@@ -58,7 +60,7 @@ const shown = (f: Frame) => (s: ProfileSpan) => s.x0 < f.x1 && s.x0 + s.length >
 const near = (f: Frame) => (o: { x: number }) => o.x >= f.x0 - 1e-6 && o.x <= f.x1 + 1e-6;
 
 /** Lowest and highest things drawn between two stations. */
-export function heightRange(p: Profile, x0: number, x1: number, crossings: PlacedCrossing[]): [number, number] {
+export function heightRange(p: Profile, x0: number, x1: number, crossings: PlacedCrossing[], notes: PlacedNote[] = []): [number, number] {
   let lo = Infinity;
   let hi = -Infinity;
   const f = { x0, x1 } as Frame;
@@ -71,6 +73,7 @@ export function heightRange(p: Profile, x0: number, x1: number, crossings: Place
     });
   }
   for (const c of crossings.filter(near(f))) { lo = Math.min(lo, c.z); hi = Math.max(hi, c.z); }
+  for (const z of topsOf(p, notes, x0, x1)) hi = Math.max(hi, z);
   return isFinite(lo) ? [lo, hi] : [0, 20];
 }
 
@@ -82,6 +85,17 @@ const range = (a: number, b: number, step: number) => {
   for (let k = Math.ceil(a / step - 1e-6); k * step <= b + 1e-6; k++) out.push(k * step);
   return out;
 };
+
+/**
+ * The CAD layer of each part, as an export to DWG names it (data-layer on the drawing).
+ * These are PLS-CADD's own names, so the sheets fit drawings made from it.
+ */
+export const CAD = {
+  station: 'Major Station Grid Profile', elevation: 'Major Elevation Grid and Contour Lines Profile', ground: 'Ground Line Profile', wires: 'Sections Profile',
+  clearance: 'Clearance line Profile', structures: 'Structures Profile', crossings: 'Annotation Profile', zones: 'Spotting Constraints Profile',
+  notes: 'Terrain Symbols text leaders Profile', route: 'Alignment and PI Symbols Plan', corridor: 'Right of Way Plan', structuresPlan: 'Structures Plan',
+  crossingsPlan: 'Annotation Plan', marksPlan: 'Markers Plan', border: 'Sheet Border Profile', title: 'Sheet Title Area Profile', scales: 'Sheet Scales Area Profile',
+} as const;
 
 /** 20 m × 2 m grid with labels every 100 m and 10 m; coarser when the drawing is small. */
 export function Grid({ f, km }: { f: Frame; km: boolean }) {
@@ -95,9 +109,9 @@ export function Grid({ f, km }: { f: Frame; km: boolean }) {
   const lz = pickStep([10, 20, 50, 100, 200, 500, 1000], uz, f.u * 1.8);
   const w = f.u * 0.06;
   return (
-    <g fontSize={f.u} fill={f.pal.muted}>
-      {range(f.x0, f.x1, gx).map((x) => <line key={`x${x}`} x1={sx(x)} x2={sx(x)} y1={f.top} y2={f.bottom} stroke={f.pal.grid} strokeWidth={w} />)}
-      {range(f.z0, f.z1, gz).map((z) => <line key={`z${z}`} x1={f.left} x2={f.right} y1={sy(z)} y2={sy(z)} stroke={f.pal.grid} strokeWidth={w} />)}
+    <g fontSize={f.u} fill={f.pal.muted} data-layer={CAD.elevation}>
+      {range(f.x0, f.x1, gx).map((x) => <line key={`x${x}`} x1={sx(x)} x2={sx(x)} y1={f.top} y2={f.bottom} stroke={f.pal.grid} strokeWidth={w} data-layer={CAD.station} />)}
+      {range(f.z0, f.z1, gz).map((z) => <line key={`z${z}`} x1={f.left} x2={f.right} y1={sy(z)} y2={sy(z)} stroke={f.pal.grid} strokeWidth={w} data-layer={CAD.elevation} />)}
       <rect x={f.left} y={f.top} width={f.right - f.left} height={f.bottom - f.top} fill="none" stroke={f.pal.axis} strokeWidth={w * 1.4} />
       {range(f.z0, f.z1, lz).map((z) => (
         <g key={`t${z}`}>
@@ -106,8 +120,8 @@ export function Grid({ f, km }: { f: Frame; km: boolean }) {
         </g>
       ))}
       {range(f.x0, f.x1, lx).filter((x) => !km || x >= 0).map((x) => (km
-        ? <text key={`l${x}`} x={sx(x)} y={f.bottom + f.u * 1.1} textAnchor="middle">{chainage(x)}</text>
-        : <text key={`l${x}`} transform={`translate(${sx(x) + f.u * 0.95} ${f.top + f.u * 0.4}) rotate(-90)`} textAnchor="end">{x}</text>))}
+        ? <text key={`l${x}`} data-layer={CAD.station} x={sx(x)} y={f.bottom + f.u * 1.1} textAnchor="middle">{chainage(x)}</text>
+        : <text key={`l${x}`} data-layer={CAD.station} transform={`translate(${sx(x) + f.u * 0.95} ${f.top + f.u * 0.4}) rotate(-90)`} textAnchor="end">{x}</text>))}
     </g>
   );
 }
@@ -128,12 +142,16 @@ export interface DrawOpts {
   at?: Condition;
   /** Height kept free of labels at the foot, for the land use band. */
   foot?: number;
+  /** Trees, roads and other notes, with the smallest gap to keep above them (m). */
+  notes?: LineNotes;
+  objectGap?: number;
+  onNote?: (n: LineNote, q?: PlacedNote) => void;
   selected?: string | null;
   onStation?: (id: string) => void;
   onCrossing?: (c: PlacedCrossing) => void;
 }
 
-type Rect = [left: number, top: number, right: number, bottom: number];
+export type Rect = [left: number, top: number, right: number, bottom: number];
 const path = (pts: [number, number][]) => pts.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ');
 
 /** The samples of a span in stretches that keep the same clearance. */
@@ -156,6 +174,7 @@ export function ProfileLayers({ f, p, o }: { f: Frame; p: Profile; o: DrawOpts }
   /** Where labels are already written, so no two overlap. */
   const taken: Rect[] = o.crossings.filter(near(f)).map((c) => [sx(c.x) - f.u * 0.4, sy(c.z) - f.u * 0.4, sx(c.x) + f.u * 0.4, sy(c.z) + f.u * 0.4]);
   if (o.foot) taken.push([f.left, f.bottom - o.foot, f.right, f.bottom]);
+  if (o.notes) taken.push(...noteRects(f, p, o.notes, o.foot ?? 0));
   const judged = new Map((o.judge ?? p).spans.map((s) => [s.id, s]));
   const posts: Rect[] = stations.map((s) => [sx(s.x) - w * 2, sy(s.top), sx(s.x) + w * 2, sy(s.ground)]);
   const clearOf = (r: Rect) => !posts.some((t) => r[0] < t[2] && t[0] < r[2] && r[1] < t[3] && t[1] < r[3]) && free(r);
@@ -172,7 +191,7 @@ export function ProfileLayers({ f, p, o }: { f: Frame; p: Profile; o: DrawOpts }
         {f.pal.fill !== 'none' && ground.length > 0 && (
           <path fill={f.pal.fill} d={`M${ground[0][0]},${f.bottom} L${path(ground)} L${ground[ground.length - 1][0]},${f.bottom} Z`} />
         )}
-        <polyline stroke={f.pal.ground} strokeWidth={w * 1.6} points={path(ground)} />
+        <polyline data-layer={CAD.ground} stroke={f.pal.ground} strokeWidth={w * 1.6} points={path(ground)} />
         {spans.map((s) => {
           const j = judged.get(s.id) ?? s;
           const low = j.minClear.clear < j.target;
@@ -181,7 +200,7 @@ export function ProfileLayers({ f, p, o }: { f: Frame; p: Profile; o: DrawOpts }
           const runs = o.clearance ? needRuns(j) : [];
           const hot = low && f.pal.cond == null ? f.pal.bad : f.pal.cond ?? VOLTAGES[s.voltage].color;
           return (
-            <g key={s.id}>
+            <g key={s.id} data-layer={CAD.wires}>
               {o.wires && s.wires.map((wire, i) => (
                 <polyline key={i} stroke={wire.kind ? f.pal.gw : hot} strokeWidth={wire.kind ? w * 0.9 : w} opacity={wire.kind ? 1 : 0.75} points={path(s.pts.map((q, k) => [sx(q.x), sy(wire.z[k])]))} />
               ))}
@@ -190,14 +209,14 @@ export function ProfileLayers({ f, p, o }: { f: Frame; p: Profile; o: DrawOpts }
               {runs.map((r, i) => {
                 const from = runs[i - 1]?.[runs[i - 1].length - 1];
                 return (
-                  <g key={i} stroke={f.pal.clear} strokeWidth={w * 0.9}>
+                  <g key={i} data-layer={CAD.clearance} stroke={f.pal.clear} strokeWidth={w * 0.9}>
                     <polyline points={path(r.map((q) => [sx(q.x), sy(q.cond - q.need)]))} />
                     {/* a dashed riser where the clearance to keep changes */}
                     {from && <line x1={sx(r[0].x)} x2={sx(r[0].x)} y1={sy(from.cond - from.need)} y2={sy(r[0].cond - r[0].need)} strokeDasharray={`${f.u * 0.25} ${f.u * 0.2}`} />}
                   </g>
                 );
               })}
-              {low && <circle fill={f.pal.bad} cx={sx(worst.x)} cy={sy(worst.cond)} r={f.u * 0.35} />}
+              {low && <circle data-layer={CAD.crossings} fill={f.pal.bad} cx={sx(worst.x)} cy={sy(worst.cond)} r={f.u * 0.35} />}
             </g>
           );
         })}
@@ -215,7 +234,7 @@ export function ProfileLayers({ f, p, o }: { f: Frame; p: Profile; o: DrawOpts }
         const yb = sy(st.ground);
         if (name) taken.push(upright ? [x - tw / 2, yt - f.u * 1.3, x + tw / 2, yt - f.u * 0.3] : [x - f.u * 0.6, yt - f.u * 0.4 - tw, x + f.u * 0.4, yt - f.u * 0.3]);
         return (
-          <g key={st.id} className="pp-st" onClick={o.onStation && ((e) => { e.stopPropagation(); o.onStation!(st.id); })}>
+          <g key={st.id} data-layer={CAD.structures} className="pp-st" onClick={o.onStation && ((e) => { e.stopPropagation(); o.onStation!(st.id); })}>
             <line x1={x} x2={x} y1={yb} y2={yt} stroke={c} strokeWidth={w * (st.strain ? 3 : 1.8)} />
             <path d={`M${x} ${yb} l${f.u * 0.3} ${f.u * 0.8} h${-f.u * 0.6} Z`} fill={f.pal.paper} stroke={f.pal.muted} strokeWidth={w * 0.7} />
             {o.onStation && <rect x={x - 6} y={yt - 4} width={12} height={Math.max(8, yb - yt + 8)} fill="transparent" />}
@@ -258,12 +277,14 @@ export function ProfileLayers({ f, p, o }: { f: Frame; p: Profile; o: DrawOpts }
           return t ? [{ t, x: cx, y: low - f.u * 0.45 }] : [];
         });
         return (
-          <g key={s.id} textAnchor="middle">
+          <g key={s.id} data-layer={CAD.wires} textAnchor="middle">
             {y != null && <text x={x} y={y}>{len}</text>}
-            {marks.map((m) => <text key={m.x} fontSize={f.u * 0.9} fill={f.pal.clear} x={m.x} y={m.y}>{m.t}</text>)}
+            {marks.map((m) => <text key={m.x} data-layer={CAD.clearance} fontSize={f.u * 0.9} fill={f.pal.clear} x={m.x} y={m.y}>{m.t}</text>)}
           </g>
         );
       })}
+      {/* last, so the labels above keep their usual places */}
+      {o.notes && <NoteMarks f={f} p={p} notes={o.notes} min={o.objectGap} at={o.at} foot={o.foot ?? 0} clip={clip} free={clearOf} onNote={o.onNote} />}
     </g>
   );
 }
@@ -292,7 +313,7 @@ function CrossingMark({ c, f, free, at, onClick }: { c: PlacedCrossing; f: Frame
   // text that had to move away from its dot is tied to it by a thin line
   const apart = spot && (spot[1] > y + f.u * 0.5 || spot[1] + h < y - f.u * 0.5);
   return (
-    <g className="pp-st" fill={ink} onClick={onClick && ((e) => { e.stopPropagation(); onClick(c); })}>
+    <g data-layer={CAD.crossings} className="pp-st" fill={ink} onClick={onClick && ((e) => { e.stopPropagation(); onClick(c); })}>
       <line x1={x} x2={x} y1={y} y2={y2} stroke={ink} strokeWidth={f.u * 0.07} />
       {Math.abs(y - y2) > a * 5 && <path d={`M${x} ${y2} l${a} ${up ? -a * 2.6 : a * 2.6} h${-2 * a} Z`} />}
       {apart && <line x1={x} y1={y} x2={spot[0] > x ? spot[0] : spot[0] + w} y2={spot[1] + f.u * 0.5} stroke={ink} strokeWidth={f.u * 0.05} strokeDasharray={`${f.u * 0.3} ${f.u * 0.2}`} />}
@@ -348,7 +369,7 @@ export function layoutBlocks(f: Frame, p: Profile, structures: Record<string, St
 export function StructureBlocks({ f, y, layout }: { f: Frame; y: number; layout: { blocks: Block[]; lanes: number } }) {
   const h = (BLOCK_ROWS + 0.6) * f.u;
   return (
-    <g fontSize={f.u} fill={f.pal.text}>
+    <g data-layer={CAD.structures} fontSize={f.u} fill={f.pal.text}>
       {layout.blocks.map((b) => (
         <g key={b.id}>
           {b.lines.map((l, i) => <text key={i} x={b.x + f.u * 0.3} y={y + b.lane * h + (i + 0.9) * f.u} fontWeight={i ? undefined : 600}>{l}</text>)}

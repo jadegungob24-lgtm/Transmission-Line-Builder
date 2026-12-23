@@ -7,14 +7,17 @@ import type { Selection } from '../core/types';
 import { setProbe } from '../map/profileProbe';
 import { runtime } from '../map/runtime';
 import { alongSpan, findCrossings } from '../network/crossings';
+import { LineNote, NOTE_LABEL, NotedProfile, noteTitle, PlacedNote, tooClose, withNotes } from '../network/lineNotes';
 import { chainage, computeProfile, lineRoute, pointOnLine, Profile } from '../network/profile';
 import { zonesOnSpans } from '../network/zones';
 import { CrossingDialog } from './CrossingDialog';
 import { useLayout } from './layout';
 import { LineSettings } from './LineSettings';
+import { NoteDialog } from './NoteDialog';
 import { conditionTitle, hotValues, pointAt } from './profile/at';
-import { blocksHeight, Frame, Grid, heightRange, layoutBlocks, PlacedCrossing, ProfileLayers, SCREEN, StraightStrip, StructureBlocks, sxOf, syOf } from './profile/draw';
+import { blocksHeight, Frame, Grid, heightRange, layoutBlocks, PlacedCrossing, ProfileLayers, SCREEN, StraightStrip, StructureBlocks, sxOf, syOf, textW } from './profile/draw';
 import { MapStrip } from './profile/MapStrip';
+import { DEEP, kindsOf, NoteSwatch, undergroundText } from './profile/notes';
 import './profile/profile.css';
 import { CONDITIONS, Flag, setProfileView, useProfileView, ZOOMS } from './profile/view';
 import { bandRows, ZoneBand, zoneRuns } from './profile/zones';
@@ -39,8 +42,16 @@ const SHOW: { id: Flag; label: string; tall?: boolean }[] = [
   { id: 'clearance', label: 'Clearance line' },
   { id: 'crossings', label: 'Line crossings' },
   { id: 'zones', label: 'Land use zones' },
+  { id: 'notes', label: 'Trees, roads and notes' },
   { id: 'blocks', label: 'Structure data', tall: true },
   { id: 'map', label: 'Satellite map strip', tall: true },
+];
+
+type Adding = 'crossing' | 'zone' | 'note';
+const ADD: { id: Adding; label: string; title: string }[] = [
+  { id: 'crossing', label: 'Add crossing', title: 'Mark another power line that crosses this one' },
+  { id: 'zone', label: 'Add land use', title: 'Mark a road, railway, farm or other land use under the line' },
+  { id: 'note', label: 'Add note', title: 'Mark a tree, building, road, river or underground part' },
 ];
 
 export function ProfilePanel() {
@@ -50,6 +61,7 @@ export function ProfilePanel() {
   const selected = useStore((s) => s.selected);
   const manual = useStore((s) => s.crossings);
   const zones = useStore((s) => s.zones);
+  const allNotes = useStore((s) => s.notes);
   const survey = useStore((s) => s.ground);
   const design = useStore((s) => s.design);
   const crs = useStore((s) => s.crs);
@@ -66,11 +78,12 @@ export function ProfilePanel() {
   /** Chainage under the cursor (m), or null. */
   const [hoverX, setHoverX] = useState<number | null>(null);
   const [settings, setSettings] = useState(false);
-  /** Waiting for a click on the drawing: where another line crosses, or where a land use starts and ends. */
-  const [adding, setAdding] = useState<'crossing' | 'zone' | null>(null);
+  /** Waiting for a click on the drawing: where another line crosses, where a land use starts and ends, or where a tree stands. */
+  const [adding, setAdding] = useState<Adding | null>(null);
   /** The start of a new land use zone, once clicked (m). */
   const [zoneFrom, setZoneFrom] = useState<number | null>(null);
   const [zone, setZone] = useState<{ id?: string; x0?: number; x1?: number } | null>(null);
+  const [noteAt, setNoteAt] = useState<{ id?: string; x0?: number; x1?: number } | null>(null);
   const [crossing, setCrossing] = useState<{ id?: string; x: number; z: number; ground: number } | null>(null);
 
   // measure the drawing area once it is on screen (it isn't until a profile is opened)
@@ -125,6 +138,9 @@ export function ProfilePanel() {
   const at: Condition = view.at === 'cold' && !cold ? 'hot' : view.at;
   const profile: Profile | null = useMemo(() => (at === 'hot' ? hot : compute(at)), [hot, at]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const noted: NotedProfile | null = useMemo(() => hot && withNotes(hot, structures, allNotes), [hot, structures, allNotes]);
+  const notes = view.notes ? noted?.notes : undefined;
+
   /** The crossings of this line, at their distance along it, in each condition that is used. */
   const crossingsAt = useMemo(() => {
     const on = new Map(hot?.spans.map((s) => [s.id, s]));
@@ -161,13 +177,18 @@ export function ProfilePanel() {
   // ---------------------------------------------------------------- scales
   const length = profile?.length ?? 1;
   const inner = size.w - 2 * PAD;
-  const fitK = (inner - 2 * END) / (length || 1);
+  // an underground part is drawn past the end of the line, so it gets more room there
+  const roomAt = (end: 'start' | 'end') => (notes?.ends.some((e) => e.end === end)
+    ? Math.max(END, Math.min(inner * 0.3, Math.max(...notes.ends.filter((e) => e.end === end).flatMap((e) => undergroundText(e.note)).map((t) => textW(t, U))) + U * 3)) : END);
+  const endL = roomAt('start');
+  const ends = endL + roomAt('end');
+  const fitK = (inner - ends) / (length || 1);
   /** Pixels per metre along the line; a chosen scale assumes the usual 96 pixels an inch. */
   const k = view.zoom ? 3779.5 / view.zoom : fitK;
-  const total = length * k + 2 * END + 2 * PAD;
+  const total = length * k + ends + 2 * PAD;
   const wide = view.zoom > 0 && total > size.w + 1;
   const from = wide ? Math.min(scroll, total - size.w) : 0;
-  const x0 = (from - END) / k;
+  const x0 = (from - endL) / k;
   const x1 = x0 + inner / k;
 
   // keep the same place in the middle when the scale changes
@@ -178,7 +199,7 @@ export function ProfilePanel() {
     lastK.current = k;
     const el = scroller.current;
     if (!el) return;
-    el.scrollLeft = wide ? (centre.current - inner / k / 2) * k + END : 0;
+    el.scrollLeft = wide ? (centre.current - inner / k / 2) * k + endL : 0;
     setScroll(el.scrollLeft);
   }, [k, wide]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -206,7 +227,7 @@ export function ProfilePanel() {
   const stripH = mapStrip ? Math.round(Math.max(90, Math.min(260, H * 0.27))) : 50;
   const marks = view.crossings ? crossingsAt.drawn : [];
   const runs = view.zones ? zoneRuns(profile, tall ? 3 : 1) : [];
-  let [lo, hi] = heightRange(profile, x0, x1, marks);
+  let [lo, hi] = heightRange(profile, x0, x1, marks, notes?.placed);
   lo = Math.floor((lo - 1) / 5) * 5;
   hi += Math.max(20, hi - lo) * 0.12;
   if (hi - lo < 20) hi = lo + 20;
@@ -216,6 +237,13 @@ export function ProfilePanel() {
   // the land use band gets room of its own below the ground
   const foot = bandRows(runs) * U;
   if (foot) f.z0 -= ((hi - lo) * foot) / Math.max(foot, f.bottom - f.top - foot);
+  // and an underground part needs some below its end structure
+  const deep = notes?.ends.map((e) => profile.stations[e.end === 'end' ? profile.stations.length - 1 : 0]).filter((s) => s.x >= x0 && s.x <= x1) ?? [];
+  if (deep.length) {
+    const room = f.bottom - f.top;
+    const need = Math.min(room * 0.5, DEEP * U + foot);
+    f.z0 = Math.min(f.z0, (Math.min(...deep.map((s) => s.ground)) * room - need * f.z1) / (room - need));
+  }
   const sx = sxOf(f);
   const sy = syOf(f);
   const stripY = H - stripH;
@@ -256,6 +284,11 @@ export function ProfilePanel() {
       setZone({ x0: Math.min(zoneFrom, spot.x), x1: Math.max(zoneFrom, spot.x) });
       return;
     }
+    if (adding === 'note') {
+      setAdding(null);
+      setNoteAt({ x0: spot.x });
+      return;
+    }
     setHoverX(spot.x);
     const p = pointOnLine(profile, structures, spot.x);
     runtime.nav?.interrupt();
@@ -268,6 +301,7 @@ export function ProfilePanel() {
     runtime.nav?.interrupt();
     runtime.map?.easeTo({ center: [st.lng, st.lat], zoom: Math.max(runtime.map.getZoom(), 15.5), duration: 800 });
   };
+  const editNote = (n: LineNote, q?: PlacedNote) => setNoteAt({ id: n.id, x0: q?.x0, x1: q?.x1 });
   const step = (d: number) => {
     const i = Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(view.zoom) + d));
     setProfileView({ zoom: ZOOMS[i] });
@@ -333,13 +367,10 @@ export function ProfilePanel() {
               <button className="btn" onClick={() => step(1)} disabled={view.zoom === ZOOMS[ZOOMS.length - 1]} aria-label="Larger scale" title="Zoom in along the line">+</button>
             </span>
             <ViewMenu tall={tall} refresh={() => void readGround()} download={download} />
-            <button className={`btn${adding === 'crossing' ? ' on' : ''}`} aria-pressed={adding === 'crossing'} onClick={() => setAdding(adding === 'crossing' ? null : 'crossing')} title="Mark another power line that crosses this one">{adding === 'crossing' ? 'Cancel' : 'Add crossing'}</button>
-            <button
-              className={`btn${adding === 'zone' ? ' on' : ''}`} aria-pressed={adding === 'zone'} title="Mark a road, railway, farm or other land use under the line"
-              onClick={() => { if (adding !== 'zone') setProfileView({ zones: true }); setAdding(adding === 'zone' ? null : 'zone'); }}
-            >
-              {adding === 'zone' ? 'Cancel' : 'Add land use'}
-            </button>
+            <AddMenu
+              adding={adding} cancel={() => setAdding(null)}
+              add={(what) => { if (what !== 'crossing') setProfileView(what === 'zone' ? { zones: true } : { notes: true }); setAdding(what); }}
+            />
           </>
         )}
         <button className="btn" onClick={() => setSettings(true)} title="Sag constants, clearances, structure heights and surveyed elevations">Line settings</button>
@@ -354,7 +385,7 @@ export function ProfilePanel() {
         {tight > 0 && <span className="bad"> · {tight} crossing{tight > 1 ? 's' : ''} too close{tightWhen}</span>}
         {loading ? <span> · reading terrain…</span> : failed && <span className="bad"> · some terrain could not be loaded</span>}
       </p>
-      {view.mode === 'sheets' ? <SheetsView profile={hot} structures={structures} spans={spans} crossings={crossingsAt.hot} /> : (
+      {view.mode === 'sheets' ? <SheetsView profile={noted ?? hot} structures={structures} spans={spans} crossings={crossingsAt.hot} /> : (
         <>
           {adding === 'zone' && (
             <p className="pp-adding" role="status">
@@ -363,6 +394,12 @@ export function ProfilePanel() {
             </p>
           )}
           {adding === 'crossing' && <p className="pp-adding" role="status">Click the drawing where the other line&apos;s wire crosses. You can correct the station and height next. Esc cancels.</p>}
+          {adding === 'note' && (
+            <p className="pp-adding" role="status">
+              Click the drawing where it is, or where it starts. Esc cancels.
+              <button className="btn" onClick={() => { setAdding(null); setNoteAt({}); }}>Type the station</button>
+            </p>
+          )}
           <div className="pp-scroll" ref={scroller} onScroll={(e) => setScroll(e.currentTarget.scrollLeft)} onWheel={(e) => { if (wide && !e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY; }}>
             <div style={{ width: wide ? total : '100%', height: '100%' }}>
               <svg ref={svgRef} className={`pp-svg${adding ? ' adding' : ''}`} viewBox={`0 0 ${W} ${H}`} width={W} height={H} onPointerMove={(e) => setHoverX(placeAt(e)?.x ?? null)} onPointerLeave={() => setHoverX(null)} onClick={click}>
@@ -370,6 +407,7 @@ export function ProfilePanel() {
                 <Grid f={f} km />
                 <ProfileLayers f={f} p={profile} o={{
                   wires: view.wires, clearance: view.clearance, crossings: marks, lengths: mapStrip, judge: hot, at: at === 'hot' ? undefined : at, foot,
+                  notes, objectGap: design.objectGap, onNote: adding ? undefined : editNote,
                   selected: selected?.kind === 'structure' ? selected.id : null,
                   onStation: adding ? undefined : pick,
                   onCrossing: adding ? undefined : (c) => { if (c.manual) setCrossing({ id: c.manual, x: c.x, z: c.z, ground: pointAt(profile, c.x).pt.ground }); },
@@ -377,7 +415,7 @@ export function ProfilePanel() {
                 <ZoneBand f={f} runs={runs} onZone={adding ? undefined : (z) => setZone({ id: z.id, x0: z.x0, x1: z.x1 })} />
                 {adding === 'zone' && zoneFrom != null && <line className="pp-hover" x1={sx(zoneFrom)} x2={sx(zoneFrom)} y1={f.top} y2={f.bottom} stroke="var(--accent)" strokeWidth={2} pointerEvents="none" />}
                 {mapStrip
-                  ? <MapStrip f={f} box={{ x: PAD, y: stripY, w: W - 2 * PAD, h: stripH - 2 }} p={profile} structures={structures} spans={spans} crossings={marks} px={1.5} onStation={pick} />
+                  ? <MapStrip f={f} box={{ x: PAD, y: stripY, w: W - 2 * PAD, h: stripH - 2 }} p={profile} structures={structures} spans={spans} crossings={marks} notes={notes} px={1.5} onStation={pick} onNote={adding ? undefined : editNote} />
                   : <StraightStrip f={f} y={stripY + 26} p={profile} onStation={pick} />}
                 {hoverOn && (
                   <g className="pp-hover" pointerEvents="none">
@@ -406,6 +444,13 @@ export function ProfilePanel() {
             <span><i className="lg-gw" /> Earth wire / OPGW</span>
             {view.clearance && <span><i className="lg-clear" /> Clearance line{judgedHot && `,${judgedHot}`}: ground must stay below it</span>}
             {runs.length > 0 && <span><i className="lg-zone" /> Land use and its clearance</span>}
+            {kindsOf(notes).map((n) => (
+              <span key={n}>
+                <svg className="lg-note" width={16} height={11} aria-hidden="true"><NoteSwatch kind={n} x={0} y={0} w={16} h={11} u={U} pal={SCREEN} /></svg>
+                {' '}{n === 'underground' ? 'Underground, not to scale' : n === 'other' ? 'Other note' : NOTE_LABEL[n]}
+              </span>
+            ))}
+            {notes?.placed.some((q) => tooClose(q, design.objectGap)) && <span className="bad">In red: less than {design.objectGap} m below the conductor</span>}
             <span>Vertical scale exaggerated</span>
             {tall && view.blocks && !blocks && <span>Structures are too close together for their data at this scale: zoom in to see it</span>}
           </div>}
@@ -414,19 +459,23 @@ export function ProfilePanel() {
       {settings && <LineSettings profile={profile} onClose={() => setSettings(false)} />}
       {crossing && <CrossingDialog profile={profile} structures={structures} at={crossing} onClose={() => setCrossing(null)} />}
       {zone && <ZoneDialog profile={profile} structures={structures} at={zone} onClose={() => setZone(null)} />}
+      {noteAt && <NoteDialog profile={hot} structures={structures} at={noteAt} onClose={() => setNoteAt(null)} />}
     </div>
   );
 }
 
-/** What the drawing shows, and what to do with it. */
-function ViewMenu({ tall, refresh, download }: { tall: boolean; refresh: () => void; download: () => void }) {
-  const view = useProfileView();
+/** A small window under its button. Esc or a click elsewhere closes it. `tall` is how much height it needs (px). */
+function useDrop(tall: number) {
   const [at, setAt] = useState<{ top: number; right: number } | null>(null);
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!at) return;
     const off = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) { if (e instanceof KeyboardEvent) e.stopPropagation(); setAt(null); }
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) {
+        // back to the button that opened it
+        if (e instanceof KeyboardEvent) { e.stopPropagation(); ref.current?.querySelector('button')?.focus(); }
+        setAt(null);
+      }
     };
     window.addEventListener('pointerdown', off, true);
     window.addEventListener('keydown', off, true);
@@ -434,8 +483,45 @@ function ViewMenu({ tall, refresh, download }: { tall: boolean; refresh: () => v
   }, [at]);
   const open = (e: React.MouseEvent) => {
     const r = e.currentTarget.getBoundingClientRect();
-    setAt(at ? null : { top: Math.min(r.bottom + 3, window.innerHeight - 300), right: Math.max(8, Math.min(window.innerWidth - r.right, window.innerWidth - 230)) });
+    setAt(at ? null : { top: Math.max(8, Math.min(r.bottom + 3, window.innerHeight - tall)), right: Math.max(8, Math.min(window.innerWidth - r.right, window.innerWidth - 230)) });
   };
+  return { ref, at, open, close: () => setAt(null) };
+}
+
+/** What can be added to the drawing. While a click on it is awaited, the button takes that back. */
+function AddMenu({ adding, add, cancel }: { adding: Adding | null; add: (what: Adding) => void; cancel: () => void }) {
+  const { ref, at, open, close } = useDrop(130);
+  const button = useRef<HTMLButtonElement>(null);
+  const items = () => [...ref.current!.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  useEffect(() => { if (at) items()[0]?.focus(); }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
+  const key = (e: React.KeyboardEvent) => {
+    if (e.key === 'Tab') return close();
+    const all = items();
+    const i = all.indexOf(document.activeElement as HTMLElement);
+    const to = { ArrowDown: (i + 1) % all.length, ArrowUp: (i - 1 + all.length) % all.length, Home: 0, End: all.length - 1 }[e.key];
+    if (to == null) return;
+    e.preventDefault();
+    all[to].focus();
+  };
+  const drop = (what: Adding) => { close(); button.current?.focus(); add(what); };
+  return (
+    <span ref={ref}>
+      {adding
+        ? <button ref={button} className="btn on" onClick={cancel}>Cancel adding</button>
+        : <button ref={button} className="btn" aria-haspopup="menu" aria-expanded={!!at} onClick={open}>Add ▾</button>}
+      {at && (
+        <div className="pp-show pp-add panel" style={at} role="menu" aria-label="Add to the drawing" onKeyDown={key}>
+          {ADD.map((a) => <button key={a.id} type="button" role="menuitem" tabIndex={-1} className="btn" title={a.title} onClick={() => drop(a.id)}>{a.label}</button>)}
+        </div>
+      )}
+    </span>
+  );
+}
+
+/** What the drawing shows, and what to do with it. */
+function ViewMenu({ tall, refresh, download }: { tall: boolean; refresh: () => void; download: () => void }) {
+  const view = useProfileView();
+  const { ref, at, open, close } = useDrop(325);
   return (
     <span ref={ref}>
       <button className="btn" aria-expanded={!!at} onClick={open}>View ▾</button>
@@ -449,8 +535,8 @@ function ViewMenu({ tall, refresh, download }: { tall: boolean; refresh: () => v
           ))}
           {!tall && <p className="muted small">Structure data and the map strip need a taller panel. Open the Plan and profile view tab to see them.</p>}
           <div className="pp-show-do">
-            <button className="btn" onClick={() => { setAt(null); refresh(); }} title="Read the terrain along the line again">Refresh terrain</button>
-            <button className="btn" onClick={() => { setAt(null); download(); }} title="Download the drawing as an SVG image">Download SVG</button>
+            <button className="btn" onClick={() => { close(); refresh(); }} title="Read the terrain along the line again">Refresh terrain</button>
+            <button className="btn" onClick={() => { close(); download(); }} title="Download the drawing as an SVG image">Download SVG</button>
           </div>
         </div>
       )}

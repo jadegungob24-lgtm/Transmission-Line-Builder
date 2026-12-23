@@ -64,14 +64,9 @@ export function NavWidget() {
         onPointerUp={onUp}
         onPointerCancel={onUp}
       >
-        <svg viewBox="0 0 64 64" style={{ transform: `rotate(${-bearing}deg)` }}>
-          <circle cx="32" cy="32" r="29" className="ring" />
-          {Array.from({ length: 12 }, (_, i) => (
-            <line key={i} x1="32" y1="5" x2="32" y2={i % 3 === 0 ? 10 : 8} className="tick" transform={`rotate(${i * 30} 32 32)`} />
-          ))}
-          <path d="M32 12 L37 32 L27 32 Z" className="needle-n" />
-          <path d="M32 52 L37 32 L27 32 Z" className="needle-s" />
-          <text x="32" y="22.5" className="n-label">N</text>
+        <svg viewBox="0 0 64 64">
+          <path d="M32 6 L39 18 L25 18 Z" className="needle-n" transform={`rotate(${-bearing} 32 32)`} />
+          <text x="32" y="39" className="n-label">N</text>
         </svg>
       </div>
       <div className="navw-col panel">

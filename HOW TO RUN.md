@@ -117,6 +117,10 @@ Press **Ctrl + C** in the PowerShell window.
 
 The camera works like the **Laguna Floating TL Map**, plus a few Google Earth extras.
 
+**Views**
+
+The tabs under the toolbar switch the workspace between **Plan view**, **3D view**, **Plan and profile**, **Tower schedule** and **Checks**. Plan and 3D each remember their own camera. If you pan or zoom, the other one follows you to the same place. Picking a building tool brings the map back. **Show with map** puts a full-size panel below the map instead.
+
 **Camera**
 
 | Action | Control |

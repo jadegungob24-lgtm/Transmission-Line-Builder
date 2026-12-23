@@ -1,7 +1,8 @@
 import { useRef } from 'react';
 import { useHud } from '../core/store';
-import { flyHome, northUp, resetView, toggle3D } from '../map/navigation';
+import { flyHome, northUp, resetView } from '../map/navigation';
 import { runtime } from '../map/runtime';
+import { toggleTilt } from '../map/views';
 
 // Google Earth–style camera control: a compass ring you can drag to rotate the
 // view (click to face north), a 2D/3D tilt toggle, zoom buttons and "home".
@@ -70,7 +71,7 @@ export function NavWidget() {
         </svg>
       </div>
       <div className="navw-col panel">
-        <button onClick={() => runtime.map && toggle3D(runtime.map)} title={is3D ? 'Switch to top-down view (U)' : 'Switch to oblique 3D view'}>
+        <button onClick={toggleTilt} title={is3D ? 'Switch to top-down view (U)' : 'Switch to oblique 3D view'}>
           <b>{is3D ? '3D' : '2D'}</b>
         </button>
         <button onClick={() => { runtime.nav?.forgetReturn(); if (runtime.map) resetView(runtime.map); }} title="Reset view: face north and look straight down here (R)">

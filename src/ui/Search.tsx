@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { inPhilippines, PLACES } from '../core/geo';
 import { flyHome, flyToBounds } from '../map/navigation';
 import { flyTo, runtime } from '../map/runtime';
+import { showMap } from './layout';
 
 // Google Earth–style "search for a place" box. Quick-jump regions show
 // instantly; pressing Enter searches OpenStreetMap (Nominatim) within the
@@ -58,6 +59,11 @@ export function Search() {
     return () => window.removeEventListener('mousedown', close);
   }, []);
 
+  const pick = (r: Result) => {
+    showMap();
+    r.go();
+    finish();
+  };
   const finish = () => {
     setOpen(false);
     ref.current?.blur();
@@ -111,9 +117,9 @@ export function Search() {
     else if (e.key === 'Enter') {
       e.preventDefault();
       const c = parseCoords(q);
-      if (c) { flyTo(c.lng, c.lat, 16); finish(); return; }
+      if (c) { showMap(); flyTo(c.lng, c.lat, 16); finish(); return; }
       // Enter on a highlighted result picks it; otherwise search online
-      if (remote && results[active]) { results[active].go(); finish(); }
+      if (remote && results[active]) pick(results[active]);
       else void searchOnline();
     }
   };
@@ -146,7 +152,7 @@ export function Search() {
             <button
               key={`${r.label}-${i}`}
               className={`search-item ${i === active && remote ? 'on' : ''}`}
-              onMouseDown={(e) => { e.preventDefault(); r.go(); finish(); }}
+              onMouseDown={(e) => { e.preventDefault(); pick(r); }}
               onMouseEnter={() => setActive(i)}
             >
               <span>{r.label}</span>

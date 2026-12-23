@@ -73,7 +73,9 @@ src/
   ui/Ribbon.tsx             the tool tabs: Project, Build, Stringing, Access roads, Measure, View, Export
   ui/Shell.tsx              title bar, left panel (lines, layers, imported drawings) and status bar
   ui/Side.tsx               side panel frame: heading, hide button, draggable edge (width is remembered)
-  ui/Dock.tsx               bottom panel: Tower schedule, Plan and profile, Checks
+  ui/ViewTabs.tsx           view tabs: Plan view, 3D view, Plan and profile, Tower schedule, Checks
+  map/views.ts              Plan and 3D cameras on the one map; keeps the tabs in step with the camera
+  ui/Dock.tsx               Tower schedule, Plan and profile, Checks: below the map or as a full view
   ui/layout.ts              opening layout, light / dark theme and panel sizes (kept in this browser)
   ui/actions.ts             clear, backup / restore and exports
   ui/                       properties panel, dialogs, rain overlay

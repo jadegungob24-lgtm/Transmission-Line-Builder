@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { itemsBounds, KmlDrawing, OverlayItem, readKmlDrawing } from '../core/kmlImport';
 import { useStore } from '../core/store';
 import { runtime } from '../map/runtime';
+import { showMap } from './layout';
 
 // Import a Google Earth .kmz / .kml as a drawing on the map: its pins, lines and
 // areas exactly as they are in the file, in their own colours. Nothing is turned into
@@ -25,6 +26,7 @@ function Swatch({ it }: { it: OverlayItem }) {
 export function flyToBounds(b: [number, number, number, number] | null, padding: number | { top: number; bottom: number; left: number; right: number } = 90) {
   const map = runtime.map;
   if (!map || !b) return;
+  showMap();
   runtime.nav?.interrupt();
   const pad = b[0] === b[2] && b[1] === b[3] ? 0.01 : 0;
   map.fitBounds([[b[0] - pad, b[1] - pad], [b[2] + pad, b[3] + pad]], { padding, maxZoom: 16, duration: 1000 });

@@ -95,6 +95,12 @@ export class SceneLayer implements CustomLayerInterface {
   private frames = 0;
   private fpsT = performance.now();
   onFps?: (fps: number) => void;
+  private paused = false;
+  /** Stop animating while the map is covered by another view. */
+  setPaused(p: boolean) {
+    this.paused = p;
+    if (!p) this.map?.triggerRepaint();
+  }
   zoom = 6;
 
   constructor() {
@@ -735,6 +741,7 @@ export class SceneLayer implements CustomLayerInterface {
     this.renderer.render(this.scene, this.camera);
 
     // keep animating: wires, flow and clouds are always moving (nothing of ours is drawn when zoomed far out)
+    if (this.paused) return;
     if (animating || this.clouds.visible || (show3D && (this.wires.size > 0 || this.structs.size > 0))) map.triggerRepaint();
     void dt;
   }

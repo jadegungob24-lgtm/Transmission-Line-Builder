@@ -14,6 +14,7 @@ import { eyeAltitude, Navigation } from './navigation';
 import { attachOverlays } from './overlayLayer';
 import { keepCameraOnGround } from './groundCamera';
 import { attachProfileProbe } from './profileProbe';
+import { attachViews } from './views';
 import { attachSpanLabels } from './spanLabels';
 import { attachTowerLabels } from './towerLabels';
 import { DrawTools } from './drawTools';
@@ -230,6 +231,8 @@ export function MapView() {
     map.on('sourcedata', foldCredits);
     map.on('styledata', foldCredits);
 
+    const detachViews = attachViews(map, layer);
+
     let ctrl: Controller | undefined;
     let nav: Navigation | undefined;
     let ovTimer: number | undefined;
@@ -323,6 +326,7 @@ export function MapView() {
       detachSpanLabels?.();
       detachTowerLabels?.();
       detachProbe?.();
+      detachViews();
       runtime.draw?.dispose();
       runtime.draw = undefined;
       runtime.roads?.dispose();

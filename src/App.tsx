@@ -3,7 +3,8 @@ import { TRANSMISSION_VOLTAGES } from './catalog/voltages';
 import { editDirty, redo, undo, useHud, useStore } from './core/store';
 import { MapView } from './map/MapView';
 import { northUp, resetTilt, resetView } from './map/navigation';
-import { runtime, setView } from './map/runtime';
+import { runtime } from './map/runtime';
+import { setView } from './map/views';
 import { NavWidget } from './ui/NavWidget';
 import { Dock } from './ui/Dock';
 import { setLayout, useLayout } from './ui/layout';
@@ -15,6 +16,7 @@ import { focusSearch } from './ui/Search';
 import { openCategory, Ribbon } from './ui/Ribbon';
 import { LeftPanel, StatusBar, TitleBar } from './ui/Shell';
 import { Side } from './ui/Side';
+import { ViewTabs } from './ui/ViewTabs';
 
 // Keys that move the camera while held down (checked every frame).
 const HELD_KEYS = new Set([
@@ -26,6 +28,7 @@ export default function App() {
   const settings = useLayout((s) => s.settings);
   const left = useLayout((s) => s.left);
   const right = useLayout((s) => s.right);
+  const full = useLayout((s) => s.full);
   const showWelcome = useStore((s) => s.showWelcome);
   const set = useStore((s) => s.set);
 
@@ -84,7 +87,9 @@ export default function App() {
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const covered = useLayout.getState().full != null; // another view hides the map: leave its camera alone
       if (HELD_KEYS.has(k)) {
+        if (covered) return;
         held.add(k);
         e.preventDefault();
         return;
@@ -95,11 +100,12 @@ export default function App() {
           // Cancel a construction action first; otherwise leave a fly-in view
           // (Laguna map behaviour), otherwise just clear the selection.
           const busy = s.tool !== 'select' || s.movingId || s.chainFrom;
-          if (!busy && runtime.nav?.canExitView) runtime.nav.exitView();
+          if (!busy && !covered && runtime.nav?.canExitView) runtime.nav.exitView();
           else runtime.ctrl?.cancel();
           break;
         }
         case 'r':
+          if (covered) break;
           runtime.nav?.forgetReturn();
           if (map) resetView(map);
           break;
@@ -112,8 +118,8 @@ export default function App() {
         case 'k': s.setTool(s.tool === 'unstring' ? 'select' : 'unstring'); break;
         case 'p': s.setTool(s.tool === 'draw' ? 'select' : 'draw'); break;
         case 'g': s.setTool(s.tool === 'road' ? 'select' : 'road'); break;
-        case 'n': if (map) northUp(map); break;
-        case 'u': if (map) resetTilt(map); break;
+        case 'n': if (map && !covered) northUp(map); break;
+        case 'u': if (map && !covered) resetTilt(map); break;
         case '/': e.preventDefault(); focusSearch(); break;
         case '1': setView('top'); break;
         case '2': setView('iso'); break;
@@ -172,10 +178,11 @@ export default function App() {
     <div className={`app${left ? '' : ' no-left'}${right ? '' : ' no-right'}`}>
       <TitleBar />
       <Ribbon />
+      <ViewTabs />
       <div className="work">
         <LeftPanel />
         <main className="centre">
-          <div className="stage">
+          <div className={`stage${full ? ' covered' : ''}`}>
             <MapView />
             <Rain />
             <NavWidget />

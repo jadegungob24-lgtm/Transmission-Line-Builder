@@ -262,8 +262,8 @@ distances read up to 0.7% long, so lengths in older projects may change slightly
 
 **One tab at a time:** a project can be changed in one browser tab at a time, so two tabs do not
 overwrite each other. Opening it in a second tab gives a choice: use it there (the first tab saves
-its work and waits) or open another project. Different projects can be open side by side. This
-works within one browser; projects are not shared between browsers or computers.
+its work and waits) or open another project. Different projects can be open side by side,
+and each window opens its own again after a refresh. This works within one browser; projects are not shared between browsers or computers.
 
 **Projects & tower schedule:** each project is its own network, saved in the
 browser (new / open / rename / delete from the title bar). Every structure gets a

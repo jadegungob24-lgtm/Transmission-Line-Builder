@@ -376,12 +376,22 @@ function loadProjectData(id: string): Saved {
   return d && d.structures && d.spans ? sanitize(d) : EMPTY();
 }
 
+/** The project this window has open, so a refresh does not bring up the one of another window. */
+const WINDOW_KEY = 'phgrid.window.project';
+function windowProject(): string | null {
+  try { return sessionStorage.getItem(WINDOW_KEY); } catch { return null; }
+}
+function setWindowProject(id: string) {
+  try { sessionStorage.setItem(WINDOW_KEY, id); } catch { /* storage unavailable */ }
+}
+
 /** Project list + the current project's network; migrates the old single save into "My network". */
 function loadProjects(): { projects: ProjectMeta[]; projectId: string; data: Saved } {
   const idx = readJson(PROJECTS_KEY);
   if (idx && Array.isArray(idx.list) && idx.list.length) {
     const projects: ProjectMeta[] = idx.list;
-    const projectId = projects.some((p) => p.id === idx.current) ? idx.current : projects[0].id;
+    // this window's own project, else the last one used in this browser
+    const projectId = [windowProject(), idx.current].find((id) => projects.some((p) => p.id === id)) ?? projects[0].id;
     return { projects, projectId, data: loadProjectData(projectId) };
   }
   const now = Date.now();
@@ -1164,6 +1174,8 @@ export const useStore = create<State>()((set, get) => ({
   },
 }));
 
+setWindowProject(useStore.getState().projectId);
+
 if (import.meta.env.DEV) (window as unknown as { __store: typeof useStore }).__store = useStore;
 
 // autosave into the current project (debounced)
@@ -1240,6 +1252,7 @@ function switchTo(id: string, projects: ProjectMeta[], data: Saved) {
     history: { undo: 0, redo: 0 },
   });
   switching = false;
+  setWindowProject(id);
   writeJson(PROJECTS_KEY, { current: id, list: projects });
 }
 let switching = false;

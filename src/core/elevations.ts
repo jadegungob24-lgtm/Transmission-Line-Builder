@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { useStore } from './store';
-import { hasElev, loadTerrain, sampleTerrain } from './terrain';
+import { hasElev, loadTerrain, sampleTerrain, surveyedElev } from './terrain';
 
 // Keeps every structure's ground elevation filled in from the terrain tiles, wherever
 // the camera is: after loading a project, after undo / redo, and after a
@@ -20,7 +20,16 @@ let running: Promise<void> | null = null;
 
 async function pass() {
   const { structures, movingId } = useStore.getState();
-  const todo = Object.values(structures).filter((s) => s.id !== movingId && (!hasElev(s) || read.get(s.id) !== spot(s)));
+  // a surveyed elevation always wins over the terrain
+  const known: Record<string, number> = {};
+  for (const s of Object.values(structures)) {
+    const z = surveyedElev(s);
+    if (z == null) continue;
+    if (s.elev !== z && s.id !== movingId) known[s.id] = z;
+    read.delete(s.id); // read the terrain again once the survey no longer applies
+  }
+  if (Object.keys(known).length) useStore.getState().setElevs(known);
+  const todo = Object.values(structures).filter((s) => s.id !== movingId && surveyedElev(s) == null && (!hasElev(s) || read.get(s.id) !== spot(s)));
   if (!todo.length) return;
   useTerrain.setState({ busy: true });
   const ok = await loadTerrain(todo);

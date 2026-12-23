@@ -61,9 +61,30 @@ export function enuOffset(a: LL, b: LL): [number, number] {
   return [(mercX(b.lng) - mercX(a.lng)) / s, -(mercY(b.lat) - mercY(a.lat)) / s];
 }
 
+/**
+ * East/North offset on the WGS 84 ellipsoid (m). enuOffset follows the map's own round-earth
+ * projection, which the 3D scene needs; over the Philippines that reads up to 0.7% long
+ * north-south, too much for a survey length.
+ */
+export function trueOffset(a: LL, b: LL): [number, number] {
+  const lat = ((a.lat + b.lat) / 2) * D2R;
+  const s = 1 - 0.00669437999014 * Math.sin(lat) ** 2;
+  return [
+    (b.lng - a.lng) * D2R * (6378137 / Math.sqrt(s)) * Math.cos(lat),
+    (b.lat - a.lat) * D2R * (6335439.327 / s ** 1.5),
+  ];
+}
+
+/** Horizontal distance between two places (m). */
 export function distanceM(a: LL, b: LL): number {
-  const [e, n] = enuOffset(a, b);
+  const [e, n] = trueOffset(a, b);
   return Math.hypot(e, n);
+}
+
+/** Bearing from a to b on the ground, degrees clockwise from north (for line angles). */
+export function trueBearing(a: LL, b: LL): number {
+  const [e, n] = trueOffset(a, b);
+  return ((Math.atan2(e, n) / D2R) + 360) % 360;
 }
 
 /** Bearing from a to b in degrees clockwise from north. */

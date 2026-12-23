@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react';
 import writeXlsxFile from 'write-excel-file/browser';
-import { DEF_BY_ID, defSupports, insulatorRange, modelOf, STRUCTURE_DEFS } from '../catalog/structures';
+import { DEF_BY_ID, defSupports, insulatorRange, STRUCTURE_DEFS, structureHeight } from '../catalog/structures';
 import { VOLTAGES } from '../catalog/voltages';
-import { distanceM } from '../core/geo';
 import { buildNgcpWorkbookSheets } from '../core/excel';
 import { buildKmz } from '../core/kmz';
-import { CRS_BY_ID, CrsId, crsTitle, enProblem, projectLL, unprojectEN } from '../core/crs';
+import { CRS_BY_ID, CrsId, crsTitle, enProblem, projectLL, unprojectEN, gridLine } from '../core/crs';
 import { autoTag, MAX_NAME, nameProblem, structureTag, useStore } from '../core/store';
 import { hasElev } from '../core/terrain';
 import { roadId, roadsByStructure } from '../core/roads';
@@ -58,7 +57,7 @@ export function scheduleRows(structures: Record<string, Structure>, spans: Recor
         .map((n) => structures[n.other])
         .filter(Boolean)
         .sort((a, b) => (a.no ?? 0) - (b.no ?? 0))
-        .map((o) => `${structureTag(o)} (${distanceM(st, o).toFixed(0)} m)`)
+        .map((o) => `${structureTag(o)} (${gridLine(st, o).length.toFixed(0)} m)`)
         .join(', ');
       const angle = lineAngle(st, structures, spans);
       return {
@@ -75,7 +74,7 @@ export function scheduleRows(structures: Record<string, Structure>, spans: Recor
         lat: st.lat,
         lng: st.lng,
         elev: hasElev(st) ? st.elev : null,
-        height: modelOf(st).height,
+        height: structureHeight(st),
         insulator: insulatorRange(st.defId, st.voltage) ? st.insLen ?? insulatorRange(st.defId, st.voltage)!.std : null,
         heading: st.rotation,
         angle,

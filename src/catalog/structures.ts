@@ -629,6 +629,12 @@ export function modelOf(st: { defId: string; voltage: VoltageId; insLen?: number
   return getModel(st.defId, st.voltage, st.insLen);
 }
 
+type Sized = { defId: string; voltage: VoltageId; insLen?: number; heightM?: number };
+/** Total height above ground (m): the one entered for this structure, else the catalog's. */
+export const structureHeight = (st: Sized) => st.heightM ?? modelOf(st).height;
+/** How much taller or shorter than its catalog model a line structure stands. */
+export const heightScale = (st: Sized) => (st.heightM && DEF_BY_ID[st.defId].role === 'line' ? st.heightM / modelOf(st).height : 1);
+
 /** Standard, minimum and maximum insulator length for a line structure (m); null for stations. */
 export function insulatorRange(defId: string, voltage: VoltageId): { std: number; min: number; max: number } | null {
   const def = DEF_BY_ID[defId];

@@ -19,6 +19,21 @@ export interface Structure {
   insLen?: number;
   /** Name given by the user; omitted = the automatic number (T-001 …). */
   name?: string;
+  /** Type code on the drawings, e.g. "SC-C-BB+BLE"; omitted = the catalog type's name. */
+  typeCode?: string;
+  /** Total height above ground (m); omitted = the catalog height. */
+  heightM?: number;
+  /** Heights above ground where the wires attach (m); omitted = from the catalog model. */
+  attach?: AttachHeights;
+  /** Surveyed ground elevation and where it was taken. It stops applying when the structure moves away. */
+  survey?: { z: number; lng: number; lat: number };
+}
+
+export interface AttachHeights {
+  gw: number;
+  top: number;
+  mid: number;
+  low: number;
 }
 
 /** A Google Earth file shown on the map as-is (a reference drawing, not structures). */
@@ -48,6 +63,9 @@ export interface Span {
   slotsA: number[];
   slotsB: number[];
   builtAt: number;
+  /** This span's own catenary constants (m); omitted = the line's. */
+  C?: number;
+  gwC?: number;
 }
 
 export type Tool = 'select' | 'build' | 'connect' | 'route' | 'move' | 'bulldoze' | 'unstring' | 'ruler' | 'draw' | 'road';

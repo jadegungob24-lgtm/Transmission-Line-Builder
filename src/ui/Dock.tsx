@@ -5,6 +5,7 @@ import { structureTag, useStore } from '../core/store';
 import { hasElev, loadTerrain, pointsBetween, sampleTerrain } from '../core/terrain';
 import type { Selection, Span, Structure } from '../core/types';
 import { angleRemark } from '../network/connectivity';
+import { alongSpan, findCrossings, nearestOnSpan, SNAP_M } from '../network/crossings';
 import { chainage, computeProfile } from '../network/profile';
 import { findTowersInRow } from '../network/rowOverlap';
 import { runtime } from '../map/runtime';
@@ -134,6 +135,8 @@ function useChecks(): CheckItem[] {
   const net = useStore((s) => s.network);
   const minM = useStore((s) => s.env.rowMinCenterM);
   const { failed, busy } = useTerrain();
+  const crossings = useStore((s) => s.crossings);
+  const design = useStore((s) => s.design); // holds the smallest gaps allowed
   const low = useLowSpans();
   return useMemo(() => {
     const out: CheckItem[] = [];
@@ -154,6 +157,32 @@ function useChecks(): CheckItem[] {
         action: 'Show in profile', run: () => { showOnMap(sel); useStore.getState().set({ profileOf: sel }); },
       });
     }
+    const pairs = new Set<string>();
+    for (const c of findCrossings(structures, spans, crossings)) {
+      if (!c.low) continue;
+      if (c.manual === null) {
+        // two lines of the project are found once from each side
+        const pair = c.key.split('×').sort().join('×');
+        if (pairs.has(pair)) continue;
+        pairs.add(pair);
+      }
+      const sp = spans[c.span];
+      const sel: Selection = { kind: 'span', id: c.span };
+      out.push({
+        key: `cross-${c.key}`, what: `${structureTag(structures[sp.a])} – ${structureTag(structures[sp.b])}: ${c.gap.toFixed(2)} m from the ${c.kv} kV line`,
+        detail: `Below the ${c.min} m minimum, ${chainage(alongSpan(c, sp, structures, sp.a))} from the first structure. Measured to the ${c.gw?.gap === c.gap ? 'OPGW' : 'conductor'}.`,
+        action: 'Show in profile', run: () => { showOnMap(sel); useStore.getState().set({ profileOf: sel }); },
+      });
+    }
+    const built = Object.values(spans).filter((sp) => structures[sp.a] && structures[sp.b]);
+    for (const c of Object.values(crossings)) {
+      if (built.some((sp) => nearestOnSpan(structures[sp.a], structures[sp.b], c).d <= SNAP_M)) continue;
+      out.push({
+        key: `off-${c.id}`, what: `${c.kv} kV line crossing is not on any line`,
+        detail: `${c.note ? `${c.note}. ` : ''}It is more than ${SNAP_M} m from every span, so its gap is not checked.`,
+        action: 'Remove', run: () => { if (confirm(`Remove the ${c.kv} kV line crossing${c.note ? ` "${c.note}"` : ''}?`)) useStore.getState().removeCrossing(c.id); },
+      });
+    }
     for (const [id, a] of Object.entries(net.angleWarnings)) {
       const st = structures[id];
       if (!st) continue;
@@ -169,13 +198,13 @@ function useChecks(): CheckItem[] {
       });
     }
     return out;
-  }, [structures, spans, net, minM, low, failed, busy]);
+  }, [structures, spans, crossings, design, net, minM, low, failed, busy]);
 }
 
 function ChecksPanel({ checks }: { checks: CheckItem[] }) {
   const empty = useStore((s) => !Object.keys(s.structures).length);
   if (!checks.length) {
-    return <p className="dock-empty">{empty ? 'Nothing to check yet. Structures and spans are checked as you build.' : 'No problems found. Elevations, ground clearance, line angles and right-of-way are checked as you build.'}</p>;
+    return <p className="dock-empty">{empty ? 'Nothing to check yet. Structures and spans are checked as you build.' : 'No problems found. Elevations, ground clearance, line crossings, line angles and right-of-way are checked as you build.'}</p>;
   }
   return (
     <div className="checks">
@@ -187,7 +216,7 @@ function ChecksPanel({ checks }: { checks: CheckItem[] }) {
           <button onClick={c.run}>{c.action}</button>
         </div>
       ))}
-      <p className="muted small">Clearance is checked at everyday tension, not at maximum conductor temperature. Use it to spot problems, not to approve a design.</p>
+      <p className="muted small">Clearance is checked with the project's line settings, or at everyday tension if none are entered. Use it to spot problems, not to approve a design.</p>
     </div>
   );
 }

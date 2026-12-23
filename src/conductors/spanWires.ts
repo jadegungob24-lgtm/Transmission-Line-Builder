@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { modelOf } from '../catalog/structures';
+import { heightScale, modelOf } from '../catalog/structures';
 import { VOLTAGES } from '../catalog/voltages';
-import { enuOffset, LL } from '../core/geo';
+import { distanceM, enuOffset, LL } from '../core/geo';
+import { conductorC, earthWireC } from '../core/lineDesign';
 import type { Span, Structure } from '../core/types';
 import { catSag, catZ, makeCatenary, maxSag } from './catenary';
 
@@ -17,6 +18,8 @@ export interface Wire {
   /** 0 = phase conductor, 1 = ground wire / OPGW. */
   kind: 0 | 1;
   C: number;
+  /** Horizontal length on the ground (m); the offsets above are in the map's frame. */
+  len: number;
 }
 
 export interface SpanLayout {
@@ -61,9 +64,21 @@ export function endAttachments(S: Structure, towards: LL, slots: number[]) {
     flip = e * Math.sin(b) + n * Math.cos(b) >= 0 ? 1 : -1;
   }
   const idx = m.exclusive ? slots : m.circuits.map((_, i) => i);
+  // heights entered for this structure replace the model's, highest phase first
+  const kz = heightScale(S);
+  const h = S.attach;
+  const place = (p: THREE.Vector3, z: number | undefined) => {
+    const q = toENU(S, p, flip);
+    q.z = z ?? q.z * kz;
+    return q;
+  };
   return {
-    circuits: idx.map((i) => m.circuits[i].map((p) => toENU(S, p, flip))),
-    gws: (m.exclusive ? slots.map((i) => m.groundWires[i]) : m.groundWires).map((p) => toENU(S, p, flip)),
+    circuits: idx.map((i) => {
+      const c = m.circuits[i];
+      const order = c.map((_, k) => k).sort((a, b) => c[b].z - c[a].z);
+      return c.map((p, k) => place(p, h && [h.top, h.mid, h.low][order.indexOf(k)]));
+    }),
+    gws: (m.exclusive ? slots.map((i) => m.groundWires[i]) : m.groundWires).map((p) => place(p, h?.gw)),
     exclusive: m.exclusive,
   };
 }
@@ -83,6 +98,11 @@ export function layoutSpan(span: Span, A: Structure, B: Structure): SpanLayout {
   const cB = eb.circuits.map((c) => c.map((p) => p.clone().add(off)));
   const gB = eb.gws.map((p) => p.clone().add(off));
   const slack = ea.exclusive || eb.exclusive ? 0.4 : 1;
+  const C = span.C ?? conductorC(span.voltage) * slack;
+  const gwC = span.gwC ?? earthWireC(span.voltage) * slack;
+  const onGround = distanceM(A, B) / length;
+  const wire = (a: THREE.Vector3, b: THREE.Vector3, kind: 0 | 1): Wire =>
+    ({ a, b, kind, C: kind ? gwC : C, len: (Math.hypot(b.x - a.x, b.y - a.y) || 1) * onGround });
 
   const wires: Wire[] = [];
   const n = Math.min(ea.circuits.length, cB.length);
@@ -133,7 +153,7 @@ export function layoutSpan(span: Span, A: Structure, B: Structure): SpanLayout {
       for (let i = 0; i < 3; i++) {
         for (const [bl, bz] of bundleOffsets) {
           const o = new THREE.Vector3(px * bl, py * bl, bz);
-          const w: Wire = { a: A3[i].clone().add(o), b: B3[bp[i]].clone().add(o), kind: 0, C: v.catenaryC * slack };
+          const w = wire(A3[i].clone().add(o), B3[bp[i]].clone().add(o), 0);
           wires.push(w);
           if (!lowest || w.a.z + w.b.z < lowest.a.z + lowest.b.z) lowest = w;
         }
@@ -156,21 +176,19 @@ export function layoutSpan(span: Span, A: Structure, B: Structure): SpanLayout {
         }
       }
     }
-    if (bg) for (let k = 0; k < ng; k++) wires.push({ a: ea.gws[bg.a[k]].clone(), b: gB[bg.b[k]].clone(), kind: 1, C: v.catenaryC * 1.2 * slack });
+    if (bg) for (let k = 0; k < ng; k++) wires.push(wire(ea.gws[bg.a[k]].clone(), gB[bg.b[k]].clone(), 1));
   }
 
   let sag = 0;
   if (lowest) {
-    const L = Math.hypot(lowest.b.x - lowest.a.x, lowest.b.y - lowest.a.y) || 1;
-    sag = maxSag(makeCatenary(L, lowest.a.z, lowest.b.z, lowest.C));
+    sag = maxSag(makeCatenary(lowest.len, lowest.a.z, lowest.b.z, lowest.C));
   }
   return { wires, length, dE, dN, dz, sag, circuits: n, lowest };
 }
 
 /** Height (relative to A's base) of a wire at fraction t of the span. */
 export function wireHeightAt(w: Wire, t: number): number {
-  const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1;
-  return catZ(makeCatenary(L, w.a.z, w.b.z, w.C), L * t);
+  return catZ(makeCatenary(w.len, w.a.z, w.b.z, w.C), w.len * t);
 }
 
 const SIDES = 3;

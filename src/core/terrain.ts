@@ -17,8 +17,25 @@ const PARALLEL = 8;
 const tiles = new Map<string, Float32Array>();
 const pending = new Map<string, Promise<boolean>>();
 
+/** The surveyed elevation, while the structure still stands where it was taken. */
+export const surveyedElev = (st: Structure): number | null =>
+  (st.survey && Math.abs(st.survey.lng - st.lng) < 1e-7 && Math.abs(st.survey.lat - st.lat) < 1e-7 ? st.survey.z || 0.001 : null);
+
 /** A stored elevation of exactly 0 means "not read yet". */
 export const hasElev = (st: Structure) => st.elev !== 0;
+
+/**
+ * Where a structure's ground was surveyed, the terrain model beside it can be metres off.
+ * This is what to add to the terrain between two structures so it meets the surveyed ground
+ * at both ends; 0 when neither was surveyed. `demA` / `demB` = the terrain at the ends.
+ */
+export function surveyShift(A: Structure, B: Structure, demA: number | null, demB: number | null): (t: number) => number {
+  const zA = surveyedElev(A);
+  const zB = surveyedElev(B);
+  const a = zA != null && demA != null ? zA - demA : 0;
+  const b = zB != null && demB != null ? zB - demB : 0;
+  return (t) => a + (b - a) * t;
+}
 
 /** Position in tile pixels at zoom Z. */
 function pixel(p: LL): [number, number] {

@@ -64,6 +64,9 @@ src/
   conductors/spanWires.ts   attachment matching (circuits, phases, bundles, OPGW) + tube geometry
   conductors/wireMaterial.ts shader: wind sway, energised glow, power-flow pulses, stringing animation
   network/connectivity.ts   graph search: energised lines, circuit-km, angle checks
+  network/profile.ts        plan and profile of a line: ground, wires, clearance, chainage
+  network/crossings.ts      gaps to other lines, entered by hand or found within the project
+  core/lineDesign.ts        line settings: catenary constants, clearances, smallest crossing gaps
   map/MapView.tsx           map, terrain, sky/fog, weather styling, 2D overview layers
   map/navigation.ts         Google Earth–style camera: shift-drag orbit, fly-to, keyboard, eye altitude
   map/sceneLayer.ts         Three.js layer: meshes, LOD, shadows, clouds, picking
@@ -176,11 +179,28 @@ number.
 several, then rotate, set insulator length, auto-orient or demolish them together.
 
 **Plan & profile:** from any tower, pole or span, a drawing of the whole line:
-ground profile, every structure, the sagging lowest conductor and earth wire of
-each span, the clearance target (spans below it in red), chainage, and a
-straightened plan strip with deflection angles and span lengths. Hover for
-elevations and clearance while a live marker follows the same place on the map,
-click to bring that place into view or a structure to select it, download as SVG.
+ground profile, every structure, all the wires of each span and the clearance line
+below the lowest conductor (spans too close to the ground in red). The grid is
+20 m × 2 m, coarser when zoomed out; pick a horizontal scale or fit the whole line to
+the width. A data block per structure gives its station, coordinates, height, elevation
+and line angle. Under the profile runs a satellite map strip, or a straightened plan
+with deflection angles and span lengths. Hover for elevations and clearance while a live
+marker follows the same place on the map. The drawing can also be laid out on A3 sheets
+with a title block and printed to PDF from the browser.
+
+**Line settings:** the values from your sag-tension design, saved with the project:
+catenary constants of the conductor and OPGW, the ground clearance to keep, and the
+smallest gap allowed to crossing lines. Anything left out uses the standard value of the
+voltage class. Structure heights and surveyed ground elevations can be entered too; the
+ground between surveyed structures is adjusted to meet them.
+
+**Line crossings:** enter another line that yours passes under or over, by its voltage,
+its place along the line and the height of its wire. The profile shows the gap to the
+OPGW and the conductor, the map marks the place, and Checks lists every gap below the
+minimum. Lines of the same project that cross each other are found automatically.
+
+**Lengths and angles** are computed on the WGS 84 ellipsoid. Before, north-south
+distances read up to 0.7% long, so lengths in older projects may change slightly.
 
 **Projects & tower schedule:** each project is its own network, saved in the
 browser (new / open / rename / delete from the title bar). Every structure gets a

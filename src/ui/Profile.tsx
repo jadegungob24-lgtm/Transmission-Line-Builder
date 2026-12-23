@@ -5,6 +5,7 @@ import { loadTerrain, pointsBetween, sampleTerrain } from '../core/terrain';
 import type { Selection } from '../core/types';
 import { setProbe } from '../map/profileProbe';
 import { runtime } from '../map/runtime';
+import { useLayout } from './layout';
 import { chainage, computeProfile, lineRoute, Profile, ProfilePoint, ProfileSpan } from '../network/profile';
 
 // Plan & profile panel: the ground profile along the whole line with every
@@ -75,7 +76,8 @@ export function ProfilePanel() {
     const b = map.getBounds();
     const inView = pts.every((p) => b.contains([p.lng, p.lat])) && map.getZoom() >= 11;
     void readGround();
-    if (inView) return;
+    // leave the camera alone while the map or this panel is out of sight
+    if (inView || useLayout.getState().full || !box.current?.offsetParent) return;
     runtime.nav?.interrupt();
     map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 50, maxZoom: 16, duration: 900 });
   }, [routeKey]); // eslint-disable-line react-hooks/exhaustive-deps

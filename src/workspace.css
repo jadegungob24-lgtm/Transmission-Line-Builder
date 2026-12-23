@@ -39,8 +39,10 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 
 .app { display: flex; flex-direction: column; background: var(--bg); }
 .work { flex: 1; min-height: 0; display: flex; position: relative; }
-.centre { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.centre { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
 .stage { flex: 1; min-height: 0; position: relative; overflow: hidden; background: #0c2236; }
+/* another view is on top: the map keeps its size and camera underneath */
+.stage.covered, .stage.covered * { visibility: hidden !important; }
 .only-narrow { display: none !important; }
 
 /* title bar */
@@ -118,6 +120,19 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .rmenu b { display: block; font-weight: 600; }
 .rmenu small { color: var(--muted); font-size: 11.5px; line-height: 1.35; }
 
+/* view tabs */
+.vtabs { height: 28px; flex: none; display: flex; align-items: stretch; background: var(--head); border-bottom: 1px solid var(--line); padding: 0 8px; }
+.vtabs-list { flex: 1; min-width: 0; display: flex; overflow-x: auto; scrollbar-width: none; }
+.vtab { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 14px 0 10px; background: none; border: 0; border-right: 1px solid var(--line); color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.vtab:first-child { border-left: 1px solid var(--line); }
+.vtab:hover { color: var(--text); background: var(--wash); }
+.vtab.on { background: var(--bg); color: var(--text); font-weight: 600; box-shadow: inset 0 2px 0 var(--accent), 0 1px 0 var(--bg); }
+.vtab:focus-visible { outline-offset: -3px; }
+.vtab-icon { width: 16px; height: 16px; flex: none; }
+.vtab.on .vtab-icon { color: var(--accent); }
+.vtabs-with { flex: none; align-self: center; margin-left: 8px; padding: 2px 9px; font-size: 12px; background: var(--bg2); border: 1px solid var(--line); border-radius: 3px; white-space: nowrap; }
+.vtabs-with:hover { border-color: var(--accent); }
+
 /* side panels */
 .left, .right { flex: none; position: relative; display: flex; flex-direction: column; background: var(--bg); max-width: 36vw; }
 .left { width: var(--side-w, 190px); border-right: 1px solid var(--line); }
@@ -160,6 +175,7 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 
 /* bottom dock */
 .dock { flex: none; position: relative; display: flex; flex-direction: column; background: var(--bg); border-top: 1px solid var(--line); }
+.dock.full { position: absolute; inset: 0; z-index: 7; border-top: 0; }
 .dock-grip { position: absolute; top: -4px; left: 0; right: 0; height: 8px; cursor: ns-resize; z-index: 3; touch-action: none; }
 .dock-grip:hover, .dock-grip:focus-visible { background: var(--accent); opacity: 0.5; outline: none; }
 .dock-tabs { height: 30px; flex: none; display: flex; justify-content: space-between; background: var(--head); border-bottom: 1px solid var(--line); }
@@ -182,6 +198,8 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .schedule > .small { margin: 0 10px 6px; }
 .schedule .crs-warn { margin: 0 10px 6px; }
 .schedule .schedule-scroll { flex: 1; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+/* the heading stays above the names while scrolling */
+.schedule th { z-index: 1; }
 .schedule .crs-pick { margin: 0; }
 .crs-select { max-width: 270px; font-size: 12px; padding: 4px; }
 .rgroup .crs-select { align-self: center; }

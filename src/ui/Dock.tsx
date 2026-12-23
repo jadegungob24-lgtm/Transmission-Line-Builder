@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEF_BY_ID } from '../catalog/structures';
 import { fillElevations, useTerrain } from '../core/elevations';
 import { structureTag, useStore } from '../core/store';
@@ -8,14 +8,19 @@ import { angleRemark } from '../network/connectivity';
 import { chainage, computeProfile } from '../network/profile';
 import { findTowersInRow } from '../network/rowOverlap';
 import { runtime } from '../map/runtime';
-import { clampDock, DockTab, setLayout, useLayout } from './layout';
+import { clampDock, DockTab, setLayout, showMap, useLayout } from './layout';
 import { ProfilePanel } from './Profile';
 import { SchedulePanel } from './Schedule';
 
-// The bottom dock: tower schedule, plan and profile, and the design checks.
+// The bottom dock: tower schedule, plan and profile, and the design checks. The same
+// panel fills the workspace when it is opened from the view tabs.
 
 export function Dock() {
-  const { dock, dockTab, dockH } = useLayout();
+  const { dock, dockTab, dockH, full } = useLayout();
+  const showing = full ?? (dock ? dockTab : null);
+  // a panel stays loaded once opened, so its place and unsaved entries survive a change of view
+  const opened = useRef(new Set<DockTab>());
+  if (showing) opened.current.add(showing);
   const checks = useChecks();
   const tabs: { id: DockTab; label: string }[] = [
     { id: 'schedule', label: 'Tower schedule' },
@@ -32,15 +37,15 @@ export function Dock() {
     window.addEventListener('pointerup', up);
   };
   return (
-    <section className={`dock${dock ? '' : ' shut'}`} style={dock ? { height: dockH } : undefined} aria-label="Schedule, profile and checks">
-      {dock && (
+    <section className={`dock${full ? ' full' : dock ? '' : ' shut'}`} style={dock && !full ? { height: dockH } : undefined} aria-label="Schedule, profile and checks">
+      {dock && !full && (
         <div className="dock-grip" role="separator" aria-orientation="horizontal" aria-label="Resize the panel" tabIndex={0} onPointerDown={drag}
           onKeyDown={(e) => {
             const d = e.key === 'ArrowUp' ? 20 : e.key === 'ArrowDown' ? -20 : 0;
             if (d) { e.preventDefault(); e.stopPropagation(); setLayout({ dockH: clampDock(dockH + d) }); }
           }} />
       )}
-      <div className="dock-tabs">
+      <div className="dock-tabs" hidden={!!full}>
         <div role="tablist" aria-label="Bottom panel">
           {tabs.map((t) => {
             const on = dock && dockTab === t.id;
@@ -54,13 +59,13 @@ export function Dock() {
         </div>
         <button className="dock-shut" onClick={() => setLayout({ dock: !dock })} title={dock ? 'Hide this panel' : 'Show this panel'} aria-label={dock ? 'Hide the bottom panel' : 'Show the bottom panel'}>{dock ? '▾' : '▴'}</button>
       </div>
-      {dock && (
-        <div className="dock-body">
-          {dockTab === 'schedule' && <SchedulePanel />}
-          {dockTab === 'profile' && <ProfilePanel />}
-          {dockTab === 'checks' && <ChecksPanel checks={checks} />}
+      {tabs.map((t) => opened.current.has(t.id) && (
+        <div key={t.id} className="dock-body" hidden={showing !== t.id}>
+          {t.id === 'schedule' && <SchedulePanel />}
+          {t.id === 'profile' && <ProfilePanel />}
+          {t.id === 'checks' && <ChecksPanel checks={checks} />}
         </div>
-      )}
+      ))}
     </section>
   );
 }
@@ -154,13 +159,13 @@ function useChecks(): CheckItem[] {
       if (!st) continue;
       out.push({
         key: `ang-${id}`, what: `${structureTag(st)}: line angle ${a.toFixed(1)}°`, detail: `${DEF_BY_ID[st.defId].short}. ${angleRemark(st, a) ?? ''}`,
-        action: 'Show on map', run: () => showOnMap({ kind: 'structure', id }),
+        action: 'Show on map', run: () => { showMap(); showOnMap({ kind: 'structure', id }); },
       });
     }
     for (const h of findTowersInRow(spans, structures, minM)) {
       out.push({
         key: `row-${h.structure}`, what: h.text, detail: minM > 0 ? `Tower centres must be at least ${minM} m from another line.` : "The tower stands inside the other line's right-of-way.",
-        action: 'Show on map', run: () => showOnMap({ kind: 'structure', id: h.structure }),
+        action: 'Show on map', run: () => { showMap(); showOnMap({ kind: 'structure', id: h.structure }); },
       });
     }
     return out;

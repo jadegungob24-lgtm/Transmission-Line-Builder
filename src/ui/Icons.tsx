@@ -99,6 +99,7 @@ export function ToolIcon({ name }: { name: string }) {
     redo: <path d="M32 10 L41 19 L32 28 M41 19 H19 A10 10 0 0 0 19 39 H30" />,
     layers: <path d="M24 7 L43 17 L24 27 L5 17 Z M5 25 L24 35 L43 25 M5 32 L24 42 L43 32" />,
     props: <path d="M6 12 H28 M36 12 H42 M32 7 V17 M6 24 H12 M20 24 H42 M16 19 V29 M6 36 H26 M34 36 H42 M30 31 V41" />,
+    check: <path d="M7 25 L18 36 L41 12" />,
     north: <path d="M24 4 L32 40 L24 33 L16 40 Z" />,
   };
   return <svg viewBox="0 0 48 48" width="100%" height="100%"><g {...S} strokeWidth={2.4}>{p[name]}</g></svg>;

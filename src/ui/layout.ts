@@ -9,6 +9,7 @@ import { STRINGING_TOOL_IDS } from './stringingTools';
 export type Theme = 'system' | 'light' | 'dark';
 export type RibbonTab = 'project' | 'build' | 'stringing' | 'roads' | 'measure' | 'view' | 'export';
 export type DockTab = 'schedule' | 'profile' | 'checks';
+export type MapViewId = 'plan' | '3d';
 
 interface Layout {
   theme: Theme;
@@ -17,6 +18,10 @@ interface Layout {
   right: boolean;
   dock: boolean;
   dockTab: DockTab;
+  /** Which map view tab is current; map/views.ts keeps it in step with the camera. */
+  mapView: MapViewId;
+  /** A panel filling the workspace as its own view tab; null = the map is showing. */
+  full: DockTab | null;
   dockH: number;
   /** Side panel widths (px) once resized; null = the standard width. */
   leftW: number | null;
@@ -41,7 +46,7 @@ function load(): Layout {
   const wide = !isNarrow();
   const base: Layout = {
     theme: 'dark', tab: 'build', left: wide, right: wide, dock: false,
-    dockTab: 'schedule', dockH: 250, leftW: null, rightW: null, settings: false,
+    dockTab: 'schedule', mapView: 'plan', full: null, dockH: 250, leftW: null, rightW: null, settings: false,
   };
   try {
     const d = JSON.parse(localStorage.getItem(KEY) ?? '{}');
@@ -81,6 +86,11 @@ window.matchMedia(`(max-width: ${NARROW - 1}px)`).addEventListener('change', () 
   setLayout({ left, right, dock });
 });
 
+/** Bring the map back when another view covers it. */
+export const showMap = () => { if (useLayout.getState().full) setLayout({ full: null }); };
+/** Open a panel: as a full view when one is already showing, else below the map. */
+export const openPanel = (t: DockTab) => setLayout(useLayout.getState().full ? { full: t } : { dock: true, dockTab: t });
+
 /** Open a dock tab (or close the dock when that tab is already showing). */
 export function toggleDock(t: DockTab) {
   const s = useLayout.getState();
@@ -96,7 +106,9 @@ useStore.subscribe((s, p) => {
     else if (s.tool === 'road') setLayout({ tab: 'roads' });
     else if (s.tool === 'ruler' || s.tool === 'draw') setLayout({ tab: 'measure' });
   }
-  if (s.profileOf && s.profileOf !== p.profileOf) setLayout({ dock: true, dockTab: 'profile' });
+  // tools that work on the map bring the map back
+  if (s.tool !== 'select' && (s.tool !== p.tool || (s.buildDefId && s.buildDefId !== p.buildDefId))) showMap();
+  if (s.profileOf && s.profileOf !== p.profileOf) openPanel('profile');
   // on a small screen the properties slide in when something is picked, and away after
   if (isNarrow() && s.selected !== p.selected) setLayout({ right: s.selected != null, ...(s.selected ? { left: false } : {}) });
 });

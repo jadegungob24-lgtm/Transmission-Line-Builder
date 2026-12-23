@@ -6,7 +6,7 @@ import { redo, undo, useHud, useStore } from '../core/store';
 import { hasElev } from '../core/terrain';
 import { runtime } from '../map/runtime';
 import { ToolIcon } from './Icons';
-import { isDark, setLayout, useLayout } from './layout';
+import { isDark, openPanel, setLayout, useLayout } from './layout';
 import { OverlayList, Row, RowOverlapWarning, RowTriggerInput, Toggle } from './Panels';
 import { ProjectMenu } from './Projects';
 import { Search } from './Search';
@@ -106,7 +106,7 @@ export function StatusBar() {
       <span className="sb-more">Tilt {Math.round(h.pitch)}°</span>
       {ex !== 1 && <span className="sb-more">Terrain drawn ×{ex}</span>}
       <span className="tb-gap" />
-      {busy ? <span>Reading ground elevations…</span> : missing > 0 && <button className="sb-warn" onClick={() => setLayout({ dock: true, dockTab: 'checks' })}>{missing} without ground elevation</button>}
+      {busy ? <span>Reading ground elevations…</span> : missing > 0 && <button className="sb-warn" onClick={() => openPanel('checks')}>{missing} without ground elevation</button>}
       {tool !== 'select' && <span className="sb-more">Right-click or Esc to cancel</span>}
       <span><i className="cl-dot" style={{ background: VOLTAGES[voltage].color }} />{VOLTAGES[voltage].label}</span>
     </footer>

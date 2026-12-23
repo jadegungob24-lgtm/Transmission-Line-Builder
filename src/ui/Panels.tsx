@@ -12,7 +12,7 @@ import { angleRemark, lineAngle, neighbours } from '../network/connectivity';
 import { findTowersInRow } from '../network/rowOverlap';
 import { runtime } from '../map/runtime';
 import { backupJson, clearMap, restoreJson } from './actions';
-import { setLayout, Theme, useLayout } from './layout';
+import { setLayout, showMap, Theme, useLayout } from './layout';
 import { Modal } from './Modal';
 import { flyToBounds, openKmlImport } from './ImportDialog';
 
@@ -346,7 +346,7 @@ export function RowOverlapWarning() {
         <button key={o.structure} className="link" onClick={() => {
           const st = useStore.getState().structures[o.structure];
           useStore.getState().set({ selected: { kind: 'structure', id: o.structure }, multi: [] });
-          if (st) { runtime.nav?.interrupt(); runtime.map?.easeTo({ center: [st.lng, st.lat], zoom: Math.max(runtime.map.getZoom(), 16), duration: 800 }); }
+          if (st) { showMap(); runtime.nav?.interrupt(); runtime.map?.easeTo({ center: [st.lng, st.lat], zoom: Math.max(runtime.map.getZoom(), 16), duration: 800 }); }
         }} title="Select and fly to it">{o.text}</button>
       ))}
       {hits.length > 5 && <span className="small muted">… and {hits.length - 5} more</span>}

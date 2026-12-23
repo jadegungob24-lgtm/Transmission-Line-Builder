@@ -6,11 +6,12 @@ import { CRS_LIST, CrsId } from '../core/crs';
 import { ROAD_CLASSES, ROAD_STYLE } from '../core/roads';
 import { useStore } from '../core/store';
 import { flyHome } from '../map/navigation';
-import { runtime, setView } from '../map/runtime';
+import { runtime } from '../map/runtime';
+import { setView } from '../map/views';
 import { backupJson, clearMap, restoreJson, runExport } from './actions';
 import { StructureIcon, ToolIcon } from './Icons';
 import { openKmlImport } from './ImportDialog';
-import { isDark, RibbonTab, setLayout, useLayout } from './layout';
+import { isDark, RibbonTab, setLayout, showMap, useLayout } from './layout';
 import { isStringingActive, startStringingTool, STRINGING_TOOLS } from './stringingTools';
 
 // The ribbon: every tool, grouped by task. One tab is shown at a time.
@@ -354,7 +355,7 @@ function ViewTab() {
         <Tool icon={<ToolIcon name="top" />} label="Top" title="Look straight down (1)" onClick={() => setView('top')} />
         <Tool icon={<ToolIcon name="iso" />} label="3D" title="Oblique 3D view (2)" onClick={() => setView('iso')} />
         <Tool icon={<ToolIcon name="ground" />} label="Ground" title="Ground-level view (3)" onClick={() => setView('ground')} />
-        <Tool icon={<ToolIcon name="fit" />} label="Fit line" title="Fit the whole network in view" onClick={() => { runtime.nav?.forgetReturn(); if (runtime.map) flyHome(runtime.map); }} />
+        <Tool icon={<ToolIcon name="fit" />} label="Fit line" title="Fit the whole network in view" onClick={() => { showMap(); runtime.nav?.forgetReturn(); if (runtime.map) flyHome(runtime.map); }} />
       </Group>
       <Group label="Base map">
         <div className="rchecks">
@@ -384,7 +385,7 @@ function ViewTab() {
         <div className="rchecks">
           <Check label="Left panel" v={left} on={(v) => setLayout({ left: v })} />
           <Check label="Properties" v={right} on={(v) => setLayout({ right: v })} />
-          <Check label="Bottom panel" v={dock} on={(v) => setLayout({ dock: v })} />
+          <Check label="Bottom panel" v={dock} on={(v) => setLayout({ dock: v, full: null })} />
         </div>
       </Group>
       <Group label="Theme">

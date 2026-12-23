@@ -265,10 +265,8 @@ export function resetTilt(map: MLMap) {
   map.easeTo({ pitch: 0, duration: 600 });
 }
 
-/** Top-down ↔ oblique view about the screen centre, keeping the heading. */
-export function toggle3D(map: MLMap) {
-  map.easeTo({ pitch: map.getPitch() > 5 ? 0 : OBLIQUE_PITCH, duration: 800 });
-}
+/** Flying somewhere from the 3D view keeps its angle; from the plan view it arrives north-up. */
+export const viewAngle = (map: MLMap) => (map.getPitch() > 5 ? { bearing: map.getBearing(), pitch: map.getPitch() } : DEFAULT_VIEW);
 
 /** ⌂: fit the whole network you've built (or the whole country if it's empty). */
 export function flyHome(map: MLMap) {
@@ -283,14 +281,16 @@ export function flyHome(map: MLMap) {
     w = Math.min(w, p.lng); e = Math.max(e, p.lng);
     s = Math.min(s, p.lat); n = Math.max(n, p.lat);
   }
-  const cam = map.cameraForBounds([[w, s], [e, n]], { padding: 50, maxZoom: 15, bearing: 0 });
-  if (cam) map.flyTo({ ...cam, ...DEFAULT_VIEW, duration: 1600, essential: true });
+  const angle = viewAngle(map);
+  const cam = map.cameraForBounds([[w, s], [e, n]], { padding: 50, maxZoom: 15, bearing: angle.bearing });
+  if (cam) map.flyTo({ ...cam, ...angle, duration: 1600, essential: true });
 }
 
 export function flyToBounds(map: MLMap, west: number, south: number, east: number, north: number) {
-  const cam = map.cameraForBounds([[west, south], [east, north]], { padding: 50, maxZoom: 16, bearing: 0 });
+  const angle = viewAngle(map);
+  const cam = map.cameraForBounds([[west, south], [east, north]], { padding: 50, maxZoom: 16, bearing: angle.bearing });
   if (!cam) return;
-  map.flyTo({ ...cam, ...DEFAULT_VIEW, duration: 2600, essential: true });
+  map.flyTo({ ...cam, ...angle, duration: 2600, essential: true });
 }
 
 function fovRad(map: MLMap) {

@@ -1,0 +1,260 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { VoltageId, VOLTAGES } from '../catalog/voltages';
+import type { WireConstants } from '../core/lineDesign';
+import { RefBy, SagCase, SagDesign, sagTable } from '../core/sagTension';
+import { useStore } from '../core/store';
+import type { Profile } from '../network/profile';
+import { hasOwn, lineSections, usableConstants } from '../network/sections';
+import { Modal } from './Modal';
+import { CaseKey, readExpansion, readSag, SagDraft, whyImpossible, WireDraft, WireId, WireKey } from './sagDraft';
+import './lineSettings.css';
+import './sagTension.css';
+
+// Works the catenary constants out from wire data and one known tension. What is typed
+// is kept by the Line settings window, which also saves the result: this window only
+// hands it over.
+
+/** What the window hands to Line settings. */
+export interface SagUse {
+  design: SagDesign;
+  /** One set for the line. */
+  line?: WireConstants;
+  /** By section: the constants of each span. */
+  spans?: Record<string, WireConstants>;
+}
+
+const WIRE_NAME: Record<WireId, string> = { cond: 'Conductor', gw: 'OPGW' };
+const WIRE_COLS: { key: WireKey; label: string; hint?: string }[] = [
+  { key: 'area', label: 'Area (mm²)' }, { key: 'dia', label: 'Diameter (mm)' }, { key: 'weight', label: 'Weight (kg/m)' },
+  { key: 'modulus', label: 'Modulus (kg/mm²)' }, { key: 'expansion', label: 'Expansion (per °C)', hint: 'e.g. 1e-5 or 10' }, { key: 'strength', label: 'Rated strength (kg)' },
+];
+const REF_LABEL: Record<RefBy, string> = { kg: 'Horizontal tension (kg)', pct: '% of rated strength', C: 'Constant H/w (m)' };
+const CASES: { key: CaseKey; label: string; title?: string }[] = [
+  { key: 'span', label: 'Basic span (m)', title: 'Ruling span the known tension belongs to' },
+  { key: 'refT', label: 'Known tension at (°C)', title: 'Temperature of the known tension, without wind' },
+  { key: 'hotT', label: 'Hot (°C)' }, { key: 'everydayT', label: 'Everyday (°C)' }, { key: 'coldT', label: 'Cold (°C)' },
+  { key: 'wind', label: 'Wind pressure (kg/m²)', title: 'Pressure on the wires, already reduced by any span factor. 0 = no wind' },
+  { key: 'windT', label: 'Wind at (°C)', title: 'Temperature of the wind case' },
+  { key: 'creep', label: 'Permanent stretch (°C)', title: 'Added to the hot and everyday temperatures. 0 = none' },
+];
+const CASE_LABEL: Record<SagCase, string> = { hot: 'Hot', everyday: 'Everyday', cold: 'Cold', wind: 'Wind' };
+const whole = (n: number) => Math.round(n).toLocaleString('en-US');
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+function Results({ id, d }: { id: WireId; d: SagDesign | null }) {
+  const rows = useMemo(() => d && sagTable(d, d.cond), [d]);
+  if (!d) return <p className="muted small">{WIRE_NAME[id]}: the results show here once its data, the known tension and the conditions are filled in.</p>;
+  if (!rows || !usableConstants(d)) return <p className="bad small" role="status">{WIRE_NAME[id]}: {whyImpossible(d.cond, d.span)}</p>;
+  return (
+    <>
+      <div className="ls-scroll">
+        <table className="st-table">
+          <caption>{WIRE_NAME[id]}{d.cond.name ? `, ${d.cond.name}` : ''}</caption>
+          <thead>
+            <tr>
+              <th scope="col" className="ls-name">Case</th>
+              <th scope="col" className="r">Temp. (°C)</th>
+              <th scope="col" className="r">Horizontal (kg)</th>
+              <th scope="col" className="r">Largest (kg)</th>
+              <th scope="col" className="r">% of strength</th>
+              <th scope="col" className="r">Constant (m)</th>
+              <th scope="col" className="r">Sag (m)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.at}>
+                <th scope="row" className="ls-name">{CASE_LABEL[r.at]}</th>
+                <td className="r">{r.temp}</td>
+                <td className="r">{whole(r.H)}</td>
+                <td className="r">{whole(r.max)}</td>
+                <td className={r.pct > 100 ? 'r bad' : 'r'}>{r.pct.toFixed(1)}</td>
+                <td className="r">{r.C.toFixed(1)}</td>
+                <td className="r">{r.sag.toFixed(2)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {rows.some((r) => r.pct > 100) && <p className="ls-warn small" role="status">{WIRE_NAME[id]}: the largest tension is more than the rated strength.</p>}
+    </>
+  );
+}
+
+export function SagTension({ v, profile, draft, onDraft, onUse, onBack }: {
+  v: VoltageId; profile: Profile; draft: SagDraft; onDraft: (d: SagDraft) => void; onUse: (u: SagUse) => void; onBack: () => void;
+}) {
+  const allSpans = useStore((s) => s.spans);
+  const box = useRef<HTMLDivElement>(null);
+  const [by, setBy] = useState<'line' | 'section'>('line');
+  const [replace, setReplace] = useState(false);
+  /** Fields left once: a mistake is not pointed out while it is still being typed. */
+  const [left, setLeft] = useState<Record<string, true>>({});
+  const [tried, setTried] = useState(0);
+
+  const read = useMemo(() => readSag(draft), [draft]);
+  const d = read.design;
+  const line = useMemo(() => d && usableConstants(d), [d]);
+  const sections = useMemo(() => lineSections(profile, v).map((s) => ({ ...s, set: d && usableConstants(d, s.ruling) })), [profile, v, d]);
+  const own = sections.flatMap((s) => s.spans).filter((id) => hasOwn(allSpans[id], draft.withGw)).length;
+  const ownAll = Object.values(allSpans).filter((s) => s.voltage === v && hasOwn(s, draft.withGw)).length;
+  const label = VOLTAGES[v].label;
+  /** Why the first section that is not possible fails, and through which wire. */
+  const whyNot = () => {
+    const s = d && sections.find((q) => !q.set);
+    if (!s) return null;
+    const id: WireId = usableConstants({ ...d, gw: undefined }, s.ruling) ? 'gw' : 'cond';
+    return `${s.from} to ${s.to}, ${WIRE_NAME[id]}: ${whyImpossible(d[id]!, s.ruling)}`;
+  };
+
+  const stop = !d ? 'Fill in or correct the marked fields'
+    : by === 'line' ? (line ? '' : 'These values are not possible')
+      : sections.some((s) => !s.set) ? 'Some sections are not possible with these values'
+        : own > 0 && !replace ? 'Tick the box to replace the constants of those spans' : '';
+
+  useEffect(() => { if (tried) box.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(); }, [tried]);
+
+  const use = () => {
+    if (stop || !d) return setTried((n) => n + 1);
+    if (by === 'line') onUse({ design: d, line: line! });
+    else onUse({ design: d, spans: Object.fromEntries(sections.flatMap((s) => s.spans.map((id) => [id, s.set!]))) });
+  };
+
+  const error = (id: string, text: string) => (tried || (left[id] && text.trim()) ? read.errors[id] : undefined);
+  const input = (id: string, text: string, onText: (s: string) => void, hint?: string) => (
+    <input
+      inputMode="decimal" maxLength={14} value={text} placeholder={hint} aria-invalid={!!error(id, text)}
+      onChange={(e) => onText(e.target.value)} onBlur={() => setLeft((l) => (l[id] ? l : { ...l, [id]: true }))}
+    />
+  );
+  const caseField = ({ key, label: name, title }: (typeof CASES)[number]) => (
+    <label key={key} title={title}>
+      <span className="muted">{name}</span>
+      {input(key, draft.cases[key], (s) => onDraft({ ...draft, cases: { ...draft.cases, [key]: s } }))}
+      {error(key, draft.cases[key]) && <span className="bad">{error(key, draft.cases[key])}</span>}
+    </label>
+  );
+  const wireFields = (id: WireId) => {
+    const w = draft[id];
+    const put = (p: Partial<WireDraft>) => onDraft({ ...draft, [id]: { ...w, ...p } });
+    const expansion = readExpansion(w.expansion);
+    return (
+      <fieldset className="ls-fields">
+        <legend>{WIRE_NAME[id]}</legend>
+        <label>
+          <span className="muted">Name (optional)</span>
+          <input className="st-text" maxLength={40} value={w.name} onChange={(e) => put({ name: e.target.value })} />
+        </label>
+        {WIRE_COLS.map((c) => (
+          <label key={c.key}>
+            <span className="muted">{c.label}</span>
+            {input(`${id}.${c.key}`, w[c.key], (s) => put({ [c.key]: s }), c.hint)}
+            {c.key === 'expansion' && expansion != null && <span className="muted">= {+(expansion * 1e6).toFixed(4)} × 10⁻⁶ per °C</span>}
+            {error(`${id}.${c.key}`, w[c.key]) && <span className="bad">{error(`${id}.${c.key}`, w[c.key])}</span>}
+          </label>
+        ))}
+        <label>
+          <span className="muted">Known tension given as</span>
+          <select value={w.refBy} onChange={(e) => put({ refBy: e.target.value as RefBy })}>
+            {(Object.keys(REF_LABEL) as RefBy[]).map((k) => <option key={k} value={k}>{REF_LABEL[k]}</option>)}
+          </select>
+        </label>
+        <label>
+          <span className="muted">{REF_LABEL[w.refBy]}</span>
+          {input(`${id}.ref`, w.ref, (s) => put({ ref: s }))}
+          {error(`${id}.ref`, w.ref) && <span className="bad">{error(`${id}.ref`, w.ref)}</span>}
+        </label>
+      </fieldset>
+    );
+  };
+  const three = (c: WireConstants, gw: boolean) => (gw ? [c.gwC, c.hotGwC, c.coldGwC] : [c.C, c.hotC, c.coldC]);
+
+  return (
+    <Modal label={`Sag from tension, ${label}`} className="line-settings sag-tension" onClose={onBack}>
+      <div className="info-head"><b>Sag from tension, {label}</b><button className="x" onClick={onBack} title="Back to Line settings (Esc)" aria-label="Back to Line settings">×</button></div>
+      <div className="ls-body" ref={box}>
+        <h4>Wire data</h4>
+        <p className="muted small">Take these from the maker's data sheet. The known tension is without wind, at the basic span.</p>
+        {wireFields('cond')}
+        <label className="imp-check">
+          <input type="checkbox" checked={draft.withGw} onChange={(e) => onDraft({ ...draft, withGw: e.target.checked })} />
+          <span>Work out the OPGW too</span>
+        </label>
+        {draft.withGw && wireFields('gw')}
+        <h4>Conditions</h4>
+        <div className="ls-fields">{CASES.map(caseField)}</div>
+        <h4>Results at the basic span</h4>
+        <Results id="cond" d={read.alone.cond} />
+        {draft.withGw && <Results id="gw" d={read.alone.gw} />}
+        <p className="muted small">
+          The wind case is in the leaning plane of the wire. Permanent stretch counts in the hot and everyday cases.
+          Limits: one modulus and one expansion for the whole wire, a level ruling span and no creep curves. Check against PLS-CADD before use in a final design.
+        </p>
+        <h4>Where to use the constants</h4>
+        <div role="radiogroup" aria-label="Where to use the constants">
+          <label className="imp-check">
+            <input type="radio" name="sag-by" checked={by === 'line'} onChange={() => setBy('line')} />
+            <span>One set for the line: the constants of {label}, for every line of this voltage in the project</span>
+          </label>
+          <label className="imp-check">
+            <input type="radio" name="sag-by" checked={by === 'section'} onChange={() => setBy('section')} />
+            <span>By section: each stretch between strain structures of the line on show gets constants for its own ruling span</span>
+          </label>
+        </div>
+        {by === 'line' && ownAll > 0 && (
+          <p className="ls-warn small" role="status">
+            {plural(ownAll, 'span')} of {label} {ownAll === 1 ? 'has constants of its own and keeps' : 'have constants of their own and keep'} them.
+          </p>
+        )}
+        {by === 'section' && (
+          <>
+            <p className="muted small">The known tension is taken as the same in every section, at its own ruling span. Constants are everyday / hot / cold.</p>
+            <div className="ls-scroll">
+              <table className="st-table">
+                <thead>
+                  <tr>
+                    <th scope="col">From</th>
+                    <th scope="col">To</th>
+                    <th scope="col" className="r">Spans</th>
+                    <th scope="col" className="r">Ruling span (m)</th>
+                    <th scope="col" className="r">Conductor (m)</th>
+                    {draft.withGw && <th scope="col" className="r">OPGW (m)</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {sections.map((s) => (
+                    <tr key={s.spans[0]}>
+                      <td>{s.from}</td>
+                      <td>{s.to}</td>
+                      <td className="r">{s.spans.length}</td>
+                      <td className="r">{s.ruling.toFixed(1)}</td>
+                      {(draft.withGw ? [false, true] : [false]).map((gw) => (
+                        <td key={String(gw)} className={d && !s.set ? 'r bad' : 'r'}>
+                          {s.set ? three(s.set, gw).map((n) => n!.toFixed(1)).join(' / ') : d ? 'Not possible' : '-'}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {whyNot() && <p className="bad small" role="status">{whyNot()}</p>}
+            {own > 0 && (
+              <label className="imp-check">
+                <input type="checkbox" checked={replace} aria-invalid={tried > 0 && !!d && !replace} onChange={(e) => setReplace(e.target.checked)} />
+                <span>Replace the constants {plural(own, 'span')} of this line already {own === 1 ? 'has' : 'have'} of {own === 1 ? 'its' : 'their'} own</span>
+              </label>
+            )}
+          </>
+        )}
+      </div>
+      <div className="info-actions imp-actions">
+        {tried > 0 && stop
+          ? <span className="bad small" role="alert">{stop}</span>
+          : <span className="muted small">Nothing changes in the project until you press Save in Line settings.</span>}
+        <button className="primary" onClick={use}>Use these values</button>
+        <button onClick={onBack}>Back</button>
+      </div>
+    </Modal>
+  );
+}

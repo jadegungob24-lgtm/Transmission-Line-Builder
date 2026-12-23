@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { LAND_USE_LABEL, LandUse } from '../../core/lineDesign';
 import { chainage, Profile } from '../../network/profile';
-import { Frame, Palette, sxOf, textW } from './draw';
+import { CAD, Frame, Palette, sxOf, textW } from './draw';
 
 // Land use along the foot of the profile, on screen and on the printed sheets: one
 // patterned box for each zone, with its use and the clearance to keep there.
@@ -96,7 +96,7 @@ export function ZoneBand({ f, runs, onZone }: { f: Frame; runs: ZoneRun[]; onZon
     return null;
   };
   return (
-    <g fontSize={small} fill={f.pal.text}>
+    <g data-layer={CAD.zones} fontSize={small} fill={f.pal.text}>
       {[...new Set(list.map((b) => b.z.use))].map((use) => <UsePattern key={use} id={`${id}${use}`} use={use} u={u} pal={f.pal} />)}
       {list.map((b, i) => {
         const text = label(i);

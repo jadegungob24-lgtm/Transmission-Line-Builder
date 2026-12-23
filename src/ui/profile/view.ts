@@ -13,6 +13,8 @@ interface ProfileView {
   crossings: boolean;
   /** Land use along the foot of the profile. */
   zones: boolean;
+  /** Trees, buildings, roads, rivers and underground parts. */
+  notes: boolean;
   /** Satellite strip under the profile instead of the straight one. */
   map: boolean;
   /** Temperature the wires are drawn at. */
@@ -22,12 +24,12 @@ interface ProfileView {
 const KEY = 'phgrid.profile.v1';
 export const ZOOMS = [0, 10000, 5000, 3000, 2000, 1000, 500];
 export const CONDITIONS = Object.keys(CONDITION_LABEL) as Condition[];
-const FLAGS = ['blocks', 'wires', 'clearance', 'crossings', 'zones', 'map'] as const;
+const FLAGS = ['blocks', 'wires', 'clearance', 'crossings', 'zones', 'notes', 'map'] as const;
 export type Flag = (typeof FLAGS)[number];
 
 function load(): ProfileView {
   // hot by default: clearances are judged at the most sag
-  const v: ProfileView = { mode: 'profile', zoom: 0, blocks: true, wires: true, clearance: true, crossings: true, zones: true, map: true, at: 'hot' };
+  const v: ProfileView = { mode: 'profile', zoom: 0, blocks: true, wires: true, clearance: true, crossings: true, zones: true, notes: true, map: true, at: 'hot' };
   try {
     const d = JSON.parse(localStorage.getItem(KEY) ?? '{}');
     if (ZOOMS.includes(d.zoom)) v.zoom = d.zoom;

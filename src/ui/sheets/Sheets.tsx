@@ -7,11 +7,12 @@ import { hotValues } from '../profile/at';
 import type { PlacedCrossing } from '../profile/draw';
 import { planSheets } from './plan';
 import { SheetDetails } from './SheetDetails';
+import { loadCad, readSheet, saveFile, sheetsFile } from './sheetsDwg';
 import { SheetProps, SheetSvg } from './SheetSvg';
 import './sheets.css';
 
 // The line profile cut into numbered A3 sheets: previews on screen, and the same
-// drawings printed (or saved as PDF) by the browser.
+// drawings printed (or saved as PDF) by the browser, or downloaded as an AutoCAD drawing.
 
 const H_SCALES = [1000, 2000, 2500, 4000, 5000, 10000];
 const V_SCALES = [200, 250, 400, 500, 1000];
@@ -45,12 +46,18 @@ export function SheetsView({ profile, structures, spans, crossings }: { profile:
   const [job, setJob] = useState<Drawing | null>(null);
   /** Sheets printed without their map picture. */
   const [missing, setMissing] = useState(0);
+  /** The same for the AutoCAD drawing, with the number of sheets drawn so far. */
+  const [cad, setCad] = useState<Drawing | null>(null);
+  const [cadStep, setCadStep] = useState(0);
+  const [cadFailed, setCadFailed] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const drawing: Drawing = { plan, info, crs, design, hot: hotValues(profile, spans), profile, structures, spans, crossings };
   const n = plan.sheets.length;
 
   const print = () => { setMissing(0); setJob(drawing); };
   const done = useCallback(() => setJob(null), []);
+  const download = () => { setCadFailed(false); setCadStep(0); setCad(drawing); };
+  const cadDone = useCallback((ok: boolean) => { setCad(null); setCadFailed(!ok); }, []);
   return (
     <div className="sheets">
       <div className="sheet-bar">
@@ -58,10 +65,14 @@ export function SheetsView({ profile, structures, spans, crossings }: { profile:
         <ScaleSelect label="Horizontal" value={scaleH} fit="Fit A3 (about 1:3,300)" list={H_SCALES} onChange={(v) => setSheet({ scaleH: v })} />
         <ScaleSelect label="Vertical" value={scaleV} fit={scaleV ? 'Fit' : `Fit (${ratio(plan.scaleV)})`} list={V_SCALES} onChange={(v) => setSheet({ scaleV: v })} />
         <button className="btn" onClick={() => setDetails(true)}>Sheet details</button>
-        <button className="btn sheet-print-btn" disabled={!!job} onClick={print} title="In the print window, choose a printer or Save as PDF">{job ? 'Preparing sheets…' : 'Print or save as PDF'}</button>
+        <button className="btn sheet-print-btn" disabled={!!job || !!cad} onClick={print} title="In the print window, choose a printer or Save as PDF">{job ? 'Preparing sheets…' : 'Print or save as PDF'}</button>
+        <button className="btn" disabled={!!job || !!cad} onClick={download} title="All sheets as one AutoCAD drawing (.dwg), side by side, 1 unit = 1 mm on paper. The satellite picture and logos are left out.">
+          {!cad ? 'Download DWG' : cadStep < n ? `Drawing sheet ${cadStep + 1} of ${n}…` : 'Writing DWG…'}
+        </button>
         <span className="sheet-warn" role="status">
           {plan.tooTall && <span>The line is too high for this vertical scale, so the top is cut off. Choose Fit.</span>}
           {missing > 0 && <span>The satellite picture did not load on {missing} sheet{missing === 1 ? '' : 's'}. Check the internet connection and print again.</span>}
+          {cadFailed && <span>The DWG could not be made. Please try again.</span>}
         </span>
       </div>
       <div className="sheet-list" ref={list}>
@@ -69,6 +80,7 @@ export function SheetsView({ profile, structures, spans, crossings }: { profile:
       </div>
       {details && <SheetDetails onClose={() => setDetails(false)} />}
       {job && <PrintJob drawing={job} onMissing={setMissing} onDone={done} />}
+      {cad && <DwgJob drawing={cad} onStep={setCadStep} onDone={cadDone} />}
     </div>
   );
 }
@@ -147,6 +159,46 @@ function PrintJob({ drawing, onMissing, onDone }: { drawing: Drawing; onMissing:
     <div className="sheet-print" ref={box} aria-hidden="true">
       {drawing.plan.sheets.slice(0, shown).map((_, i) => <div key={i} className="sheet-page"><SheetSvg i={i} {...drawing} onReady={ready} /></div>)}
     </div>,
+    document.body,
+  );
+}
+
+/** Lets the page redraw and answer clicks between two pieces of work. */
+const breathe = () => new Promise((r) => window.setTimeout(r, 0));
+
+/** Draws the sheets one after another out of sight and reads each into the AutoCAD drawing. */
+function DwgJob({ drawing, onStep, onDone }: { drawing: Drawing; onStep: (n: number) => void; onDone: (ok: boolean) => void }) {
+  const n = drawing.plan.sheets.length;
+  const box = useRef<HTMLDivElement>(null);
+  const parts = useRef<ReturnType<typeof readSheet>[]>([]);
+  /** The sheet being drawn; none until the CAD library is here. */
+  const [i, setI] = useState(-1);
+
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try {
+        const cad = await loadCad();
+        // a sheet stays too short a time for its satellite picture to be asked for
+        await breathe();
+        if (!live) return;
+        if (i >= 0 && i < n) parts.current[i] = readSheet(cad, box.current!.querySelector('svg')!);
+        if (i < n) { onStep(i + 1); setI(i + 1); return; }
+        const file = await sheetsFile(cad, parts.current);
+        if (!live) return;
+        const s = useStore.getState();
+        const { stations } = drawing.profile;
+        saveFile(file, { project: s.projects.find((p) => p.id === s.projectId)?.name ?? 'Project', from: stations[0].tag, to: stations[stations.length - 1].tag });
+        onDone(true);
+      } catch {
+        if (live) onDone(false);
+      }
+    })();
+    return () => { live = false; };
+  }, [i]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return createPortal(
+    <div hidden ref={box} aria-hidden="true">{i >= 0 && i < n && <SheetSvg key={i} i={i} {...drawing} />}</div>,
     document.body,
   );
 }

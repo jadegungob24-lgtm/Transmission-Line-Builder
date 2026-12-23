@@ -1,0 +1,21 @@
+/* Sag from tension window; the rest comes from lineSettings.css. */
+.sag-tension .ls-fields select {
+  width: 100%; min-width: 0; font: inherit; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 3px; padding: 3px 6px;
+}
+.sag-tension .ls-fields select:focus { outline: none; border-color: var(--accent); }
+.sag-tension .ls-fields input { width: 100%; }
+.sag-tension .ls-fields .st-text { text-align: left; }
+.sag-tension .ls-scroll { margin: 0 0 8px; }
+.sag-tension .imp-check input { flex: none; }
+.sag-tension .imp-check input[aria-invalid='true'] { outline: 2px solid var(--bad); outline-offset: 1px; }
+.st-table caption { padding: 6px; font-weight: 600; text-align: left; }
+.ls-scroll .st-table th.r { text-align: right; }
+.ls-scroll .st-table td { padding: 5px 6px; }
+.ls-scroll .st-table tbody th { position: sticky; top: auto; padding: 5px 6px; color: var(--text); font-weight: 400; background: var(--bg); border-bottom: 1px solid var(--hair); }
+.ls-tension { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 8px; }
+.ls-tension.info-actions { margin-top: 0; }
+.ls-tension .small { margin: 0; }
+
+@media (max-width: 760px) {
+  .sag-tension > .info-actions .small { flex-basis: 100%; }
+}

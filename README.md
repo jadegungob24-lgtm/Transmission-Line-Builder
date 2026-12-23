@@ -69,6 +69,9 @@ src/
   core/lineDesign.ts        line settings: hot / everyday / cold constants, clearances, tower types, crossing gaps
   network/zones.ts          land use along the lines and the clearance to keep there
   network/loadSpans.ts      wind and weight spans, checked against the tower types
+  core/sagTension.ts        catenary constants from wire data and one known tension (network/sections.ts: per section)
+  network/lineNotes.ts      trees, buildings, roads, rivers and underground parts along a line
+  core/svgToDwg.ts          the A3 sheets as a DWG, made from the same drawing that is printed
   core/surveyGround.ts      surveyed ground levels, used in place of the terrain model near a line
   core/surveyImport.ts      survey import from Excel / CSV (files read by core/tableRead.ts)
   core/structureList.ts     Structure List workbook, one sheet per line
@@ -191,13 +194,24 @@ the width. A data block per structure gives its station, coordinates, height, el
 and line angle. Under the profile runs a satellite map strip, or a straightened plan
 with deflection angles and span lengths. Hover for elevations and clearance while a live
 marker follows the same place on the map. The drawing can also be laid out on A3 sheets
-with a title block and printed to PDF from the browser.
+with a title block, printed to PDF from the browser or downloaded as a DWG on PLS-CADD's
+layer names (without the satellite picture).
 
 **Line settings:** the values from your sag-tension design, saved with the project:
 catenary constants of the conductor and OPGW, the ground clearance to keep, and the
 smallest gap allowed to crossing lines. Anything left out uses the standard value of the
 voltage class. Structure heights and surveyed ground elevations can be entered too; the
 ground between surveyed structures is adjusted to meet them.
+
+**Sag from tension:** enter the wire data and one known tension in Line settings, and the
+hot, everyday and cold constants are worked out for the line, or for each section between
+strain structures at its own ruling span. It uses one modulus and one expansion for the
+whole wire, level spans and no creep curves, so check it against your sag-tension program
+before use in a final design.
+
+**Notes along the line:** mark trees, buildings, roads, rivers and a part that goes on
+underground. Things with a height show their gap to the lowest conductor, and Checks lists
+those closer than the smallest gap set in Line settings.
 
 **Line crossings:** enter another line that yours passes under or over, by its voltage,
 its place along the line and the height of its wire. The profile shows the gap to the

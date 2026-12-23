@@ -13,10 +13,15 @@
   background: repeating-linear-gradient(135deg, var(--muted) 0 1px, transparent 1px 4px);
 }
 
+.pp-legend .lg-note { vertical-align: middle; overflow: visible; }
+.pp-add { gap: 4px; }
+.pp-add .btn { text-align: left; }
+
 .zone-dlg .imp-grid { grid-template-columns: 150px 1fr; }
 .zone-dlg input[aria-invalid='true'] { border-color: var(--bad); }
 .zone-cell { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .zone-cell .small { margin: 0; }
 .zone-need { margin: 10px 0 0; padding: 8px 10px; border-radius: 6px; background: var(--wash); font-size: 12.5px; line-height: 1.4; }
+.zone-need.low { background: var(--bad-bg); color: var(--bad); }
 .zone-remove { margin-right: auto; }
 @media (max-width: 480px) { .zone-dlg .imp-grid { grid-template-columns: 1fr; } }

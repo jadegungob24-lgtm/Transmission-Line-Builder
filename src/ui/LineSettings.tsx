@@ -7,6 +7,8 @@ import type { Structure } from '../core/types';
 import { chainage, Profile } from '../network/profile';
 import { COLD_NEEDS_CONDUCTOR, constantWarnings } from './constantWarnings';
 import { Modal } from './Modal';
+import { sagDraft, SagDraft } from './sagDraft';
+import { SagTension, SagUse } from './SagTension';
 import { DETAIL_FIELDS, detailsDraft, DetailsDraft, DetailsErrors, detailsHints, readDetails, readNum } from './StructureDetails';
 import { readTowers, rowKeys, TowerDraft, towerDrafts, TowerTypes } from './TowerTypes';
 import './lineSettings.css';
@@ -63,7 +65,17 @@ function wireWarnings(v: VoltageId, t: WireText): string[] {
   ];
 }
 
-function readLineDesign(now: LineDesign, wires: Record<string, WireText>, cross: Record<string, string>, gap: string) {
+/** Constants worked out from a tension, waiting for Save. `before` = the text they replaced in the constants fields. */
+interface Waiting extends SagUse { draft: SagDraft; before: Partial<WireText> }
+
+/** The text without the worked-out constants; one changed by hand since then is kept. */
+function takeBack(t: WireText, w: Waiting | undefined): WireText {
+  const out = { ...t };
+  for (const k of WIRE_KEYS) if (w?.before[k] != null && t[k] === String(w.line?.[k])) out[k] = w.before[k]!;
+  return out;
+}
+
+function readLineDesign(now: LineDesign, wires: Record<string, WireText>, cross: Record<string, string>, gap: string, objectGap: string) {
   const next: LineDesign = { ...now, wires: { ...now.wires }, crossMin: { ...now.crossMin } };
   const errors: Record<string, string> = {};
   let changed = false;
@@ -105,6 +117,13 @@ function readLineDesign(now: LineDesign, wires: Record<string, WireText>, cross:
     const n = readNum(gap, 1, 1000);
     if (n === null) errors.surveyGap = 'Enter 1 to 1000 m';
     else next.surveyGap = n ?? DEFAULT_SURVEY_GAP;
+    changed = true;
+  }
+  if (objectGap.trim() !== String(now.objectGap ?? '')) {
+    const n = readNum(objectGap, 0.1, 50);
+    if (n === null) errors.objectGap = 'Enter 0.1 to 50 m';
+    else if (n === undefined) delete next.objectGap;
+    else next.objectGap = n;
     changed = true;
   }
   return { next, errors, changed };
@@ -183,7 +202,9 @@ const StructureRow = memo(function StructureRow({ st, x, i, d, errors, onChange 
 });
 
 /** The constants and clearances of the lines of one voltage. */
-function WireFields({ v, t, error, onChange }: { v: VoltageId; t: WireText; error: (key: string) => string | undefined; onChange: (t: WireText) => void }) {
+function WireFields({ v, t, error, onChange, children }: {
+  v: VoltageId; t: WireText; error: (key: string) => string | undefined; onChange: (t: WireText) => void; children: React.ReactNode;
+}) {
   const hints = wireHints(v, t);
   const input = (k: keyof WireText, label?: string) => (
     <input
@@ -223,6 +244,7 @@ function WireFields({ v, t, error, onChange }: { v: VoltageId; t: WireText; erro
       </table>
       {wrong.map((w) => <p key={w} className="bad small">{w}</p>)}
       {wireWarnings(v, t).map((w) => <p key={w} className="ls-warn small" role="status">{w}</p>)}
+      {children}
       <div className="ls-fields">{field(CLEARANCES[0])}</div>
       <p className="muted small">Ground clearance by land use, for the stretches marked with one. Empty = the clearance line's value.</p>
       <div className="ls-fields">{CLEARANCES.slice(1).map(field)}</div>
@@ -240,31 +262,78 @@ export function LineSettings({ profile, onClose }: { profile: Profile; onClose: 
   const [rows, setRows] = useState<Record<string, RowDraft>>(() =>
     Object.fromEntries(profile.stations.map((s) => structures[s.id]).filter(Boolean).map((st) => [st.id, { ...detailsDraft(st), name: st.name ?? '' }])));
   const [gap, setGap] = useState(() => String(design.surveyGap));
+  const [objectGap, setObjectGap] = useState(() => String(design.objectGap ?? ''));
+  // the tension window keeps what is typed in it here, so going back and forth loses nothing
+  const [tension, setTension] = useState<VoltageId | null>(null);
+  const [sagDrafts, setSagDrafts] = useState<Partial<Record<VoltageId, SagDraft>>>({});
+  const [waiting, setWaiting] = useState<Partial<Record<VoltageId, Waiting>>>({});
   const [towerRows, setTowerRows] = useState<TowerDraft[]>(() => towerDrafts(design.towers));
   const [weightAt, setWeightAt] = useState(design.weightAt);
   /** How often Save found something wrong; errors show from the first time on. */
   const [tried, setTried] = useState(0);
 
-  const line = useMemo(() => readLineDesign(design, wires, cross, gap), [design, wires, cross, gap]);
+  const line = useMemo(() => readLineDesign(design, wires, cross, gap, objectGap), [design, wires, cross, gap, objectGap]);
   const towers = useMemo(() => readTowers(design.towers, towerRows), [design.towers, towerRows]);
   const details = useMemo(() => readRows(structures, rows), [structures, rows]);
   const wrong = [line, towers, details].some((d) => Object.keys(d.errors).length > 0);
-  const designChanged = line.changed || towers.changed || weightAt !== design.weightAt;
+  const used = Object.values(waiting);
+  const sagText = (d: SagDraft) => JSON.stringify(d);
+  /** Typed in the tension window since its values were last used or saved. */
+  const unused = (v: VoltageId) => !!sagDrafts[v] && sagText(sagDrafts[v]!) !== sagText(waiting[v]?.draft ?? sagDraft(design.sag[v]));
+  const notUsed = (Object.keys(sagDrafts) as VoltageId[]).filter(unused);
+  const designChanged = used.length > 0 || line.changed || towers.changed || weightAt !== design.weightAt;
 
   useEffect(() => { if (tried) box.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(); }, [tried]);
+  // back from the tension window: on to the button that opened it
+  const cameFrom = useRef<VoltageId | null>(null);
+  useEffect(() => {
+    if (!tension && cameFrom.current) box.current?.querySelector<HTMLElement>(`[data-tension="${cameFrom.current}"]`)?.focus();
+    cameFrom.current = tension;
+  }, [tension]);
 
   const onChange = useCallback((id: string, key: keyof RowDraft, v: string) => setRows((r) => ({ ...r, [id]: { ...r[id], [key]: v } })), []);
   const save = () => {
     if (wrong) return setTried((n) => n + 1);
-    if (designChanged) useStore.getState().setDesign({ ...line.next, towers: towers.towers, weightAt });
+    if (notUsed.length && !confirm(`The tension data typed for ${notUsed.map((v) => VOLTAGES[v].label).join(', ')} is not used yet and will be lost. Save the rest?`)) return;
+    const next = { ...line.next, towers: towers.towers, weightAt };
+    if (used.length) {
+      for (const [v, w] of Object.entries(waiting)) next.sag = { ...next.sag, [v]: w.design };
+      useStore.getState().applySag(next, Object.assign({}, ...used.map((w) => w.spans)));
+    } else if (designChanged) useStore.getState().setDesign(next);
     if (Object.keys(details.patches).length) applyNow(details.patches);
     onClose();
   };
   // Esc or a click outside must not throw typed values away unasked
   const leave = () => {
-    const dirty = wrong || designChanged || Object.keys(details.patches).length > 0;
+    const dirty = wrong || designChanged || notUsed.length > 0 || Object.keys(details.patches).length > 0;
     if (!dirty || confirm('Close without saving the changes?')) onClose();
   };
+
+  const dropWaiting = (v: VoltageId) => {
+    setWires({ ...wires, [v]: takeBack(wires[v], waiting[v]) });
+    const { [v]: _gone, ...rest } = waiting;
+    setWaiting(rest);
+    // the button pressed goes away with it
+    box.current?.querySelector<HTMLElement>(`[data-tension="${v}"]`)?.focus();
+  };
+  if (tension) {
+    const v = tension;
+    const draft = sagDrafts[v] ?? sagDraft(design.sag[v]);
+    return (
+      <SagTension
+        v={v} profile={profile} draft={draft} onBack={() => setTension(null)}
+        onDraft={(d) => setSagDrafts((all) => ({ ...all, [v]: d }))}
+        onUse={(u) => {
+          const text = takeBack(wires[v], waiting[v]);
+          const set = Object.fromEntries(Object.entries(u.line ?? {}).map(([k, n]) => [k, String(n)])) as Partial<WireText>;
+          const before = Object.fromEntries(Object.keys(set).map((k) => [k, text[k as keyof WireText]])) as Partial<WireText>;
+          setWires({ ...wires, [v]: { ...text, ...set } });
+          setWaiting({ ...waiting, [v]: { ...u, draft, before } });
+          setTension(null);
+        }}
+      />
+    );
+  }
 
   const error = (key: string) => (tried ? line.errors[key] : undefined);
   const shown = profile.stations.filter((s) => structures[s.id] && rows[s.id]);
@@ -278,8 +347,25 @@ export function LineSettings({ profile, onClose }: { profile: Profile; onClose: 
           These values apply to every line of the same voltage in this project. Empty = the value shown; without a cold constant, cold is not checked.
         </p>
         {(Object.keys(wires) as VoltageId[]).map((v) => (
-          <WireFields key={v} v={v} t={wires[v]} error={error} onChange={(t) => setWires({ ...wires, [v]: t })} />
+          <WireFields key={v} v={v} t={wires[v]} error={error} onChange={(t) => setWires({ ...wires, [v]: t })}>
+            <div className="info-actions ls-tension">
+              <button data-tension={v} onClick={() => setTension(v)} aria-label={`Work out from tension, ${VOLTAGES[v].label}`}>Work out from tension</button>
+              {waiting[v] && <button onClick={() => dropWaiting(v)}>Do not use</button>}
+              <span className="ls-warn small" role="status">
+                {waiting[v]?.line && 'Constants worked out from tension wait for Save. '}
+                {waiting[v]?.spans && `Constants by section wait for Save. The spans of this line then use them in place of the ones above (${Object.keys(waiting[v]!.spans!).length} in all). `}
+                {unused(v) && 'Tension data typed but not used yet is not saved.'}
+              </span>
+            </div>
+          </WireFields>
         ))}
+        <h4>Trees and buildings</h4>
+        <label className="ls-line">
+          <span>Smallest gap below the conductors</span>
+          <input inputMode="decimal" maxLength={12} placeholder="None" value={objectGap} aria-invalid={!!error('objectGap')} onChange={(e) => setObjectGap(e.target.value)} />
+          <span>m. Empty = not checked</span>
+          {error('objectGap') && <span className="bad">{error('objectGap')}</span>}
+        </label>
         <h4>Surveyed ground</h4>
         <label className="ls-line">
           <span>Join surveyed ground levels up to</span>

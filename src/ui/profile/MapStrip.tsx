@@ -3,8 +3,10 @@ import { VOLTAGES } from '../../catalog/voltages';
 import { enuOffset, LL, mercScale, mercX, mercY } from '../../core/geo';
 import { buildRowCorridorsGeo } from '../../core/row';
 import type { Span, Structure } from '../../core/types';
+import type { LineNote, LineNotes, PlacedNote } from '../../network/lineNotes';
 import { pointOnLine, Profile } from '../../network/profile';
-import { Frame, kvColor, PlacedCrossing, textW } from './draw';
+import { CAD, Frame, kvColor, PlacedCrossing, textW } from './draw';
+import { stripNotes, NoteDot } from './notes';
 
 // The satellite picture under the profile: the same stretch of the line, turned so it
 // runs left to right. It is put together from map tiles on its own canvas, so the
@@ -132,12 +134,14 @@ async function picture(v: View, px: number, part?: (url: string) => void): Promi
   }
 }
 
-export function MapStrip({ f, box, p, structures, spans, crossings, px, onReady, onStation }: {
+export function MapStrip({ f, box, p, structures, spans, crossings, notes, px, onReady, onStation, onNote }: {
   f: Frame; box: Box; p: Profile; structures: Record<string, Structure>; spans: Record<string, Span>; crossings: PlacedCrossing[];
+  notes?: LineNotes;
   /** Picture pixels per drawing unit. */
   px: number;
   onReady?: (ok: boolean) => void;
   onStation?: (id: string) => void;
+  onNote?: (n: LineNote, q?: PlacedNote) => void;
 }) {
   const clip = useId();
   const v = useMemo(() => viewOf(p, structures, f.x0, f.x1, box), [p, structures, f.x0, f.x1, box.x, box.y, box.w, box.h]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -190,28 +194,28 @@ export function MapStrip({ f, box, p, structures, spans, crossings, px, onReady,
   const corners: [number, number][] = [[x + w - u * 3, y + u * 3], [x + u * 3, y + u * 3], [x + u * 3, y + h - u * 3]];
   const arrow = corners.find((q) => gap(q) > u * 7) ?? corners.reduce((a, b) => (gap(b) > gap(a) ? b : a));
   return (
-    <g fontSize={u}>
+    <g fontSize={u} data-layer={CAD.marksPlan}>
       <clipPath id={clip}><rect x={x} y={y} width={w} height={h} /></clipPath>
-      <rect x={x} y={y} width={w} height={h} fill="#4d584a" />
+      <rect data-cad="skip" x={x} y={y} width={w} height={h} fill="#4d584a" />
       <g clipPath={`url(#${clip})`}>
         {pic?.key === key && pic.url && <image href={pic.url} x={x} y={y} width={w} height={h} preserveAspectRatio="none" />}
         {corridors.map((c, i) => (
-          <g key={i} fill="none" stroke="#35e0f0" strokeWidth={u * 0.1} strokeDasharray={`${u} ${u * 0.4}`}>
+          <g key={i} data-layer={CAD.corridor} fill="none" stroke="#35e0f0" strokeWidth={u * 0.1} strokeDasharray={`${u} ${u * 0.4}`}>
             <polyline points={line(c.left)} />
             <polyline points={line(c.right)} />
           </g>
         ))}
         {Object.values(spans).filter((s) => structures[s.a] && structures[s.b] && !(mine.has(s.a) && mine.has(s.b))).map((s) => (
-          <polyline key={s.id} fill="none" stroke={VOLTAGES[s.voltage].color} strokeWidth={u * 0.13} points={line([structures[s.a], structures[s.b]])} />
+          <polyline key={s.id} data-layer={CAD.route} fill="none" stroke={VOLTAGES[s.voltage].color} strokeWidth={u * 0.13} points={line([structures[s.a], structures[s.b]])} />
         ))}
-        <polyline fill="none" stroke="#ff2fd0" strokeWidth={u * 0.2} points={line(p.stations.map((s) => structures[s.id]))} />
+        <polyline data-layer={CAD.route} fill="none" stroke="#ff2fd0" strokeWidth={u * 0.2} points={line(p.stations.map((s) => structures[s.id]))} />
         {p.stations.map((s) => {
           const at = to(structures[s.id]);
           if (!inside(at)) return null;
           const tw = textW(s.tag, u);
           const spot = [[u * 0.6, -u * 0.5], [u * 0.6, u * 1.2], [-tw - u * 0.6, -u * 0.5], [-tw - u * 0.6, u * 1.2]].map(([a, b]) => ({ x: at[0] + a, y: at[1] + b, w: tw })).find(free);
           return (
-            <g key={s.id} className="pp-st" onClick={onStation && ((e) => { e.stopPropagation(); onStation(s.id); })}>
+            <g key={s.id} data-layer={CAD.structuresPlan} className="pp-st" onClick={onStation && ((e) => { e.stopPropagation(); onStation(s.id); })}>
               <rect x={at[0] - u * 0.35} y={at[1] - u * 0.35} width={u * 0.7} height={u * 0.7} fill="#ff2fd0" stroke="#fff" strokeWidth={u * 0.08} />
               {spot && <text x={spot.x} y={spot.y} fill="#fff" {...halo}>{s.tag}</text>}
             </g>
@@ -222,18 +226,41 @@ export function MapStrip({ f, box, p, structures, spans, crossings, px, onReady,
           const tw = textW(label, u * 0.9);
           const spot = [[u * 0.7, u * 0.35], [-tw - u * 0.7, u * 0.35], [u * 0.5, u * 1.5], [u * 0.5, -u]].map(([a, b]) => ({ x: at[0] + a, y: at[1] + b, w: tw })).find(free);
           return (
-            <g key={id}>
+            <g key={id} data-layer={CAD.crossingsPlan}>
               <circle cx={at[0]} cy={at[1]} r={u * 0.4} fill={kvColor(kv)} stroke="#fff" strokeWidth={u * 0.1} />
               {spot && <text x={spot.x} y={spot.y} fontSize={u * 0.9} fill="#fff" {...halo}>{label}</text>}
             </g>
           );
         })}
-        {pic?.key === key && !pic.url && <text x={x + w / 2} y={y + u * 1.6} textAnchor="middle" fill="#fff" {...halo}>The satellite picture could not be loaded</text>}
+        {notes && stripNotes(f, p, structures, notes).map(({ note, q, label, line: along, at: c, dir }) => {
+          let at = to(c);
+          let pts = along.map(to);
+          if (dir) {
+            // an underground part goes on in the direction of the last span, not to scale
+            const from = to(dir);
+            const len = Math.hypot(at[0] - from[0], at[1] - from[1]) || 1;
+            const end: [number, number] = [at[0] + ((at[0] - from[0]) / len) * u * 3, at[1] + ((at[1] - from[1]) / len) * u * 3];
+            pts = [at, end];
+            at = [(at[0] + end[0]) / 2, (at[1] + end[1]) / 2];
+          }
+          if (!inside(at)) return null;
+          const tw = textW(label, u * 0.9);
+          const spot = [[u * 0.7, u * 0.35], [-tw - u * 0.7, u * 0.35], [-tw / 2, u * 1.5], [-tw / 2, -u * 0.8], [u * 0.5, u * 2.4], [u * 0.5, -u * 1.9]]
+            .map(([a, b]) => ({ x: at[0] + a, y: at[1] + b, w: tw })).filter((s) => s.x > x && s.x + tw < x + w && s.y - u * 0.8 > y && s.y < y + h).find(free);
+          return (
+            <g key={note.id} data-layer={CAD.crossingsPlan} className={onNote && 'pp-st'} onClick={onNote && ((e) => { e.stopPropagation(); onNote(note, q); })}>
+              <NoteDot kind={note.kind} at={at} line={pts} u={u} />
+              {spot && <text x={spot.x} y={spot.y} fontSize={u * 0.9} fill="#fff" {...halo}>{label}</text>}
+              <title>{label}</title>
+            </g>
+          );
+        })}
+        {pic?.key === key && !pic.url && <text data-cad="skip" x={x + w / 2} y={y + u * 1.6} textAnchor="middle" fill="#fff" {...halo}>The satellite picture could not be loaded</text>}
         <g transform={`translate(${arrow[0]} ${arrow[1]}) rotate(${north})`} fill="#fff" {...halo}>
           <path d={`M0 ${-u * 1.2} L${u * 0.5} ${u * 0.9} L0 ${u * 0.5} L${-u * 0.5} ${u * 0.9} Z`} />
           <text y={u * 1.9} textAnchor="middle" fontWeight={700}>N</text>
         </g>
-        <text x={x + w - u * 0.4} y={y + h - u * 0.4} textAnchor="end" fontSize={u * 0.7} fill="#fff" {...halo}>{CREDIT}</text>
+        <text data-cad="skip" x={x + w - u * 0.4} y={y + h - u * 0.4} textAnchor="end" fontSize={u * 0.7} fill="#fff" {...halo}>{CREDIT}</text>
       </g>
       <rect x={x} y={y} width={w} height={h} fill="none" stroke={f.pal.axis} strokeWidth={u * 0.08} />
     </g>

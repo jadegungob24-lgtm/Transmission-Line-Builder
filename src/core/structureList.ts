@@ -4,11 +4,12 @@ import { VOLTAGES } from '../catalog/voltages';
 import { layoutSpan } from '../conductors/spanWires';
 import { neighbours } from '../network/connectivity';
 import { loadSpans } from '../network/loadSpans';
+import { LineNote, undergroundOf } from '../network/lineNotes';
 import { lineRoute } from '../network/profile';
 import { gridLine, projectLL } from './crs';
 import { headCell, numCell, strCell } from './excel';
 import { conditionSet } from './lineDesign';
-import { structureTag } from './store';
+import { structureTag, useStore } from './store';
 import { hasElev } from './terrain';
 import type { Span, Structure } from './types';
 
@@ -157,7 +158,7 @@ const count = (v: number | null | undefined) => (v == null ? words(undefined) : 
 /** The numbers of the drawing sheets each structure of a line is on. */
 export type SheetNos = (route: string[]) => number[][];
 
-function lineSheet(project: string, name: string, lines: string[][], k: number, structures: Structures, spans: Spans, sheetNos: SheetNos): Sheet<unknown> {
+function lineSheet(project: string, name: string, lines: string[][], k: number, structures: Structures, spans: Spans, sheetNos: SheetNos, below: Record<string, LineNote>): Sheet<unknown> {
   const route = lines[k];
   const sts = route.map((id) => structures[id]);
   const loads = loadSpans(route, structures, spans);
@@ -176,8 +177,14 @@ function lineSheet(project: string, name: string, lines: string[][], k: number, 
     sts.some((st) => !hasElev(st)) ? 'Elevations that could not be read, and the weight spans beside them, are blank.' : '',
   ].filter(Boolean).join(' ');
 
+  // a part that goes on underground takes a row of its own, like a structure at its far end
+  const parts = undergroundOf(route, below);
+  const before = parts.filter((q) => q.end === 'start').map((q) => q.note);
+  const after = parts.filter((q) => q.end === 'end').map((q) => q.note);
+  const start = TOP + 2 * before.length;
+
   const blank = (): Row => COLS.map(() => null);
-  const data: Row[] = Array.from({ length: TOP + 2 * sts.length }, blank);
+  const data: Row[] = Array.from({ length: start + 2 * (sts.length + after.length) }, blank);
   const volts = [...new Set(own.map((s) => VOLTAGES[s.voltage].label))].join(' / ');
   data[0][0] = { value: `${project} - STRUCTURE LIST - ${structureTag(sts[0])} to ${structureTag(sts[sts.length - 1])} (${volts})`, type: String, fontWeight: 'bold', fontSize: 13, height: 22, alignVertical: 'center' };
   data[1][0] = { value: notes, type: String, fontSize: 9, height: 16, alignVertical: 'center' };
@@ -199,7 +206,7 @@ function lineSheet(project: string, name: string, lines: string[][], k: number, 
   for (const c of spanCols) for (const r of [TOP, data.length - 1]) data[r][c] = words(undefined);
 
   sts.forEach((st, i) => {
-    const r = TOP + 2 * i;
+    const r = start + 2 * i;
     const load = loads[i];
     const p = places[i];
     const list = st.list ?? {};
@@ -246,6 +253,32 @@ function lineSheet(project: string, name: string, lines: string[][], k: number, 
     if (low) low.height = height;
   });
 
+  /** Its name, the station of its far end and its length, between that end and the structure it goes on from. */
+  const underground = (note: LineNote, r: number, spanRow: number, station: [number | null, number | null]) => {
+    const label = note.text ?? 'UNDERGROUND PART';
+    COLS.forEach((c, j) => {
+      const cell = j === 0 ? strCell(label, { ...SMALL, fontWeight: 'bold' }) : j === 1 ? num(station[0], 0) : j === 2 ? num(station[1], 2)
+        : j === spanCols[0] ? num(note.length, 2) : words(undefined);
+      data[c.span ? spanRow : r][j] = { ...(cell as object), rowSpan: 2 };
+    });
+    const height = (Math.max(2, Math.ceil(label.length / (COLS[0].width * 0.9))) * LINE) / 2;
+    (data[r][0] as { height?: number }).height = height;
+    // the second of its rows only has the span columns to set a height on
+    const low = data[r + 1][spanCols[0]] as { height?: number } | null;
+    if (low) low.height ??= height;
+  };
+  before.forEach((note, n) => underground(note, TOP + 2 * n, TOP + 2 * n + 1, [null, null]));
+  let end = at[at.length - 1];
+  after.forEach((note, n) => {
+    const r = start + 2 * (sts.length + n);
+    const was = Math.floor(end / 100000);
+    end += Math.round((note.length ?? 0) * 100);
+    const km = Math.floor(end / 100000);
+    underground(note, r, r - 1, [km === was ? null : km, (end % 100000) / 100]);
+    // that row is also the second one of the structure above
+    (data[r - 1][spanCols[0]] as { height?: number }).height = (data[r - 2][0] as { height?: number }).height;
+  });
+
   return {
     data, sheet: name, orientation: 'landscape', showGridLines: false,
     stickyRowsCount: TOP, stickyColumnsCount: 1, columns: COLS.map(({ width }) => ({ width })),
@@ -253,12 +286,12 @@ function lineSheet(project: string, name: string, lines: string[][], k: number, 
 }
 
 /** The worksheets of the Structure List, one per line. */
-export function buildStructureListSheets(project: string, structures: Structures, spans: Spans, sheetNos: SheetNos): Sheet<unknown>[] {
+export function buildStructureListSheets(project: string, structures: Structures, spans: Spans, sheetNos: SheetNos, notes: Record<string, LineNote> = useStore.getState().notes): Sheet<unknown>[] {
   const lines = structureLines(structures, spans);
   const used = new Set<string>();
   return lines.map((route, k) => {
     const [a, b] = [route[0], route[route.length - 1]].map((id) => structureTag(structures[id]));
-    return lineSheet(project, sheetName(lines.length === 1 ? 'Structure List' : `${a} to ${b}`, used), lines, k, structures, spans, sheetNos);
+    return lineSheet(project, sheetName(lines.length === 1 ? 'Structure List' : `${a} to ${b}`, used), lines, k, structures, spans, sheetNos, notes);
   });
 }
 

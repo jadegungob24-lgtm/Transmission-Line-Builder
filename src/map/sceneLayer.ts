@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MLMap } from 'maplibre-gl';
-import { conductorC, earthWireC } from '../core/lineDesign';
+import { spanConstants } from '../core/lineDesign';
 import { DEF_BY_ID, heightScale, getModel, modelOf } from '../catalog/structures';
 import { VOLTAGES } from '../catalog/voltages';
 import { buildSpanGeometry, layoutSpan, SpanLayout, wireHeightAt } from '../conductors/spanWires';
@@ -50,7 +50,7 @@ export interface GhostState {
 
 /** Everything entered by hand that changes how a span's wires hang. */
 const wireKey = (sp: Span, A: Structure, B: Structure) =>
-  JSON.stringify([sp.C, sp.gwC, conductorC(sp.voltage), earthWireC(sp.voltage), A.heightM, A.attach, B.heightM, B.attach]);
+  JSON.stringify([spanConstants(sp, 'everyday'), A.heightM, A.attach, B.heightM, B.attach]);
 
 export class SceneLayer implements CustomLayerInterface {
   id = 'grid-3d';

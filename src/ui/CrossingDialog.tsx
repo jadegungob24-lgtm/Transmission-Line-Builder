@@ -3,8 +3,10 @@ import { useStore } from '../core/store';
 import { hasElev } from '../core/terrain';
 import type { Structure } from '../core/types';
 import { findCrossings } from '../network/crossings';
-import { pointOnLine, Profile, ProfileSpan } from '../network/profile';
+import { pointOnLine, Profile } from '../network/profile';
+import { hasCondition } from '../core/lineDesign';
 import { Modal } from './Modal';
+import { pointAt, readStation } from './profile/at';
 import './crossings.css';
 
 // Add or edit another line that ours passes under or over: its voltage, where it is
@@ -16,14 +18,6 @@ const tidy = (v: number, digits: number) => String(+v.toFixed(digits));
 const num = (s: string) => (s.trim() ? Number(s) : NaN);
 
 const spanAt = (p: Profile, x: number) => p.spans.find((s) => x <= s.x0 + s.length) ?? p.spans[p.spans.length - 1];
-
-/** Ground elevation on the line, read between the samples of the profile. */
-function groundAt(s: ProfileSpan, x: number) {
-  const n = s.pts.length - 1;
-  const at = Math.max(0, Math.min(1, (x - s.x0) / (s.length || 1))) * n;
-  const i = Math.min(n - 1, Math.floor(at));
-  return s.pts[i].ground + (s.pts[i + 1].ground - s.pts[i].ground) * (at - i);
-}
 
 export function CrossingDialog({ profile, structures, at, onClose }: {
   profile: Profile; structures: Record<string, Structure>; at: { id?: string; x: number; z: number; ground: number }; onClose: () => void;
@@ -43,14 +37,14 @@ export function CrossingDialog({ profile, structures, at, onClose }: {
 
   const kv = num(pick === 'other' ? other : pick);
   // the end of the line may be typed as shown, rounded to the centimetre
-  const typedX = num(station);
+  const typedX = readStation(station);
   const x = Math.min(typedX, profile.length);
   const kvErr = kv > 0 && kv <= 1500 ? '' : 'Enter a voltage in kV, up to 1500.';
-  const xErr = typedX >= 0 && typedX <= profile.length + 0.005 ? '' : `Enter a distance from 0 to ${profile.length.toFixed(2)} m.`;
+  const xErr = typedX >= 0 && typedX <= profile.length + 0.005 ? '' : `Enter a station from 0 to ${profile.length.toFixed(2)} m, as 1234.5 or 1+234.5.`;
 
   const span = xErr ? null : spanAt(profile, x);
   const known = !!span && [span.from, span.to].every((id) => structures[id] && hasElev(structures[id]));
-  const ground = span && known ? groundAt(span, x) : null;
+  const ground = span && known ? pointAt(profile, x).pt.ground : null;
   const h = num(height);
   const z = above ? (ground == null ? NaN : ground + h) : h;
   const zErr = !isFinite(h) ? 'Enter a height in metres.'
@@ -63,9 +57,12 @@ export function CrossingDialog({ profile, structures, at, onClose }: {
   // left where it was entered unless it is moved: it may stand a little beside the line
   const place = () => (stored && station === x0 ? { lng: stored.lng, lat: stored.lat } : pointOnLine(profile, structures, x));
   // worked out the same way as the checks, on this span only, so both show the same gap
-  const gap = valid && span && spans[span.id]
-    ? findCrossings(structures, { [span.id]: spans[span.id] }, { new: { id: 'new', kv, z, ...place() } })[0]
-    : undefined;
+  const cold = !!span && !!spans[span.id] && hasCondition(spans[span.id], 'cold');
+  const gapAt = (when: 'hot' | 'cold') => findCrossings(structures, { [span!.id]: spans[span!.id] }, { new: { id: 'new', kv, z, ...place() } }, when)[0];
+  // a line above ours is nearest when our wires are cold, one below when they are hot
+  const both = valid && span && spans[span.id] ? [gapAt('hot'), ...(cold ? [gapAt('cold')] : [])].filter(Boolean) : [];
+  const gap = both.length ? both.reduce((a, b) => (b.gap < a.gap ? b : a)) : undefined;
+  const when = !cold ? '' : gap === both[0] ? ', hot' : ', cold';
 
   const measure = (toAbove: boolean) => {
     if (toAbove === above) return;
@@ -115,7 +112,7 @@ export function CrossingDialog({ profile, structures, at, onClose }: {
           </div>
           <label htmlFor={`${uid}-x`}>Distance along the line (m)</label>
           <div className="cross-cell">
-            <input id={`${uid}-x`} type="number" step="any" min={0} value={station} onChange={(e) => setStation(e.target.value)} {...xC.box} />
+            <input id={`${uid}-x`} maxLength={16} autoComplete="off" value={station} onChange={(e) => setStation(e.target.value)} {...xC.box} />
             {xC.msg}
           </div>
           <span id={`${uid}-m`}>Wire height given as</span>
@@ -135,7 +132,7 @@ export function CrossingDialog({ profile, structures, at, onClose }: {
         <p className={`cross-gap${gap?.low ? ' low' : ''}`} aria-live="polite">
           {!gap ? 'The gap to your wires shows here once the values above are complete.' : (
             <>
-              <b>Gap: {[gap.gw && `${gap.gw.gap.toFixed(2)} m to the OPGW`, gap.cond && `${gap.cond.gap.toFixed(2)} m to the conductor`].filter(Boolean).join(', ')}.</b>{' '}
+              <b>Gap: {[gap.gw && `${gap.gw.gap.toFixed(2)} m to the OPGW`, gap.cond && `${gap.cond.gap.toFixed(2)} m to the conductor`].filter(Boolean).join(', ')}{when}.</b>{' '}
               {!gap.known ? 'Not checked: the ground elevation of a structure is not read yet.'
                 : gap.min == null ? 'No minimum is set for this voltage.'
                   : gap.low ? `Below the ${gap.min} m minimum.` : `Meets the ${gap.min} m minimum.`}

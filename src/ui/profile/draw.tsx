@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { DEF_BY_ID, structureHeight } from '../../catalog/structures';
 import { VOLTAGES } from '../../catalog/voltages';
 import { CrsId, projectLL } from '../../core/crs';
+import { Condition, CONDITION_LABEL } from '../../core/lineDesign';
 import { hasElev } from '../../core/terrain';
 import type { Structure } from '../../core/types';
 import type { CrossPoint } from '../../network/crossings';
@@ -121,6 +122,12 @@ export interface DrawOpts {
   crossings: PlacedCrossing[];
   /** Span lengths above the wires (the straight plan strip has its own). */
   lengths: boolean;
+  /** The line at its most sag, which decides what is too low; the drawn one if left out. */
+  judge?: Profile;
+  /** Condition of the crossing gaps, named in their tooltips. */
+  at?: Condition;
+  /** Height kept free of labels at the foot, for the land use band. */
+  foot?: number;
   selected?: string | null;
   onStation?: (id: string) => void;
   onCrossing?: (c: PlacedCrossing) => void;
@@ -128,6 +135,16 @@ export interface DrawOpts {
 
 type Rect = [left: number, top: number, right: number, bottom: number];
 const path = (pts: [number, number][]) => pts.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ');
+
+/** The samples of a span in stretches that keep the same clearance. */
+function needRuns(s: ProfileSpan) {
+  const out: ProfileSpan['pts'][] = [];
+  for (const q of s.pts) {
+    const run = out[out.length - 1];
+    if (run && run[0].need === q.need) run.push(q); else out.push([q]);
+  }
+  return out;
+}
 
 export function ProfileLayers({ f, p, o }: { f: Frame; p: Profile; o: DrawOpts }) {
   const clip = useId();
@@ -138,6 +155,8 @@ export function ProfileLayers({ f, p, o }: { f: Frame; p: Profile; o: DrawOpts }
   const stations = p.stations.filter(near(f));
   /** Where labels are already written, so no two overlap. */
   const taken: Rect[] = o.crossings.filter(near(f)).map((c) => [sx(c.x) - f.u * 0.4, sy(c.z) - f.u * 0.4, sx(c.x) + f.u * 0.4, sy(c.z) + f.u * 0.4]);
+  if (o.foot) taken.push([f.left, f.bottom - o.foot, f.right, f.bottom]);
+  const judged = new Map((o.judge ?? p).spans.map((s) => [s.id, s]));
   const posts: Rect[] = stations.map((s) => [sx(s.x) - w * 2, sy(s.top), sx(s.x) + w * 2, sy(s.ground)]);
   const clearOf = (r: Rect) => !posts.some((t) => r[0] < t[2] && t[0] < r[2] && r[1] < t[3] && t[1] < r[3]) && free(r);
   const free = (r: Rect) => {
@@ -155,7 +174,11 @@ export function ProfileLayers({ f, p, o }: { f: Frame; p: Profile; o: DrawOpts }
         )}
         <polyline stroke={f.pal.ground} strokeWidth={w * 1.6} points={path(ground)} />
         {spans.map((s) => {
-          const low = s.minClear.clear < s.target;
+          const j = judged.get(s.id) ?? s;
+          const low = j.minClear.clear < j.target;
+          // the same place on the wire as it is drawn: every condition is sampled alike
+          const worst = s.pts[j.pts.indexOf(j.minClear)] ?? j.minClear;
+          const runs = o.clearance ? needRuns(j) : [];
           const hot = low && f.pal.cond == null ? f.pal.bad : f.pal.cond ?? VOLTAGES[s.voltage].color;
           return (
             <g key={s.id}>
@@ -164,8 +187,17 @@ export function ProfileLayers({ f, p, o }: { f: Frame; p: Profile; o: DrawOpts }
               ))}
               {!o.wires && s.gw.length > 0 && <polyline stroke={f.pal.gw} strokeWidth={w} points={path(s.gw.map((q) => [sx(q.x), sy(q.z)]))} />}
               <polyline stroke={hot} strokeWidth={w * 1.7} points={path(s.pts.map((q) => [sx(q.x), sy(q.cond)]))} />
-              {o.clearance && <polyline stroke={f.pal.clear} strokeWidth={w * 0.9} points={path(s.pts.map((q) => [sx(q.x), sy(q.cond - s.target)]))} />}
-              {low && <circle fill={f.pal.bad} cx={sx(s.minClear.x)} cy={sy(s.minClear.cond)} r={f.u * 0.35} />}
+              {runs.map((r, i) => {
+                const from = runs[i - 1]?.[runs[i - 1].length - 1];
+                return (
+                  <g key={i} stroke={f.pal.clear} strokeWidth={w * 0.9}>
+                    <polyline points={path(r.map((q) => [sx(q.x), sy(q.cond - q.need)]))} />
+                    {/* a dashed riser where the clearance to keep changes */}
+                    {from && <line x1={sx(r[0].x)} x2={sx(r[0].x)} y1={sy(from.cond - from.need)} y2={sy(r[0].cond - r[0].need)} strokeDasharray={`${f.u * 0.25} ${f.u * 0.2}`} />}
+                  </g>
+                );
+              })}
+              {low && <circle fill={f.pal.bad} cx={sx(worst.x)} cy={sy(worst.cond)} r={f.u * 0.35} />}
             </g>
           );
         })}
@@ -193,27 +225,42 @@ export function ProfileLayers({ f, p, o }: { f: Frame; p: Profile; o: DrawOpts }
           </g>
         );
       })}
-      {o.crossings.filter(near(f)).map((c) => <CrossingMark key={c.key} c={c} f={f} free={clearOf} onClick={o.onCrossing} />)}
+      {o.crossings.filter(near(f)).map((c) => <CrossingMark key={c.key} c={c} f={f} free={clearOf} at={o.at} onClick={o.onCrossing} />)}
       {spans.map((s) => {
         // only where the text fits between the two structures, on this sheet
         const a = Math.max(f.left, sx(s.x0));
         const b = Math.min(f.right, sx(s.x0 + s.length));
-        const mid = s.pts[Math.floor(s.pts.length / 2)];
+        const half = s.x0 + s.length / 2;
+        const im = s.pts.reduce((best, q, i) => (Math.abs(q.x - half) < Math.abs(s.pts[best].x - half) ? i : best), 0);
+        const mid = s.pts[im];
         const x = sx(s.x0 + s.length / 2);
         const len = s.length.toFixed(2);
-        const clr = `${s.target} m clearance`;
-        const top = Math.max(...s.wires.map((q) => q.z[Math.floor(s.pts.length / 2)]), mid.cond);
-        const low = sy(mid.cond - s.target);
-        const cw = textW(clr, f.u * 0.9);
+        const top = Math.max(...s.wires.map((q) => q.z[im]), mid.cond);
         const lw = textW(len, f.u);
         // above the wires; a little higher when another label is already there
         const y = o.lengths && x > f.left && x < f.right && b - a > lw * 1.15
           ? [0.7, 1.8, 2.9, 4].map((n) => Math.max(f.top + f.u, sy(top) - f.u * n)).find((v) => free([x - lw / 2, v - f.u * 0.9, x + lw / 2, v + f.u * 0.1]))
           : undefined;
+        // each stretch of the clearance line says what it keeps
+        const runs = o.clearance ? needRuns(judged.get(s.id) ?? s) : [];
+        const marks = runs.flatMap((r) => {
+          const [r0, r1] = [r[0].x, r[r.length - 1].x];
+          const c = (r0 + r1) / 2;
+          const q = r.reduce((best, v) => (Math.abs(v.x - c) < Math.abs(best.x - c) ? v : best));
+          const cx = sx(c);
+          const low = sy(q.cond - q.need);
+          const room = Math.min(f.right, sx(r1)) - Math.max(f.left, sx(r0));
+          // a short stretch of land use has no room for the word
+          const t = [`${q.need} m clearance`, ...(runs.length > 1 ? [`${q.need} m`] : [])].find((v) => {
+            const cw = textW(v, f.u * 0.9);
+            return cx - cw / 2 > f.left && cx + cw / 2 < f.right && room > cw * 1.25 && low < f.bottom && free([cx - cw / 2, low - f.u * 1.2, cx + cw / 2, low - f.u * 0.35]);
+          });
+          return t ? [{ t, x: cx, y: low - f.u * 0.45 }] : [];
+        });
         return (
           <g key={s.id} textAnchor="middle">
             {y != null && <text x={x} y={y}>{len}</text>}
-            {o.clearance && x - cw / 2 > f.left && x + cw / 2 < f.right && b - a > cw * 1.25 && low < f.bottom && free([x - cw / 2, low - f.u * 1.2, x + cw / 2, low - f.u * 0.35]) && <text fontSize={f.u * 0.9} fill={f.pal.clear} x={x} y={low - f.u * 0.45}>{clr}</text>}
+            {marks.map((m) => <text key={m.x} fontSize={f.u * 0.9} fill={f.pal.clear} x={m.x} y={m.y}>{m.t}</text>)}
           </g>
         );
       })}
@@ -225,7 +272,7 @@ export function ProfileLayers({ f, p, o }: { f: Frame; p: Profile; o: DrawOpts }
  * A crossing line: its wire as a dot, and the measured gaps to our earth wire and conductor.
  * Where no room is left for the text only the dot is drawn, with the values in its tooltip.
  */
-function CrossingMark({ c, f, free, onClick }: { c: PlacedCrossing; f: Frame; free: (r: Rect) => boolean; onClick?: (c: PlacedCrossing) => void }) {
+function CrossingMark({ c, f, free, at, onClick }: { c: PlacedCrossing; f: Frame; free: (r: Rect) => boolean; at?: Condition; onClick?: (c: PlacedCrossing) => void }) {
   const x = sxOf(f)(c.x);
   const sy = syOf(f);
   const y = sy(c.z);
@@ -256,7 +303,7 @@ function CrossingMark({ c, f, free, onClick }: { c: PlacedCrossing; f: Frame; fr
           {gaps.map((g, i) => <text key={g} x={spot[0]} y={spot[1] + f.u * (i + 1.85)} fontSize={small}>{g}</text>)}
         </g>
       )}
-      <title>{`${c.label} at ${c.z.toFixed(2)} m: gap ${gaps.join(', ')} m${c.min ? ` (minimum ${c.min} m)` : ''}`}</title>
+      <title>{`${c.label} at ${c.z.toFixed(2)} m: gap ${gaps.join(', ')} m${at ? ` ${CONDITION_LABEL[at].toLowerCase()}` : ''}${c.min ? ` (minimum ${c.min} m)` : ''}`}</title>
     </g>
   );
 }

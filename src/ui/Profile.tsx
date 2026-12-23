@@ -1,25 +1,32 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { VOLTAGES } from '../catalog/voltages';
+import { Condition, CONDITION_LABEL, hasCondition } from '../core/lineDesign';
 import { useStore } from '../core/store';
 import { loadTerrain, pointsBetween, sampleTerrain } from '../core/terrain';
 import type { Selection } from '../core/types';
 import { setProbe } from '../map/profileProbe';
 import { runtime } from '../map/runtime';
 import { alongSpan, findCrossings } from '../network/crossings';
-import { chainage, computeProfile, lineRoute, pointOnLine, Profile, ProfilePoint, ProfileSpan } from '../network/profile';
+import { chainage, computeProfile, lineRoute, pointOnLine, Profile } from '../network/profile';
+import { zonesOnSpans } from '../network/zones';
 import { CrossingDialog } from './CrossingDialog';
 import { useLayout } from './layout';
 import { LineSettings } from './LineSettings';
+import { conditionTitle, hotValues, pointAt } from './profile/at';
 import { blocksHeight, Frame, Grid, heightRange, layoutBlocks, PlacedCrossing, ProfileLayers, SCREEN, StraightStrip, StructureBlocks, sxOf, syOf } from './profile/draw';
 import { MapStrip } from './profile/MapStrip';
-import { Flag, setProfileView, useProfileView, ZOOMS } from './profile/view';
+import './profile/profile.css';
+import { CONDITIONS, Flag, setProfileView, useProfileView, ZOOMS } from './profile/view';
+import { bandRows, ZoneBand, zoneRuns } from './profile/zones';
 import { SheetsView } from './sheets/Sheets';
+import { ZoneDialog } from './ZoneDialog';
 
 // Plan and profile panel: the ground along the whole line with every structure and wire,
 // the clearance line and the lines it crosses, over a map or straight plan strip. Hover
 // for chainage and heights, with a live marker at the same place on the map; click to
 // bring that place into view, or a structure to select it. "Sheets" shows the same
-// drawing cut into A3 sheets.
+// drawing cut into A3 sheets. The wires can be drawn hot, everyday or cold; the ground
+// clearance is always judged hot, where they hang lowest.
 
 const U = 10.5;
 const PAD = 46;
@@ -31,6 +38,7 @@ const SHOW: { id: Flag; label: string; tall?: boolean }[] = [
   { id: 'wires', label: 'All conductors' },
   { id: 'clearance', label: 'Clearance line' },
   { id: 'crossings', label: 'Line crossings' },
+  { id: 'zones', label: 'Land use zones' },
   { id: 'blocks', label: 'Structure data', tall: true },
   { id: 'map', label: 'Satellite map strip', tall: true },
 ];
@@ -41,6 +49,8 @@ export function ProfilePanel() {
   const spans = useStore((s) => s.spans);
   const selected = useStore((s) => s.selected);
   const manual = useStore((s) => s.crossings);
+  const zones = useStore((s) => s.zones);
+  const survey = useStore((s) => s.ground);
   const design = useStore((s) => s.design);
   const crs = useStore((s) => s.crs);
   const view = useProfileView();
@@ -56,8 +66,11 @@ export function ProfilePanel() {
   /** Chainage under the cursor (m), or null. */
   const [hoverX, setHoverX] = useState<number | null>(null);
   const [settings, setSettings] = useState(false);
-  /** Waiting for a click on the drawing where another line crosses. */
-  const [adding, setAdding] = useState(false);
+  /** Waiting for a click on the drawing: where another line crosses, or where a land use starts and ends. */
+  const [adding, setAdding] = useState<'crossing' | 'zone' | null>(null);
+  /** The start of a new land use zone, once clicked (m). */
+  const [zoneFrom, setZoneFrom] = useState<number | null>(null);
+  const [zone, setZone] = useState<{ id?: string; x0?: number; x1?: number } | null>(null);
   const [crossing, setCrossing] = useState<{ id?: string; x: number; z: number; ground: number } | null>(null);
 
   // measure the drawing area once it is on screen (it isn't until a profile is opened)
@@ -102,37 +115,45 @@ export function ProfilePanel() {
     map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 50, maxZoom: 16, duration: 900 });
   }, [routeKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const profile: Profile | null = useMemo(() => {
-    if (!route) return null;
-    return computeProfile(route, structures, spans, (lng, lat) => sampleTerrain({ lng, lat }), cache.current);
-  }, [route, structures, spans, terrainTick, crs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const compute = (at: Condition) => (route
+    ? computeProfile(route, structures, spans, (lng, lat) => sampleTerrain({ lng, lat }), cache.current, { at, zones: zonesOnSpans(structures, spans, zones) })
+    : null);
+  /** The line at its most sag: what the clearance is judged by, whatever is drawn. */
+  const hot: Profile | null = useMemo(() => compute('hot'), [route, structures, spans, zones, design, survey, terrainTick, crs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cold = useMemo(() => !!hot?.spans.some((s) => hasCondition(spans[s.id], 'cold')), [hot, spans]);
+  /** The condition drawn. The remembered choice waits while this line has no cold values. */
+  const at: Condition = view.at === 'cold' && !cold ? 'hot' : view.at;
+  const profile: Profile | null = useMemo(() => (at === 'hot' ? hot : compute(at)), [hot, at]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** The crossings of this line, at their distance along it. */
-  const crossings = useMemo((): PlacedCrossing[] => {
-    if (!profile) return [];
-    const at = new Map(profile.spans.map((s) => [s.id, s]));
-    return findCrossings(structures, spans, manual).flatMap((c) => {
-      const s = at.get(c.span);
+  /** The crossings of this line, at their distance along it, in each condition that is used. */
+  const crossingsAt = useMemo(() => {
+    const on = new Map(hot?.spans.map((s) => [s.id, s]));
+    const find = (when: Condition): PlacedCrossing[] => findCrossings(structures, spans, manual, when).flatMap((c) => {
+      const s = on.get(c.span);
       return s ? [{ ...c, x: s.x0 + alongSpan(c, spans[c.span], structures, s.from) }] : [];
     });
-  }, [profile, structures, spans, manual, design]); // eslint-disable-line react-hooks/exhaustive-deps
+    const base = find('hot');
+    const tightest = cold ? find('cold') : [];
+    return { hot: base, cold: tightest, drawn: at === 'hot' ? base : at === 'cold' ? tightest : find(at) };
+  }, [hot, cold, at, structures, spans, manual, design]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const hover = useMemo(() => (profile && hoverX != null ? pointAt(profile, hoverX) : null), [profile, hoverX]);
+  const hover = useMemo(() => (profile && hot && hoverX != null ? { ...pointAt(profile, hoverX), judged: pointAt(hot, hoverX).pt } : null), [profile, hot, hoverX]);
 
   // the marker on the map follows the cursor along the drawing
   useEffect(() => {
     if (!hover) return setProbe(null);
-    const { span: s, pt, t } = hover;
+    const { span: s, judged: pt, t } = hover;
     setProbe({
-      from: s.from, to: s.to, t, below: pt.clear < s.target,
-      label: `Ch ${chainage(pt.x)}`, clearance: `Clearance ${pt.clear.toFixed(1)} m`,
+      from: s.from, to: s.to, t, below: pt.clear < pt.need,
+      label: `Ch ${chainage(pt.x)}`, clearance: `Clearance ${pt.clear.toFixed(1)} m${at === 'hot' ? '' : ' hot'}`,
     });
-  }, [hover]);
+  }, [hover, at]);
   useEffect(() => () => setProbe(null), []);
 
   useEffect(() => {
+    setZoneFrom(null);
     if (!adding) return;
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setAdding(false); } };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setAdding(null); } };
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
   }, [adding]);
@@ -169,7 +190,7 @@ export function ProfilePanel() {
     return first ? { kind: 'span', id: first } : null;
   };
 
-  if (!route || !profile) {
+  if (!route || !profile || !hot) {
     return (
       <div className="profile dock-empty" ref={box}>
         <p>{Object.keys(spans).length ? 'Pick a tower, pole or span on a line, then open its profile.' : 'Connect two structures to see the ground profile and conductor clearance between them.'}</p>
@@ -183,7 +204,8 @@ export function ProfilePanel() {
   const tall = H >= TALL;
   const mapStrip = tall && view.map;
   const stripH = mapStrip ? Math.round(Math.max(90, Math.min(260, H * 0.27))) : 50;
-  const marks = view.crossings ? crossings : [];
+  const marks = view.crossings ? crossingsAt.drawn : [];
+  const runs = view.zones ? zoneRuns(profile, tall ? 3 : 1) : [];
   let [lo, hi] = heightRange(profile, x0, x1, marks);
   lo = Math.floor((lo - 1) / 5) * 5;
   hi += Math.max(20, hi - lo) * 0.12;
@@ -191,6 +213,9 @@ export function ProfilePanel() {
   const f: Frame = { x0, x1, left: PAD, right: W - PAD, z0: lo, z1: hi, top: 6, bottom: H - stripH - U * 1.6 - 4, u: U, pal: SCREEN };
   const blocks = tall && view.blocks ? layoutBlocks(f, profile, structures, crs, 2) : null;
   if (blocks) f.top = blocksHeight(blocks.lanes, U) + 2;
+  // the land use band gets room of its own below the ground
+  const foot = bandRows(runs) * U;
+  if (foot) f.z0 -= ((hi - lo) * foot) / Math.max(foot, f.bottom - f.top - foot);
   const sx = sxOf(f);
   const sy = syOf(f);
   const stripY = H - stripH;
@@ -198,8 +223,15 @@ export function ProfilePanel() {
   const first = profile.stations[0];
   const last = profile.stations[profile.stations.length - 1];
   const volts = [...new Set(profile.spans.map((s) => VOLTAGES[s.voltage].label))].join(' / ');
-  const mc = profile.minClear;
-  const tight = crossings.filter((c) => c.low).length;
+  const mc = hot.minClear;
+  const hotSet = hotValues(hot, spans);
+  const allCold = hot.spans.every((s) => hasCondition(spans[s.id], 'cold') && hasCondition(spans[s.id], 'cold', 'gw'));
+  /** Said beside a figure that is not of the condition drawn. */
+  const judgedHot = at === 'hot' ? '' : ' hot';
+  // a line above ours comes nearest when the wires are cold and tight, so both ends count
+  const low = { hot: crossingsAt.hot.filter((c) => c.low), cold: crossingsAt.cold.filter((c) => c.low) };
+  const tight = new Set([...low.hot, ...low.cold].map((c) => c.key)).size;
+  const tightWhen = cold ? ` ${[low.hot.length && 'hot', low.cold.length && 'cold'].filter(Boolean).join(' and ')}` : '';
 
   /** Station and height under the cursor. */
   const placeAt = (e: React.MouseEvent) => {
@@ -211,15 +243,21 @@ export function ProfilePanel() {
   };
   /** Bring the clicked place on the line into view (structures have their own click). */
   const click = (e: React.MouseEvent) => {
-    const at = placeAt(e);
-    if (!at) return;
-    if (adding) {
-      setAdding(false);
-      setCrossing({ ...at, ground: pointAt(profile, at.x).pt.ground });
+    const spot = placeAt(e);
+    if (!spot) return;
+    if (adding === 'crossing') {
+      setAdding(null);
+      setCrossing({ ...spot, ground: pointAt(profile, spot.x).pt.ground });
       return;
     }
-    setHoverX(at.x);
-    const p = pointOnLine(profile, structures, at.x);
+    if (adding === 'zone') {
+      if (zoneFrom == null) return setZoneFrom(spot.x);
+      setAdding(null);
+      setZone({ x0: Math.min(zoneFrom, spot.x), x1: Math.max(zoneFrom, spot.x) });
+      return;
+    }
+    setHoverX(spot.x);
+    const p = pointOnLine(profile, structures, spot.x);
     runtime.nav?.interrupt();
     runtime.map?.easeTo({ center: [p.lng, p.lat], duration: 700 });
   };
@@ -251,7 +289,7 @@ export function ProfilePanel() {
     const url = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `Plan and profile ${first.tag}-${last.tag}.svg`;
+    a.download = `Plan and profile ${first.tag}-${last.tag}${at === 'hot' ? '' : ` ${at}`}.svg`;
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 5000);
   };
@@ -260,10 +298,10 @@ export function ProfilePanel() {
 
   return (
     <div className="profile" ref={box}>
-      <div className="dock-bar">
+      <div className="dock-bar pp-bar">
         <div className="seg pp-mode" role="group" aria-label="Show">
           {(['profile', 'sheets'] as const).map((m) => (
-            <button key={m} className={view.mode === m ? 'on' : ''} aria-pressed={view.mode === m} onClick={() => { setAdding(false); setProfileView({ mode: m }); }} title={m === 'sheets' ? 'A3 sheets to print or save as PDF' : 'The whole line on screen'}>
+            <button key={m} className={view.mode === m ? 'on' : ''} aria-pressed={view.mode === m} onClick={() => { setAdding(null); setProfileView({ mode: m }); }} title={m === 'sheets' ? 'A3 sheets to print or save as PDF' : 'The whole line on screen'}>
               {m === 'profile' ? 'Profile' : 'Sheets'}
             </button>
           ))}
@@ -274,6 +312,19 @@ export function ProfilePanel() {
         <span className="tb-gap" />
         {view.mode === 'profile' && (
           <>
+            <div className="seg pp-at" role="group" aria-label="Wires drawn at">
+              {CONDITIONS.map((c) => {
+                const off = c === 'cold' && !cold;
+                return (
+                  <button
+                    key={c} className={at === c ? 'on' : ''} aria-pressed={at === c} disabled={off} onClick={() => setProfileView({ at: c })}
+                    title={off ? 'No cold values are entered for this line. Add them in Line settings.' : `${conditionTitle(c, hotSet)}${c === 'cold' && !allCold ? ' Wires without a cold value are drawn at the everyday sag.' : ''}`}
+                  >
+                    {CONDITION_LABEL[c]}
+                  </button>
+                );
+              })}
+            </div>
             <span className="pp-zoom">
               <button className="btn" onClick={() => step(-1)} disabled={!view.zoom} aria-label="Smaller scale" title="Zoom out along the line">−</button>
               <select value={view.zoom} onChange={(e) => setProfileView({ zoom: Number(e.target.value) })} aria-label="Scale along the line">
@@ -282,7 +333,13 @@ export function ProfilePanel() {
               <button className="btn" onClick={() => step(1)} disabled={view.zoom === ZOOMS[ZOOMS.length - 1]} aria-label="Larger scale" title="Zoom in along the line">+</button>
             </span>
             <ViewMenu tall={tall} refresh={() => void readGround()} download={download} />
-            <button className={`btn${adding ? ' on' : ''}`} aria-pressed={adding} onClick={() => setAdding(!adding)} title="Mark another power line that crosses this one">{adding ? 'Cancel' : 'Add crossing'}</button>
+            <button className={`btn${adding === 'crossing' ? ' on' : ''}`} aria-pressed={adding === 'crossing'} onClick={() => setAdding(adding === 'crossing' ? null : 'crossing')} title="Mark another power line that crosses this one">{adding === 'crossing' ? 'Cancel' : 'Add crossing'}</button>
+            <button
+              className={`btn${adding === 'zone' ? ' on' : ''}`} aria-pressed={adding === 'zone'} title="Mark a road, railway, farm or other land use under the line"
+              onClick={() => { if (adding !== 'zone') setProfileView({ zones: true }); setAdding(adding === 'zone' ? null : 'zone'); }}
+            >
+              {adding === 'zone' ? 'Cancel' : 'Add land use'}
+            </button>
           </>
         )}
         <button className="btn" onClick={() => setSettings(true)} title="Sag constants, clearances, structure heights and surveyed elevations">Line settings</button>
@@ -291,26 +348,34 @@ export function ProfilePanel() {
       <p className="pp-stats muted">
         {volts} · {(profile.length / 1000).toFixed(2)} km · {profile.stations.length} structures
         {mc && (
-          <> · min. clearance <span className={profile.below ? 'bad' : 'ok'}>{mc.pt.clear.toFixed(1)} m</span> at {chainage(mc.pt.x)}</>
+          <> · min. clearance{judgedHot} <span className={hot.below ? 'bad' : 'ok'}>{mc.pt.clear.toFixed(1)} m</span> at {chainage(mc.pt.x)}{hot.spans.some((s) => s.zones.length) && ` (needs ${mc.pt.need} m)`}</>
         )}
-        {profile.below > 0 && <span className="bad"> · {profile.below} span{profile.below > 1 ? 's' : ''} below clearance</span>}
-        {tight > 0 && <span className="bad"> · {tight} crossing{tight > 1 ? 's' : ''} too close</span>}
+        {hot.below > 0 && <span className="bad"> · {hot.below} span{hot.below > 1 ? 's' : ''} below clearance{judgedHot}</span>}
+        {tight > 0 && <span className="bad"> · {tight} crossing{tight > 1 ? 's' : ''} too close{tightWhen}</span>}
         {loading ? <span> · reading terrain…</span> : failed && <span className="bad"> · some terrain could not be loaded</span>}
       </p>
-      {view.mode === 'sheets' ? <SheetsView profile={profile} structures={structures} spans={spans} crossings={crossings} /> : (
+      {view.mode === 'sheets' ? <SheetsView profile={hot} structures={structures} spans={spans} crossings={crossingsAt.hot} /> : (
         <>
-          {adding && <p className="pp-adding" role="status">Click the drawing where the other line&apos;s wire crosses. You can correct the station and height next. Esc cancels.</p>}
+          {adding === 'zone' && (
+            <p className="pp-adding" role="status">
+              {zoneFrom == null ? 'Click the drawing where the land use starts.' : `Starts at ${chainage(zoneFrom, 1)}. Now click where it ends.`} Esc cancels.
+              <button className="btn" onClick={() => { setAdding(null); setZone({ x0: zoneFrom ?? undefined }); }}>Type the stations</button>
+            </p>
+          )}
+          {adding === 'crossing' && <p className="pp-adding" role="status">Click the drawing where the other line&apos;s wire crosses. You can correct the station and height next. Esc cancels.</p>}
           <div className="pp-scroll" ref={scroller} onScroll={(e) => setScroll(e.currentTarget.scrollLeft)} onWheel={(e) => { if (wide && !e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY; }}>
             <div style={{ width: wide ? total : '100%', height: '100%' }}>
               <svg ref={svgRef} className={`pp-svg${adding ? ' adding' : ''}`} viewBox={`0 0 ${W} ${H}`} width={W} height={H} onPointerMove={(e) => setHoverX(placeAt(e)?.x ?? null)} onPointerLeave={() => setHoverX(null)} onClick={click}>
                 {blocks && <StructureBlocks f={f} y={2} layout={blocks} />}
                 <Grid f={f} km />
                 <ProfileLayers f={f} p={profile} o={{
-                  wires: view.wires, clearance: view.clearance, crossings: marks, lengths: mapStrip,
+                  wires: view.wires, clearance: view.clearance, crossings: marks, lengths: mapStrip, judge: hot, at: at === 'hot' ? undefined : at, foot,
                   selected: selected?.kind === 'structure' ? selected.id : null,
                   onStation: adding ? undefined : pick,
                   onCrossing: adding ? undefined : (c) => { if (c.manual) setCrossing({ id: c.manual, x: c.x, z: c.z, ground: pointAt(profile, c.x).pt.ground }); },
                 }} />
+                <ZoneBand f={f} runs={runs} onZone={adding ? undefined : (z) => setZone({ id: z.id, x0: z.x0, x1: z.x1 })} />
+                {adding === 'zone' && zoneFrom != null && <line className="pp-hover" x1={sx(zoneFrom)} x2={sx(zoneFrom)} y1={f.top} y2={f.bottom} stroke="var(--accent)" strokeWidth={2} pointerEvents="none" />}
                 {mapStrip
                   ? <MapStrip f={f} box={{ x: PAD, y: stripY, w: W - 2 * PAD, h: stripH - 2 }} p={profile} structures={structures} spans={spans} crossings={marks} px={1.5} onStation={pick} />
                   : <StraightStrip f={f} y={stripY + 26} p={profile} onStation={pick} />}
@@ -319,13 +384,14 @@ export function ProfilePanel() {
                     <line className="pp-cursor" x1={hx} x2={hx} y1={f.top} y2={f.bottom} />
                     <circle cx={hx} cy={sy(hover.pt.cond)} r={3} className="pp-hover-cond" />
                     <circle cx={hx} cy={sy(hover.pt.ground)} r={3} fill="#c9a26b" />
-                    <foreignObject x={hx > W - 210 ? hx - 190 : hx + 10} y={f.top + 4} width={180} height={84}>
+                    <foreignObject x={hx > W - 210 ? hx - 190 : hx + 10} y={f.top + 4} width={180} height={at === 'hot' ? 84 : 100}>
                       <div className="pp-tip">
                         <b>Ch {chainage(hover.pt.x, 1)}</b>
                         <span>Ground {hover.pt.ground.toFixed(1)} m</span>
-                        <span>Conductor {hover.pt.cond.toFixed(1)} m</span>
-                        <span className={hover.pt.clear < hover.span.target ? 'bad' : 'ok'}>
-                          Clearance {hover.pt.clear.toFixed(1)} m (needs {hover.span.target} m)
+                        <span>Conductor {hover.pt.cond.toFixed(1)} m{at !== 'hot' && ` ${at}`}</span>
+                        {at !== 'hot' && <span>Clearance {at} {hover.pt.clear.toFixed(1)} m</span>}
+                        <span className={hover.judged.clear < hover.judged.need ? 'bad' : 'ok'}>
+                          Clearance{judgedHot} {hover.judged.clear.toFixed(1)} m (needs {hover.judged.need} m)
                         </span>
                       </div>
                     </foreignObject>
@@ -336,9 +402,10 @@ export function ProfilePanel() {
           </div>
           {tall && <div className="pp-legend muted">
             <span><i className="lg-ground" /> Ground</span>
-            <span><i className="lg-cond" style={{ background: VOLTAGES[profile.spans[0]?.voltage]?.color }} /> Conductors</span>
+            <span><i className="lg-cond" style={{ background: VOLTAGES[profile.spans[0]?.voltage]?.color }} /> Conductors{(at !== 'hot' || hotSet !== 'none') && `, ${at}`}</span>
             <span><i className="lg-gw" /> Earth wire / OPGW</span>
-            {view.clearance && <span><i className="lg-clear" /> Clearance line: ground must stay below it</span>}
+            {view.clearance && <span><i className="lg-clear" /> Clearance line{judgedHot && `,${judgedHot}`}: ground must stay below it</span>}
+            {runs.length > 0 && <span><i className="lg-zone" /> Land use and its clearance</span>}
             <span>Vertical scale exaggerated</span>
             {tall && view.blocks && !blocks && <span>Structures are too close together for their data at this scale: zoom in to see it</span>}
           </div>}
@@ -346,6 +413,7 @@ export function ProfilePanel() {
       )}
       {settings && <LineSettings profile={profile} onClose={() => setSettings(false)} />}
       {crossing && <CrossingDialog profile={profile} structures={structures} at={crossing} onClose={() => setCrossing(null)} />}
+      {zone && <ZoneDialog profile={profile} structures={structures} at={zone} onClose={() => setZone(null)} />}
     </div>
   );
 }
@@ -366,7 +434,7 @@ function ViewMenu({ tall, refresh, download }: { tall: boolean; refresh: () => v
   }, [at]);
   const open = (e: React.MouseEvent) => {
     const r = e.currentTarget.getBoundingClientRect();
-    setAt(at ? null : { top: Math.min(r.bottom + 3, window.innerHeight - 270), right: Math.max(8, Math.min(window.innerWidth - r.right, window.innerWidth - 230)) });
+    setAt(at ? null : { top: Math.min(r.bottom + 3, window.innerHeight - 300), right: Math.max(8, Math.min(window.innerWidth - r.right, window.innerWidth - 230)) });
   };
   return (
     <span ref={ref}>
@@ -388,17 +456,4 @@ function ViewMenu({ tall, refresh, download }: { tall: boolean; refresh: () => v
       )}
     </span>
   );
-}
-
-/** The profile at any chainage, read between the samples so it moves smoothly. */
-function pointAt(profile: Profile, x: number): { span: ProfileSpan; pt: ProfilePoint; t: number } {
-  const span = profile.spans.find((s) => x <= s.x0 + s.length) ?? profile.spans[profile.spans.length - 1];
-  const t = Math.max(0, Math.min(1, (x - span.x0) / (span.length || 1)));
-  const n = span.pts.length - 1;
-  const i = Math.min(n - 1, Math.floor(t * n));
-  const f = t * n - i;
-  const a = span.pts[i];
-  const b = span.pts[i + 1];
-  const mix = (p: number, q: number) => p + (q - p) * f;
-  return { span, t, pt: { x: mix(a.x, b.x), ground: mix(a.ground, b.ground), cond: mix(a.cond, b.cond), clear: mix(a.clear, b.clear) } };
 }

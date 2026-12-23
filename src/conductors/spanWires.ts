@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { heightScale, modelOf } from '../catalog/structures';
 import { VOLTAGES } from '../catalog/voltages';
 import { distanceM, enuOffset, LL } from '../core/geo';
-import { conductorC, earthWireC } from '../core/lineDesign';
+import { Condition, spanConstants } from '../core/lineDesign';
 import type { Span, Structure } from '../core/types';
 import { catSag, catZ, makeCatenary, maxSag } from './catenary';
 
@@ -83,7 +83,8 @@ export function endAttachments(S: Structure, towards: LL, slots: number[]) {
   };
 }
 
-export function layoutSpan(span: Span, A: Structure, B: Structure): SpanLayout {
+/** `at` = the condition the wires are drawn at; everyday unless asked otherwise. */
+export function layoutSpan(span: Span, A: Structure, B: Structure, at: Condition = 'everyday'): SpanLayout {
   const v = VOLTAGES[span.voltage];
   const [dE, dN] = enuOffset(A, B);
   const dz = B.elev - A.elev;
@@ -98,8 +99,7 @@ export function layoutSpan(span: Span, A: Structure, B: Structure): SpanLayout {
   const cB = eb.circuits.map((c) => c.map((p) => p.clone().add(off)));
   const gB = eb.gws.map((p) => p.clone().add(off));
   const slack = ea.exclusive || eb.exclusive ? 0.4 : 1;
-  const C = span.C ?? conductorC(span.voltage) * slack;
-  const gwC = span.gwC ?? earthWireC(span.voltage) * slack;
+  const { C, gwC } = spanConstants(span, at, slack);
   const onGround = distanceM(A, B) / length;
   const wire = (a: THREE.Vector3, b: THREE.Vector3, kind: 0 | 1): Wire =>
     ({ a, b, kind, C: kind ? gwC : C, len: (Math.hypot(b.x - a.x, b.y - a.y) || 1) * onGround });

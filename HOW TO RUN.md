@@ -170,6 +170,11 @@ Select a tower, pole or span and open the **Plan and profile** tab to see the wh
 - **Heights and elevations:** enter structure heights and surveyed ground elevations where you have them.
 - **The drawing:** shows all wires, a 20 m × 2 m grid (coarser when zoomed out), a data block for each structure and a satellite map strip. Pick a scale, or fit the whole line to the width.
 - **Line crossings:** add another line that yours passes under or over. The profile shows the gap, and **Checks** lists the gaps below the minimum.
+- **Hot, everyday, cold:** enter the constants for each in **Line settings** and switch the drawing between them. Ground clearance is always judged hot; line crossings are checked hot and cold.
+- **Land use:** mark a road, railway, farm or other stretch under the line with **Add land use**. It keeps its own clearance.
+- **Tower types:** list each type's angle, wind, weight and uplift limits in **Line settings**. Structures past a limit appear in **Checks**.
+- **Survey:** **Project** tab → **Survey (Excel/CSV)** reads structures or ground points. Import the structures first. Ground points within 10 m of the line replace the satellite terrain.
+- **Structure list:** **Export** tab → **Structure list (Excel)**. Add soil class, extensions, hardware and remarks with **List details**.
 - **Printing:** lay the drawing out on A3 sheets, print, and choose **Save as PDF** in the print window.
 
 > Lengths and angles are now computed on the WGS 84 ellipsoid. Before, north-south distances read up to 0.7% long, so lengths in older projects may change slightly.

@@ -1,0 +1,17 @@
+/* Structure list details window; the rest of its look comes from lineSettings.css. */
+.sl-line { display: flex; align-items: center; gap: 8px; }
+.sl-line select { min-width: 0; }
+/* long hardware names wrap over their narrow columns */
+.sl-scroll thead th { white-space: normal; vertical-align: bottom; line-height: 1.25; }
+.sl-scroll .sl-name { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* row names are headings too, but look like the rest of the row */
+.sl-scroll tbody .sl-name { top: auto; z-index: 1; background: var(--bg); color: var(--text); padding: 2px 6px; border-bottom-color: var(--hair); }
+.sl-scroll input.word { width: 62px; text-align: left; }
+.sl-scroll input.mid { width: 116px; text-align: left; }
+.sl-scroll input.long { width: 230px; text-align: left; }
+.sl-scroll input:disabled { opacity: 0.35; }
+
+@media (max-width: 760px) {
+  .sl-scroll .sl-name { max-width: 104px; }
+  .sl-scroll input.long { width: 170px; }
+}

@@ -12,6 +12,7 @@ import { Hint, InfoPanel, Rain, Settings, Welcome } from './ui/Panels';
 import { DrawPanel } from './ui/DrawPanel';
 import { RoadLegend, RoadPanel } from './ui/RoadPanel';
 import { ImportDialog } from './ui/ImportDialog';
+import { SurveyImportHost } from './ui/SurveyImport';
 import { focusSearch } from './ui/Search';
 import { openCategory, Ribbon } from './ui/Ribbon';
 import { LeftPanel, StatusBar, TitleBar } from './ui/Shell';
@@ -197,6 +198,7 @@ export default function App() {
       </div>
       <StatusBar />
       <ImportDialog />
+      <SurveyImportHost />
       {settings && <Settings onClose={() => setLayout({ settings: false })} />}
       {showWelcome && <Welcome onClose={() => set({ showWelcome: false })} />}
     </div>

@@ -12,6 +12,21 @@
 .ls-fields { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 8px; padding: 0; border: 0; min-width: 0; }
 .ls-fields legend { padding: 0 0 4px; font-weight: 600; }
 .ls-fields label { display: flex; flex-direction: column; gap: 3px; width: 150px; font-size: 12px; }
+.ls-volt { margin: 0 0 12px; padding: 0; border: 0; min-width: 0; }
+.ls-volt legend { padding: 0 0 4px; font-weight: 600; }
+.ls-wires { border-collapse: collapse; margin: 0 0 8px; font-size: 12px; }
+.ls-wires th { padding: 2px 10px 2px 0; color: var(--muted); font-weight: 400; text-align: left; }
+.ls-wires thead th { white-space: nowrap; }
+.ls-wires td { padding: 2px 10px 2px 0; }
+.ls-wires input { width: 100px; }
+.ls-warn { margin: 2px 0 6px; color: var(--warn-text); }
+.ls-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 8px; font-size: 12px; }
+.ls-line input { width: 74px; }
+.ls-towers { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 8px 0; font-size: 12px; }
+.ls-towers .info-actions { align-items: center; margin: 0; }
+.ls-towers .small { margin: 0; }
+.ls-towers label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.ls-towers select { font: inherit; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 3px; padding: 3px 6px; }
 .ls-scroll { overflow: auto; max-height: min(55vh, 560px); border: 1px solid var(--line); }
 /* separate borders: collapsed ones scroll away from under the sticky heading */
 .ls-scroll table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -38,8 +53,16 @@
 .sd-left .ins-ctl { display: flex; margin-top: 4px; color: var(--text); }
 .span-c input { width: 84px; }
 .span-short { margin: 0 0 4px; font-size: 11px; text-align: right; color: var(--warn-text); }
+.span-more { padding: 4px 0; border-bottom: 1px solid var(--line); }
+.load-t { width: 100%; border-collapse: collapse; margin: 4px 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.load-t caption { text-align: left; color: var(--muted); }
+.load-t th { padding: 2px 0; color: var(--muted); font-weight: 400; text-align: left; }
+.load-t thead th:not(:first-child), .load-t td { text-align: right; padding: 2px 0 2px 8px; }
 
 @media (max-width: 760px) {
   .ls-fields label { width: calc(50% - 8px); }
+  .ls-wires { width: 100%; }
+  .ls-wires th, .ls-wires td { padding-right: 6px; }
+  .ls-wires input { width: 100%; }
   .ls-scroll input.wide { width: 92px; }
 }

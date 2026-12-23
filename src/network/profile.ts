@@ -3,11 +3,12 @@ import type { VoltageId } from '../catalog/voltages';
 import { layoutSpan, wireHeightAt } from '../conductors/spanWires';
 import { gridLine } from '../core/crs';
 import type { LL } from '../core/geo';
-import { clearanceTarget } from '../core/lineDesign';
+import { Condition, LandUse, surveyGap } from '../core/lineDesign';
 import { structureTag } from '../core/store';
-import { surveyShift } from '../core/terrain';
+import { groundOnSpan, surveyOnSpan } from '../core/surveyGround';
 import type { Selection, Span, Structure } from '../core/types';
 import { neighbours } from './connectivity';
+import { clearanceAt, ZoneMap } from './zones';
 
 // Plan & profile of a transmission line: the run of structures from one end of the
 // line to the other (through every tower/pole with exactly two connections),
@@ -55,6 +56,10 @@ export interface ProfilePoint {
   ground: number;
   cond: number;
   clear: number;
+  /** Clearance to keep here (m): the line's, or that of the land use. */
+  need: number;
+  /** The ground level is from the survey, not the terrain model. */
+  surveyed: boolean;
 }
 export interface ProfileSpan {
   id: string;
@@ -68,8 +73,12 @@ export interface ProfileSpan {
   gw: { x: number; z: number }[];
   /** Every wire: its elevation at each of `pts`. kind 0 = conductor, 1 = earth wire. */
   wires: { kind: 0 | 1; z: number[] }[];
+  /** Where the clearance has the least to spare. */
   minClear: ProfilePoint;
+  /** Clearance to keep at `minClear`. */
   target: number;
+  /** Stretches of land use on this span, by chainage. */
+  zones: { id: string; use: LandUse; x0: number; x1: number; need: number }[];
   sag: number;
 }
 export interface ProfileStation {
@@ -96,11 +105,13 @@ type Ground = (lng: number, lat: number) => number | null;
 /**
  * Sample the profile, all in true metres. `ground` returns the terrain elevation, or
  * null where no terrain is loaded; `cache` keeps the samples of spans whose ends have not moved, so live edits stay quick.
+ * Clearances are for maximum sag, so the wires are taken hot unless `opts.at` says otherwise.
  */
 export function computeProfile(
   route: string[], structures: Record<string, Structure>, spans: Record<string, Span>,
-  ground: Ground, cache: Map<string, (number | null)[]>,
+  ground: Ground, cache: Map<string, (number | null)[]>, opts: { at?: Condition; zones?: ZoneMap } = {},
 ): Profile | null {
+  const at = opts.at ?? 'hot';
   const sts = route.map((id) => structures[id]);
   if (sts.some((s) => !s)) return null;
   const spanBetween = (a: string, b: string) => Object.values(spans).find((s) => (s.a === a && s.b === b) || (s.a === b && s.b === a));
@@ -130,32 +141,32 @@ export function computeProfile(
     if (!sp) return null;
     const A = structures[sp.a];
     const B = structures[sp.b];
-    const lay = layoutSpan(sp, A, B);
+    const lay = layoutSpan(sp, A, B, at);
     const low = lay.lowest;
     const gwWire = lay.wires.filter((w) => w.kind === 1).sort((p, q) => q.a.z + q.b.z - (p.a.z + p.b.z))[0];
     const rev = sp.a !== P.id;
     const n = Math.max(8, Math.min(60, Math.round(len / 15)));
-    const key = `${P.lng},${P.lat}|${Q.lng},${Q.lat}|${n}`;
+    // even steps, plus every surveyed level and every edge of a land use
+    const zones = (opts.zones?.on.get(sp.id) ?? []).map((z) => (rev ? { ...z, t0: 1 - z.t1, t1: 1 - z.t0 } : z));
+    const extra = [...surveyOnSpan(P, Q).map((q) => q.t), ...zones.flatMap((z) => [z.t0 - 1e-6, z.t0, z.t1, z.t1 + 1e-6])].filter((t) => t > 0 && t < 1);
+    const ts = Array.from({ length: n + 1 }, (_, k) => k / n);
+    if (extra.length) { ts.push(...extra); ts.sort((p, q) => p - q); }
+    const key = `${P.lng},${P.lat}|${Q.lng},${Q.lat}|${n}|${extra.join()}`;
     let gs = cache.get(key);
     if (!gs || gs.some((g) => g == null)) {
-      gs = [];
-      for (let k = 0; k <= n; k++) {
-        const t = k / n;
-        gs.push(ground(P.lng + (Q.lng - P.lng) * t, P.lat + (Q.lat - P.lat) * t));
-      }
+      gs = ts.map((t) => ground(P.lng + (Q.lng - P.lng) * t, P.lat + (Q.lat - P.lat) * t));
       cache.set(key, gs);
     }
-    const shift = surveyShift(P, Q, gs[0], gs[n]);
+    const dem = new Map(ts.map((t, k) => [t, gs![k]]));
+    const level = groundOnSpan(P, Q, len, surveyGap(), (t) => dem.get(t) ?? null);
     const wires = lay.wires.map((w) => ({ kind: w.kind, z: [] as number[] }));
     const pts: ProfilePoint[] = [];
     const gw: { x: number; z: number }[] = [];
-    for (let k = 0; k <= n; k++) {
-      const t = k / n;
+    for (const t of ts) {
       const tt = rev ? 1 - t : t;
-      const dem = gs[k];
-      const g = dem != null ? dem + shift(t) : P.elev + (Q.elev - P.elev) * t; // no terrain loaded: straight line between footings
+      const { z: g, surveyed } = level(t);
       const cond = low ? A.elev + wireHeightAt(low, tt) : g;
-      pts.push({ x: x + len * t, ground: g, cond, clear: cond - g });
+      pts.push({ x: x + len * t, ground: g, cond, clear: cond - g, need: clearanceAt(sp.voltage, zones, t).need, surveyed });
       lay.wires.forEach((w, j) => wires[j].z.push(A.elev + wireHeightAt(w, tt)));
       if (gwWire) gw.push({ x: x + len * t, z: A.elev + wireHeightAt(gwWire, tt) });
     }
@@ -163,12 +174,13 @@ export function computeProfile(
     pts[0].ground = P.elev;
     pts[pts.length - 1].ground = Q.elev;
     const inner = pts.slice(1, -1);
-    const minClear = (inner.length ? inner : pts).reduce((a, b) => (b.clear < a.clear ? b : a));
-    out.push({ id: sp.id, wires, from: P.id, to: Q.id, voltage: sp.voltage, x0: x, length: len, pts, gw, minClear, target: clearanceTarget(sp.voltage), sag: lay.sag });
+    const minClear = (inner.length ? inner : pts).reduce((a, b) => (b.clear - b.need < a.clear - a.need ? b : a));
+    out.push({ id: sp.id, wires, from: P.id, to: Q.id, voltage: sp.voltage, x0: x, length: len, pts, gw, minClear, target: minClear.need, sag: lay.sag,
+      zones: zones.map((z) => ({ id: z.id, use: z.use, x0: x + len * z.t0, x1: x + len * z.t1, need: clearanceAt(sp.voltage, [z], z.t0).need })) });
     x += len;
   }
   let minClear: Profile['minClear'] = null;
-  out.forEach((s, i) => { if (!minClear || s.minClear.clear < minClear.pt.clear) minClear = { span: i, pt: s.minClear }; });
+  out.forEach((s, i) => { if (!minClear || s.minClear.clear - s.target < minClear.pt.clear - minClear.pt.need) minClear = { span: i, pt: s.minClear }; });
   return { stations, spans: out, length: x, minClear, below: out.filter((s) => s.minClear.clear < s.target).length };
 }
 

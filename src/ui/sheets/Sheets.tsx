@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useStore } from '../../core/store';
 import type { Span, Structure } from '../../core/types';
 import type { Profile } from '../../network/profile';
+import { hotValues } from '../profile/at';
 import type { PlacedCrossing } from '../profile/draw';
 import { planSheets } from './plan';
 import { SheetDetails } from './SheetDetails';
@@ -31,11 +32,12 @@ function ScaleSelect({ label, value, fit, list, onChange }: { label: string; val
 
 type Drawing = Omit<SheetProps, 'i' | 'onReady'>;
 
+/** `profile` and `crossings` are those at the most sag, which the sheets are drawn at. */
 export function SheetsView({ profile, structures, spans, crossings }: { profile: Profile; structures: Record<string, Structure>; spans: Record<string, Span>; crossings: PlacedCrossing[] }) {
   const info = useStore((s) => s.sheet);
   const setSheet = useStore((s) => s.setSheet);
   const crs = useStore((s) => s.crs);
-  const crossMin = useStore((s) => s.design.crossMin);
+  const design = useStore((s) => s.design);
   const { scaleH, scaleV } = info;
   const plan = useMemo(() => planSheets(profile, crossings, { scaleH, scaleV }), [profile, crossings, scaleH, scaleV]);
   const [details, setDetails] = useState(false);
@@ -44,7 +46,7 @@ export function SheetsView({ profile, structures, spans, crossings }: { profile:
   /** Sheets printed without their map picture. */
   const [missing, setMissing] = useState(0);
   const list = useRef<HTMLDivElement>(null);
-  const drawing: Drawing = { plan, info, crs, crossMin, profile, structures, spans, crossings };
+  const drawing: Drawing = { plan, info, crs, design, hot: hotValues(profile, spans), profile, structures, spans, crossings };
   const n = plan.sheets.length;
 
   const print = () => { setMissing(0); setJob(drawing); };

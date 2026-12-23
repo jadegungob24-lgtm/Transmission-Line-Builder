@@ -2,12 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEF_BY_ID } from '../catalog/structures';
 import { fillElevations, useTerrain } from '../core/elevations';
 import { structureTag, useStore } from '../core/store';
+import { Condition, CONDITION_LABEL, conditionSet, LAND_USE_LABEL, Zone } from '../core/lineDesign';
 import { hasElev, loadTerrain, pointsBetween, sampleTerrain } from '../core/terrain';
 import type { Selection, Span, Structure } from '../core/types';
 import { angleRemark } from '../network/connectivity';
-import { alongSpan, findCrossings, nearestOnSpan, SNAP_M } from '../network/crossings';
-import { chainage, computeProfile } from '../network/profile';
+import { alongSpan, CrossPoint, findCrossings, nearestOnSpan, SNAP_M } from '../network/crossings';
+import { checkLimits, loadSpans, towerTypeOf } from '../network/loadSpans';
+import { chainage, computeProfile, lineRoute } from '../network/profile';
 import { findTowersInRow } from '../network/rowOverlap';
+import { ZoneMap, zonesOnSpans } from '../network/zones';
 import { runtime } from '../map/runtime';
 import { clampDock, DockTab, setLayout, showMap, useLayout } from './layout';
 import { ProfilePanel } from './Profile';
@@ -100,6 +103,7 @@ function useLowSpans(): Low[] {
   const structures = useStore((s) => s.structures);
   const spans = useStore((s) => s.spans);
   const moving = useStore((s) => s.movingId != null);
+  const zones: Record<string, Zone> = useStore((s) => s.zones);
   const [low, setLow] = useState<Low[]>([]);
   useEffect(() => {
     if (moving) return;
@@ -107,14 +111,15 @@ function useLowSpans(): Low[] {
     const t = window.setTimeout(async () => {
       const list = Object.values(spans).filter((sp) => structures[sp.a] && structures[sp.b]);
       await loadTerrain(list.flatMap((sp) => pointsBetween(structures[sp.a], structures[sp.b])));
-      if (live) setLow(list.flatMap((sp) => lowSpan(sp, structures)));
+      const map = zonesOnSpans(structures, spans, zones);
+      if (live) setLow(list.flatMap((sp) => lowSpan(sp, structures, map)));
     }, 500);
     return () => { live = false; window.clearTimeout(t); };
-  }, [structures, spans, moving]);
+  }, [structures, spans, zones, moving]);
   return low;
 }
 
-function lowSpan(sp: Span, structures: Record<string, Structure>): Low[] {
+function lowSpan(sp: Span, structures: Record<string, Structure>, zones: ZoneMap): Low[] {
   const A = structures[sp.a];
   const B = structures[sp.b];
   if (!hasElev(A) || !hasElev(B)) return [];
@@ -123,7 +128,7 @@ function lowSpan(sp: Span, structures: Record<string, Structure>): Low[] {
     const z = sampleTerrain({ lng, lat });
     if (z == null) known = false;
     return z;
-  }, new Map());
+  }, new Map(), { zones });
   const s = p?.spans[0];
   if (!known || !s || s.minClear.clear >= s.target) return [];
   return [{ span: sp.id, label: `${structureTag(A)} – ${structureTag(B)}`, clear: s.minClear.clear, target: s.target, at: chainage(s.minClear.x) }];
@@ -136,7 +141,8 @@ function useChecks(): CheckItem[] {
   const minM = useStore((s) => s.env.rowMinCenterM);
   const { failed, busy } = useTerrain();
   const crossings = useStore((s) => s.crossings);
-  const design = useStore((s) => s.design); // holds the smallest gaps allowed
+  const design = useStore((s) => s.design); // holds the smallest gaps and the tower limits
+  const zones = useStore((s) => s.zones);
   const low = useLowSpans();
   return useMemo(() => {
     const out: CheckItem[] = [];
@@ -158,7 +164,16 @@ function useChecks(): CheckItem[] {
       });
     }
     const pairs = new Set<string>();
-    for (const c of findCrossings(structures, spans, crossings)) {
+    // a line above ours is nearest when our wires are cold and tight, one below when they are hot
+    const cold = Object.values(spans).some((sp) => sp.coldC != null || conditionSet(sp.voltage, 'cold'));
+    const worst = new Map<string, CrossPoint & { when: Condition }>();
+    for (const when of cold ? (['hot', 'cold'] as const) : (['hot'] as const)) {
+      for (const c of findCrossings(structures, spans, crossings, when)) {
+        const had = worst.get(c.key);
+        if (!had || c.gap < had.gap) worst.set(c.key, { ...c, when });
+      }
+    }
+    for (const c of worst.values()) {
       if (!c.low) continue;
       if (c.manual === null) {
         // two lines of the project are found once from each side
@@ -170,7 +185,7 @@ function useChecks(): CheckItem[] {
       const sel: Selection = { kind: 'span', id: c.span };
       out.push({
         key: `cross-${c.key}`, what: `${structureTag(structures[sp.a])} – ${structureTag(structures[sp.b])}: ${c.gap.toFixed(2)} m from the ${c.kv} kV line`,
-        detail: `Below the ${c.min} m minimum, ${chainage(alongSpan(c, sp, structures, sp.a))} from the first structure. Measured to the ${c.gw?.gap === c.gap ? 'OPGW' : 'conductor'}.`,
+        detail: `Below the ${c.min} m minimum, ${chainage(alongSpan(c, sp, structures, sp.a))} from the first structure. Measured to the ${c.gw?.gap === c.gap ? 'OPGW' : 'conductor'}${cold ? `, ${CONDITION_LABEL[c.when].toLowerCase()}` : ''}.`,
         action: 'Show in profile', run: () => { showOnMap(sel); useStore.getState().set({ profileOf: sel }); },
       });
     }
@@ -183,9 +198,41 @@ function useChecks(): CheckItem[] {
         action: 'Remove', run: () => { if (confirm(`Remove the ${c.kv} kV line crossing${c.note ? ` "${c.note}"` : ''}?`)) useStore.getState().removeCrossing(c.id); },
       });
     }
+    for (const id of zonesOnSpans(structures, spans, zones).lost) {
+      const z = zones[id];
+      out.push({
+        key: `zone-${id}`, what: `${LAND_USE_LABEL[z.use]} zone is not on any line`, detail: `${z.note ? `${z.note}. ` : ''}The line has moved away from it, so its clearance is not checked.`,
+        action: 'Remove', run: () => { if (confirm('Remove this land use zone?')) useStore.getState().removeZone(id); },
+      });
+    }
+    // wind, weight and angle limits of the tower types entered for this project
+    const typed = new Set<string>();
+    if (design.towers.length) {
+      const seen = new Set<string>();
+      for (const sp of Object.values(spans)) {
+        if (seen.has(sp.id)) continue;
+        const route = lineRoute({ kind: 'span', id: sp.id }, structures, spans);
+        if (!route) continue;
+        for (const q of Object.values(spans)) { const i = route.indexOf(q.a); if (i >= 0 && (route[i + 1] === q.b || route[i - 1] === q.b)) seen.add(q.id); }
+        for (const l of loadSpans(route, structures, spans)) {
+          const st = structures[l.id];
+          const type = towerTypeOf(st.typeCode, design.towers);
+          if (!type || typed.has(l.id)) continue;
+          typed.add(l.id);
+          const over = checkLimits(l, type, design.weightAt);
+          if (over.length) {
+            out.push({
+              key: `load-${l.id}`, what: `${structureTag(st)}: past the limits of type ${type.code}`, detail: `${over.map((o) => o.text).join('. ')}.`,
+              action: 'Show in profile', run: () => { const sel: Selection = { kind: 'structure', id: l.id }; showOnMap(sel); useStore.getState().set({ profileOf: sel }); },
+            });
+          }
+        }
+      }
+    }
     for (const [id, a] of Object.entries(net.angleWarnings)) {
       const st = structures[id];
-      if (!st) continue;
+      // a structure of an entered tower type is judged by that type's own angle
+      if (!st || typed.has(id)) continue;
       out.push({
         key: `ang-${id}`, what: `${structureTag(st)}: line angle ${a.toFixed(1)}°`, detail: `${DEF_BY_ID[st.defId].short}. ${angleRemark(st, a) ?? ''}`,
         action: 'Show on map', run: () => { showMap(); showOnMap({ kind: 'structure', id }); },
@@ -198,7 +245,7 @@ function useChecks(): CheckItem[] {
       });
     }
     return out;
-  }, [structures, spans, crossings, design, net, minM, low, failed, busy]);
+  }, [structures, spans, crossings, zones, design, net, minM, low, failed, busy]);
 }
 
 function ChecksPanel({ checks }: { checks: CheckItem[] }) {
@@ -216,7 +263,7 @@ function ChecksPanel({ checks }: { checks: CheckItem[] }) {
           <button onClick={c.run}>{c.action}</button>
         </div>
       ))}
-      <p className="muted small">Clearance is checked with the project's line settings, or at everyday tension if none are entered. Use it to spot problems, not to approve a design.</p>
+      <p className="muted small">Clearance is checked with the hot constants in the line settings, or the everyday ones if no hot values are entered. Use it to spot problems, not to approve a design.</p>
     </div>
   );
 }

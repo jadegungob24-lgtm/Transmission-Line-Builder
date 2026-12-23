@@ -1,10 +1,15 @@
 import type { SheetInfo } from '../../core/sheetInfo';
 import type { Profile } from '../../network/profile';
 import { heightRange, PlacedCrossing } from '../profile/draw';
+import { bandRows, zoneRuns } from '../profile/zones';
 
 // How a line is cut into A3 sheets: the stretch and heights each one shows, at one
 // scale for the whole set. All paper sizes are in millimetres.
 
+/** Text height on the drawing. */
+export const U = 1.9;
+/** Rows of land use shown at most. */
+export const ZONE_LANES = 3;
 /** The profile, and the map strip right under it. */
 export const DRAW = { left: 12.6, right: 297, top: 54.8, bottom: 161.8, mapTop: 162, mapBottom: 239.6 };
 const WIDTH = (DRAW.right - DRAW.left) / 1000; // metres of paper
@@ -38,15 +43,18 @@ export function planSheets(profile: Profile, crossings: PlacedCrossing[], info: 
 
   const parts = cuts.map(([a, b]) => {
     const [lo, hi] = heightRange(profile, a, b, crossings);
-    return { x0: a, x1: b, z0: Math.floor((lo - 2) / 10) * 10, hi };
+    return { x0: a, x1: b, lo, hi };
   });
-  const rise = Math.max(...parts.map((s) => s.hi - s.z0));
+  // the land use band needs room of its own below the ground: more metres at a smaller scale
+  const band = (bandRows(zoneRuns(profile, ZONE_LANES)) * U) / 1000;
+  const foot = (lo: number, v: number) => Math.floor((lo - Math.max(2, band * v)) / 10) * 10;
+  const riseAt = (v: number) => Math.max(...parts.map((s) => s.hi - foot(s.lo, v)));
   // free space above: 3 m, and never less than the structure names need on paper
-  const scaleV = info.scaleV || (V_SCALES.find((v) => rise + Math.max(3, v * 0.004) <= HEIGHT * v) ?? Math.ceil(rise / HEIGHT / 10000 + 1) * 10000);
+  const scaleV = info.scaleV || (V_SCALES.find((v) => riseAt(v) + Math.max(3, v * 0.004) <= HEIGHT * v) ?? Math.ceil(riseAt(0) / HEIGHT / 10000 + 1) * 10000);
   return {
-    sheets: parts.map(({ hi: _hi, ...s }) => ({ ...s, z1: s.z0 + HEIGHT * scaleV })),
+    sheets: parts.map(({ x0: a, x1: b, lo }) => { const z0 = foot(lo, scaleV); return { x0: a, x1: b, z0, z1: z0 + HEIGHT * scaleV }; }),
     scaleH: Math.round(width / WIDTH),
     scaleV,
-    tooTall: rise > HEIGHT * scaleV,
+    tooTall: riseAt(scaleV) > HEIGHT * scaleV,
   };
 }

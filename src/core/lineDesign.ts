@@ -1,20 +1,74 @@
 import { groundClearance, VOLTAGES, VoltageId } from '../catalog/voltages';
 import type { LL } from './geo';
+import { DEFAULT_SURVEY_GAP } from './surveyGround';
+import type { Span } from './types';
 
 // Design values of the lines in a project, as entered from the sag-tension design:
 // how the wires hang and the clearances they must keep. Anything left out falls back
 // to the standard value of the voltage class.
 
-export interface WireDesign {
-  /** Catenary constant H/w of the phase conductors (m). */
+/** Temperature the wires are drawn at. Hot has the most sag, cold the least. */
+export type Condition = 'hot' | 'everyday' | 'cold';
+export const CONDITION_LABEL: Record<Condition, string> = { hot: 'Hot', everyday: 'Everyday', cold: 'Cold' };
+
+/** Catenary constants H/w (m) of the phase conductors and of the earth wire / OPGW. */
+export interface WireConstants {
   C?: number;
-  /** Catenary constant of the earth wire / OPGW (m). */
   gwC?: number;
+  /** At maximum temperature; omitted = the everyday values are used. */
+  hotC?: number;
+  hotGwC?: number;
+  /** At minimum temperature; omitted = cold is not checked. */
+  coldC?: number;
+  coldGwC?: number;
+}
+export const WIRE_KEYS = ['C', 'gwC', 'hotC', 'hotGwC', 'coldC', 'coldGwC'] as const;
+
+export const LAND_USES = ['rail', 'road', 'farm', 'pedestrian', 'other'] as const;
+/** Ground use under a line, which can set its own clearance. */
+export type LandUse = (typeof LAND_USES)[number];
+export const LAND_USE_LABEL: Record<LandUse, string> = { rail: 'Railway', road: 'Road or street', farm: 'Farm land', pedestrian: 'Pedestrians only', other: 'Other' };
+
+/** A stretch of a line over one land use, between two places on it. */
+export interface Zone {
+  id: string;
+  use: LandUse;
+  a: LL;
+  b: LL;
+  /** Its own clearance (m); omitted = the value set for the land use. */
+  clearance?: number;
+  note?: string;
+}
+
+/** What a tower type may carry. Omitted = no limit set. */
+export interface TowerType {
+  /** Start of the type codes it covers, e.g. "SC-C". */
+  code: string;
+  config?: string;
+  use?: string;
+  angleMin?: number;
+  angleMax?: number;
+  wind?: number;
+  weight?: number;
+  weightGw?: number;
+  uplift?: number;
+  upliftGw?: number;
+}
+export const TOWER_LIMITS = ['angleMin', 'angleMax', 'wind', 'weight', 'weightGw', 'uplift', 'upliftGw'] as const;
+
+export interface WireDesign extends WireConstants {
   /** Ground clearance to keep below the lowest conductor (m). */
   clearance?: number;
+  /** Ground clearance by land use (m); a use left out keeps the line's clearance. */
+  uses?: Partial<Record<LandUse, number>>;
 }
 export interface LineDesign {
   wires: Partial<Record<VoltageId, WireDesign>>;
+  towers: TowerType[];
+  /** The conditions the weight span limits of the tower types apply to. */
+  weightAt: 'both' | 'hot' | 'cold';
+  /** Surveyed ground levels up to this far apart are joined by a straight line (m). */
+  surveyGap: number;
   /** Minimum vertical gap to a crossing line, by its kV; 0 = no minimum set. */
   crossMin: Record<string, number>;
 }
@@ -30,18 +84,53 @@ export interface Crossing extends LL {
 
 export const DEFAULT_CROSS_MIN: Record<string, number> = { '34.5': 0.8, '138': 2.34 };
 /** A new project keeps 8.5 m below a 69 kV line; projects saved before this setting existed keep the class standard. */
-export const EMPTY_DESIGN = (): LineDesign => ({ wires: { v69: { clearance: 8.5 } }, crossMin: { ...DEFAULT_CROSS_MIN } });
+export const EMPTY_DESIGN = (): LineDesign => ({
+  wires: { v69: { clearance: 8.5, uses: { rail: 8.3, road: 5.8, farm: 5.8, pedestrian: 4.6 } } }, crossMin: { ...DEFAULT_CROSS_MIN },
+  towers: [], weightAt: 'both', surveyGap: DEFAULT_SURVEY_GAP,
+});
 
 const pos = (v: unknown, max: number): number | undefined => (typeof v === 'number' && isFinite(v) && v > 0 && v <= max ? v : undefined);
+
+export function readConstants(w: any): WireConstants {
+  const out: WireConstants = {};
+  for (const k of WIRE_KEYS) { const v = pos(w?.[k], 20000); if (v) out[k] = v; }
+  return out;
+}
+
+function readTower(t: any): TowerType | null {
+  if (!t || typeof t.code !== 'string' || !t.code.trim()) return null;
+  const out: TowerType = { code: t.code.trim().slice(0, 20) };
+  for (const k of ['config', 'use'] as const) if (typeof t[k] === 'string' && t[k].trim()) out[k] = t[k].trim().slice(0, 30);
+  for (const k of TOWER_LIMITS) if (typeof t[k] === 'number' && isFinite(t[k]) && t[k] >= 0 && t[k] <= 10000) out[k] = t[k];
+  return out;
+}
+
+export function readZones(d: any): Record<string, Zone> {
+  const out: Record<string, Zone> = {};
+  const at = (p: any) => !!p && [p.lng, p.lat].every((v) => typeof v === 'number' && isFinite(v));
+  for (const z of Object.values<any>(d ?? {})) {
+    if (!z || typeof z.id !== 'string' || !LAND_USES.includes(z.use) || !at(z.a) || !at(z.b)) continue;
+    const c = pos(z.clearance, 50);
+    out[z.id] = {
+      id: z.id, use: z.use, a: { lng: z.a.lng, lat: z.a.lat }, b: { lng: z.b.lng, lat: z.b.lat },
+      ...(c ? { clearance: c } : {}), ...(typeof z.note === 'string' && z.note.trim() ? { note: z.note.trim().slice(0, 60) } : {}),
+    };
+  }
+  return out;
+}
 
 export function readDesign(d: any): LineDesign {
   const out: LineDesign = { ...EMPTY_DESIGN(), wires: {} };
   for (const id of Object.keys(VOLTAGES) as VoltageId[]) {
     const w = d?.wires?.[id];
     if (!w) continue;
-    const v: WireDesign = { C: pos(w.C, 20000), gwC: pos(w.gwC, 20000), clearance: pos(w.clearance, 50) };
-    if (v.C || v.gwC || v.clearance) out.wires[id] = v;
+    const v: WireDesign = { ...readConstants(w), clearance: pos(w.clearance, 50) };
+    for (const u of LAND_USES) { const n = pos(w.uses?.[u], 50); if (n) v.uses = { ...v.uses, [u]: n }; }
+    if (Object.values(v).some((q) => q != null)) out.wires[id] = v;
   }
+  if (Array.isArray(d?.towers)) out.towers = d.towers.slice(0, 40).flatMap((t: any) => readTower(t) ?? []);
+  if (d?.weightAt === 'hot' || d?.weightAt === 'cold') out.weightAt = d.weightAt;
+  if (pos(d?.surveyGap, 1000)) out.surveyGap = d.surveyGap;
   if (d?.crossMin && typeof d.crossMin === 'object') {
     for (const [k, v] of Object.entries(d.crossMin)) if (Number(k) > 0 && typeof v === 'number' && isFinite(v) && v >= 0 && v <= 50) out.crossMin[k] = v;
   }
@@ -61,8 +150,41 @@ export function readCrossings(d: any): Record<string, Crossing> {
 let active: LineDesign = EMPTY_DESIGN();
 export const setActiveDesign = (d: LineDesign) => { active = d; };
 
-export const conductorC = (v: VoltageId) => active.wires[v]?.C ?? VOLTAGES[v].catenaryC;
-export const earthWireC = (v: VoltageId) => active.wires[v]?.gwC ?? VOLTAGES[v].catenaryC * 1.2;
+export const conductorC = (v: VoltageId, at: Condition = 'everyday') => {
+  const w = active.wires[v];
+  return (at === 'hot' ? w?.hotC : at === 'cold' ? w?.coldC : undefined) ?? w?.C ?? VOLTAGES[v].catenaryC;
+};
+export const earthWireC = (v: VoltageId, at: Condition = 'everyday') => {
+  const w = active.wires[v];
+  return (at === 'hot' ? w?.hotGwC : at === 'cold' ? w?.coldGwC : undefined) ?? w?.gwC ?? VOLTAGES[v].catenaryC * 1.2;
+};
+
+/**
+ * The constants of one span. A span with constants of its own keeps them in every
+ * condition, unless its hot or cold ones are entered too; the line's hot value still
+ * counts when it gives more sag, so a clearance is never judged on the tighter wire.
+ */
+export function spanConstants(sp: Span, at: Condition, slack = 1): { C: number; gwC: number } {
+  const line = { C: conductorC(sp.voltage, at) * slack, gwC: earthWireC(sp.voltage, at) * slack };
+  if (at === 'everyday') return { C: sp.C ?? line.C, gwC: sp.gwC ?? line.gwC };
+  if (at === 'cold') return { C: sp.coldC ?? sp.C ?? line.C, gwC: sp.coldGwC ?? sp.gwC ?? line.gwC };
+  const w = active.wires[sp.voltage];
+  return {
+    C: sp.hotC ?? (sp.C == null ? line.C : w?.hotC ? Math.min(sp.C, line.C) : sp.C),
+    gwC: sp.hotGwC ?? (sp.gwC == null ? line.gwC : w?.hotGwC ? Math.min(sp.gwC, line.gwC) : sp.gwC),
+  };
+}
+/** Whether a condition can be worked out for a span. Hot falls back to everyday; cold needs its own values. */
+export const hasCondition = (sp: Span, at: Condition, wire: 'cond' | 'gw' = 'cond') => {
+  if (at !== 'cold') return true;
+  const w = active.wires[sp.voltage];
+  return wire === 'gw' ? sp.coldGwC != null || (sp.gwC == null && w?.coldGwC != null) : sp.coldC != null || (sp.C == null && w?.coldC != null);
+};
+/** Whether hot or cold constants were entered for lines of this voltage. */
+export const conditionSet = (v: VoltageId, at: Condition) => at === 'everyday' || active.wires[v]?.[at === 'hot' ? 'hotC' : 'coldC'] != null;
+export const surveyGap = () => active.surveyGap;
+/** Clearance set for a land use under this voltage (m), or null if none is set. */
+export const useClearance = (v: VoltageId, use: LandUse): number | null => active.wires[v]?.uses?.[use] ?? null;
 /** Clearance the lowest conductor must keep above the ground (m). */
 export const clearanceTarget = (v: VoltageId) => active.wires[v]?.clearance ?? groundClearance(VOLTAGES[v].kv);
 /** Smallest allowed gap to a crossing line of this voltage (m), or null if none is set. */

@@ -13,6 +13,8 @@ import { StructureIcon, ToolIcon } from './Icons';
 import { openKmlImport } from './ImportDialog';
 import { isDark, RibbonTab, setLayout, showMap, useLayout } from './layout';
 import { isStringingActive, startStringingTool, STRINGING_TOOLS } from './stringingTools';
+import { StructureListDialog } from './StructureListDialog';
+import { openSurveyImport } from './SurveyImport';
 
 // The ribbon: every tool, grouped by task. One tab is shown at a time.
 
@@ -227,8 +229,9 @@ function ProjectTab() {
         <Tool icon={<ToolIcon name="save" />} label="Save backup" title="Download this project as a .json file" onClick={backupJson} />
         <Tool icon={<ToolIcon name="open" />} label="Restore" title="Load a .json backup into this project" onClick={restoreJson} />
       </Group>
-      <Group label="Google Earth">
-        <Tool icon={<ToolIcon name="import" />} label="Import KMZ" title="Show a .kmz / .kml drawing on the map" onClick={openKmlImport} />
+      <Group label="Import">
+        <Tool icon={<ToolIcon name="import" />} label="Import KMZ" title="Show a Google Earth .kmz / .kml drawing on the map" onClick={openKmlImport} />
+        <Tool icon={<ToolIcon name="table" />} label="Survey (Excel/CSV)" title="Read a survey from an Excel or CSV file" onClick={openSurveyImport} />
       </Group>
       <Group label="App">
         <Tool icon={<ToolIcon name="settings" />} label="Settings" onClick={() => setLayout({ settings: true })} />
@@ -399,8 +402,10 @@ function ViewTab() {
 function ExportTab() {
   const crs = useStore((s) => s.crs);
   const none = useStore((s) => !Object.keys(s.structures).length);
+  const noLine = useStore((s) => !Object.keys(s.spans).length);
   const [busy, setBusy] = useState('');
-  const go = async (k: 'xlsx' | 'kmz' | 'dwg') => { setBusy(k); await runExport(k); setBusy(''); };
+  const [details, setDetails] = useState(false);
+  const go = async (k: 'xlsx' | 'kmz' | 'dwg' | 'list') => { setBusy(k); await runExport(k); setBusy(''); };
   return (
     <>
       <Group label="Export this project">
@@ -408,10 +413,15 @@ function ExportTab() {
         <Tool icon={<ToolIcon name="globe" />} label={busy === 'kmz' ? 'Exporting…' : 'Google Earth'} disabled={none || !!busy} title="Structures, lines and ROW corridors (.kmz)" onClick={() => go('kmz')} />
         <Tool icon={<ToolIcon name="cad" />} label={busy === 'dwg' ? 'Exporting…' : 'AutoCAD'} disabled={none || !!busy} title="Structures, lines and ROW corridors in PRS92 / PTM (.dwg)" onClick={() => go('dwg')} />
       </Group>
+      <Group label="Structure list">
+        <Tool icon={<ToolIcon name="table" />} label={busy === 'list' ? 'Exporting…' : 'Structure list (Excel)'} disabled={noLine || !!busy} title="Stations, spans, angles, coordinates and hardware of every line (.xlsx)" onClick={() => go('list')} />
+        <Tool icon={<ToolIcon name="props" />} label="List details" disabled={noLine} title="Enter extensions, soil class, remarks and hardware for the structure list" onClick={() => setDetails(true)} />
+      </Group>
       <Group label="Coordinate system">
         <CrsSelect value={crs} />
       </Group>
       <p className="rnote">{none ? 'Add structures first; then export them from here.' : 'Ground elevations are checked before each export.'}</p>
+      {details && createPortal(<StructureListDialog onClose={() => setDetails(false)} />, document.body)}
     </>
   );
 }

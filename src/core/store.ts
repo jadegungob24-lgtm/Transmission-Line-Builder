@@ -3,7 +3,7 @@ import { DEF_BY_ID, defSupports, getModel, insulatorRange } from '../catalog/str
 import { VOLTAGES, VoltageId } from '../catalog/voltages';
 import { computeNetwork, neighbours, NetworkInfo } from '../network/connectivity';
 import { bearingDeg, distanceM, enuOffset, LL } from './geo';
-import { CrsId, isCrsId, setActiveCrs } from './crs';
+import { CrsId, isCrsId, setActiveCrs, setNet } from './crs';
 import { Crossing, LineDesign, EMPTY_DESIGN, readConstants, readCrossings, readDesign, readZones, setActiveDesign, WireConstants, Zone } from './lineDesign';
 import { migrateRoadClass, roadId, ROAD_CLASSES } from './roads';
 import { EMPTY_SHEET, readSheetInfo, SheetInfo } from './sheetInfo';
@@ -1103,6 +1103,7 @@ window.addEventListener('beforeunload', flushSave);
 
 // the exports read the project's coordinate system
 setActiveCrs(useStore.getState().crs);
+setNet(useStore.getState);
 useStore.subscribe((s, p) => { if (s.crs !== p.crs) setActiveCrs(s.crs); });
 
 // road vertices attached to a structure follow it (part of the same change, not a step of their own)

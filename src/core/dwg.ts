@@ -17,7 +17,7 @@ import {
 } from '@node-projects/acad-ts';
 import { DEF_BY_ID } from '../catalog/structures';
 import { VOLTAGES, type VoltageId } from '../catalog/voltages';
-import { crsTitle, projectLL, gridLine } from './crs';
+import { commonZone, crsTitle, getActiveCrs, projectLL, gridLine } from './crs';
 import { buildRowCorridorsPlan } from './row';
 import { roadPath } from './store';
 import { fmtRoadLen, pathLengthM, roadId, ROAD_STYLE } from './roads';
@@ -119,9 +119,14 @@ export function buildDwgBytes(
     if (z > maxZ) maxZ = z;
   };
 
+  // One drawing has one set of axes, so all of it is in one zone, also where a line passes from one to the next
+  const active = getActiveCrs();
+  const lngs = list.length ? list.map((st) => st.lng) : Object.values(roads).flatMap((r) => roadPath(r, structures).map((p) => p.lng));
+  const crs = active === 'auto' ? commonZone(lngs) : active;
+
   // Scale text and symbols gracefully based on project extent (defaults fit typical 300–500 m spans)
   const rawPts = list.map((st) => {
-    const c = projectLL(st.lng, st.lat);
+    const c = projectLL(st.lng, st.lat, crs);
     const z = st.elev;
     coords.set(st.id, { x: c.easting, y: c.northing, z, zoneRoman: c.zone });
     zones.add(c.zone);
@@ -301,7 +306,7 @@ export function buildDwgBytes(
     const roadLblLayer = addLayer(doc, 'TL_ROAD_LABELS', new Color(7));
     for (const r of roadList) {
       const roadLayer = layerFor(r.cls);
-      const xy = roadPath(r, structures).map((p) => projectLL(p.lng, p.lat));
+      const xy = roadPath(r, structures).map((p) => projectLL(p.lng, p.lat, crs));
       const poly = new LwPolyline(xy.map((p) => new LwPolylineVertex(new XY(p.easting, p.northing))));
       poly.isClosed = false;
       poly.layer = roadLayer;

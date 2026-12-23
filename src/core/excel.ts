@@ -1,8 +1,8 @@
 import type { Cell, Row, Sheet, SheetData } from 'write-excel-file/browser';
-import { DEF_BY_ID, insulatorRange, structureHeight } from '../catalog/structures';
+import { DEF_BY_ID, insulatorRange, modelOf, structureHeight } from '../catalog/structures';
 import { VOLTAGES, type VoltageId } from '../catalog/voltages';
 import { bearingDeg } from './geo';
-import { crsTitle, projectLL, gridLine } from './crs';
+import { crsTitle, projectSt, gridLine } from './crs';
 import { traceAlignmentChains } from './row';
 import { pathLengthM, roadConnections, roadId, ROAD_STYLE } from './roads';
 import { roadPath, structureTag } from './store';
@@ -169,8 +169,7 @@ function buildNgcpLineSheet(
   const circuits = sampleLineSt ? Math.max(1, DEF_BY_ID[sampleLineSt.defId].circuits) : 2;
   const phases = circuits * 3; // 6 for double-circuit, 3 for single-circuit
   const groundWires = Math.max(1, vSpec.groundWires);
-  const tensionPerTerminal = phases; // 6 for DC, 3 for SC
-  const tensionPerTower = phases * 2; // 12 for DC, 6 for SC
+  const bundle = vSpec.bundle; // wires per phase
   const jumperPerTower = phases * 2; // 12 for DC, 6 for SC
   const jumperSpacerPerTower = circuits >= 2 ? 78 : 39;
   const opgwTensionPerStruct = groundWires * 2; // 4 for 2 OPGWs, 2 for 1 OPGW
@@ -254,7 +253,7 @@ function buildNgcpLineSheet(
     const r = firstRow + 2 * i; // 1-based Excel row for this structure
     const def = DEF_BY_ID[st.defId];
     const isStation = def.role !== 'line';
-    const c = projectLL(st.lng, st.lat);
+    const c = projectSt(st);
     const elevM = st.elev;
     const heightFt = structureHeight(st) * M_TO_FT;
     const isFirst = i === 0;
@@ -291,7 +290,7 @@ function buildNgcpLineSheet(
         `IFERROR(DEGREES(ACOS(MAX(-1,MIN(1,(${dot})/${denom})))),0)`,
         '0.00',
       );
-      angleDmsCell = fmlCell(`TEXT(G${r}/24,"[h]° mm' ss""")`, undefined, { align: 'center' });
+      angleDmsCell = fmlCell(`TEXT(G${r}/24,"[h]° mm' ss")&CHAR(34)`, undefined, { align: 'center' });
     }
 
     // Tower Type: GANTRY for stations, live NGCP angle classification formula for interior towers, DT4 for dead-end terminal towers
@@ -310,7 +309,17 @@ function buildNgcpLineSheet(
       typeCell = strCell('DT4', { fontWeight: 'bold' });
     }
 
-    const baseRemark = `${def.short} · ${vSpec.label} · ${c.label}${c.outside ? ' (outside zone)' : ''}`;
+    // Strings follow the structure placed. A strain tower ends the wires of each span on it; at the
+    // end of the line there is one span and no jumper, like at a station. A suspension tower hangs each
+    // phase from one string. Poles do not say how they hold the wires: blank unless entered in List details.
+    const hw = st.list?.hw ?? {};
+    const strain = !isStation && modelOf(st).strain;
+    const hangs = def.category === 'tower' && !isStation && !strain;
+    const through = strain && !(isConnectedLine && (isFirst || isLast));
+    const qty = (v: number | null | undefined): Cell => (v == null ? strCell('-') : numCell(v, '#,##0', { align: 'center' }));
+    const byHand = !isStation && !strain && !hangs && hw.tension == null;
+
+    const baseRemark = `${def.short} · ${vSpec.label} · ${c.label}${c.outside ? ' (outside zone)' : ''}${byHand ? ' · insulators not counted' : ''}`;
     const remarkCell: Cell =
       isConnectedLine && isInterior && !isStation && def.maxAngle != null
         ? fmlCell(
@@ -335,13 +344,13 @@ function buildNgcpLineSheet(
           10: numCell(c.easting, '#,##0.000'),
           11: numCell(c.northing, '#,##0.000'),
           12: numCell(elevM, '0.0'),
-          13: numCell(0, '#,##0', { align: 'center' }),
-          14: numCell(isStation ? tensionPerTerminal : tensionPerTower, '#,##0', { align: 'center' }),
-          15: isStation ? strCell('-') : numCell(jumperPerTower, '#,##0', { align: 'center' }),
-          16: isStation ? strCell('-') : numCell(jumperSpacerPerTower, '#,##0', { align: 'center' }),
+          13: qty(hangs ? phases : isStation || strain ? 0 : null),
+          14: qty(hw.tension ?? (isStation ? phases : strain ? (through ? phases * 2 : phases) : hangs ? 0 : null)),
+          15: qty(hw.jumperString ?? (through ? jumperPerTower : hangs ? 0 : null)),
+          16: qty(through ? jumperSpacerPerTower : hangs ? 0 : null),
           17: strCell(null),
-          18: numCell(0, '#,##0', { align: 'center' }),
-          19: numCell(opgwTensionPerStruct, '#,##0', { align: 'center' }),
+          18: qty(hw.gwSuspension ?? (hangs ? groundWires : isStation || strain ? 0 : null)),
+          19: qty(hw.gwTension ?? (isStation || strain ? opgwTensionPerStruct : hangs ? 0 : null)),
           20: numCell(2, '#,##0', { align: 'center' }),
           21: strCell(null),
           22: numCell(2, '#,##0', { align: 'center' }),
@@ -437,8 +446,8 @@ function buildNgcpLineSheet(
     const condRow = asmRow + 1;
     data.push(
       makeRow({
-        2: strCell('conductor length', { align: 'left', columnSpan: 2, fontWeight: 'bold' }),
-        4: fmlCell(`E${asmRow}*${phases}`, '#,##0.000'),
+        2: strCell(bundle > 1 ? `conductor length (${bundle} wires per phase)` : 'conductor length', { align: 'left', columnSpan: 2, fontWeight: 'bold' }),
+        4: fmlCell(`E${asmRow}*${phases}${bundle > 1 ? `*${bundle}` : ''}`, '#,##0.000'),
         5: numCell(0.05, '0%', { align: 'center', backgroundColor: '#FEF9C3' }),
         8: strCell('insulators', { fontWeight: 'bold', backgroundColor: '#E2E8F0' }),
         13: fmlCell(`N${asmRow}*44`, '#,##0', { align: 'center', fontWeight: 'bold' }),
@@ -550,7 +559,7 @@ function buildReferenceSheet(
     ].map(head),
     ...list.map((st): Row => {
       const def = DEF_BY_ID[st.defId];
-      const c = projectLL(st.lng, st.lat);
+      const c = projectSt(st);
       const ins = insulatorRange(st.defId, st.voltage) ? st.insLen ?? insulatorRange(st.defId, st.voltage)!.std : null;
       const ang = lineAngle(st, structures, spans);
       const remark = angleRemark(st, ang);

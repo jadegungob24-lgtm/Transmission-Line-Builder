@@ -11,7 +11,7 @@ import { PTM_ZONES, ptmZone } from './prs92';
 //  · Luzon 1911 / PTM I–V    EPSG:25391–25395 same projection, Luzon 1911 datum
 //                            (→ WGS 84 -133, -77, -51 m, EPSG:1161)
 //  · WGS 84 / UTM 50N–52N    EPSG:32650–32652
-//  · "auto"                  PRS92 / PTM in the zone each structure falls in
+//  · "auto"                  PRS92 / PTM in the zone most of each line falls in
 
 export type CrsId =
   | 'auto'
@@ -98,19 +98,68 @@ export function projectLL(lng: number, lat: number, crs: CrsId = activeCrs): Pro
   return { crs: c, easting, northing, zone: zoneShort(c), label: crsLabel(c), outside };
 }
 
-/** Easting / Northing in a fixed CRS (not auto) → WGS 84 lng/lat. */
+// In "auto" a whole connected line keeps one PTM zone, the one most of its structures are in.
+// Otherwise its coordinates would jump where it passes from one zone to the next.
+interface Net {
+  structures: Record<string, { id: string; lng: number }>;
+  spans: Record<string, { a: string; b: string }>;
+}
+let net: () => Net = () => ({ structures: {}, spans: {} });
+/** Where the project's structures and spans are read from (set by the store). */
+export function setNet(f: () => Net) {
+  net = f;
+}
+
+/** The zone most of these longitudes are in; the western one when two have as many. */
+export function commonZone(lngs: number[]): CrsId {
+  const n = [0, 0, 0, 0, 0, 0];
+  for (const lng of lngs) n[ptmZone(lng).zone]++;
+  return `prs92-${n.indexOf(Math.max(...n.slice(1)), 1)}` as CrsId;
+}
+
+let zones: { structures: Net['structures']; spans: Net['spans']; of: Map<string, CrsId> } | null = null;
+function lineZones(): Map<string, CrsId> {
+  const { structures, spans } = net();
+  if (zones?.structures === structures && zones.spans === spans) return zones.of;
+  const of = new Map<string, CrsId>();
+  const list = Object.values(structures);
+  if (new Set(list.map((s) => ptmZone(s.lng).zone)).size > 1) {
+    const next = new Map<string, string[]>(list.map((s) => [s.id, []]));
+    for (const { a, b } of Object.values(spans)) {
+      if (!next.has(a) || !next.has(b)) continue;
+      next.get(a)!.push(b);
+      next.get(b)!.push(a);
+    }
+    for (const s of list) {
+      if (of.has(s.id)) continue;
+      const line = new Set([s.id]);
+      for (const id of line) for (const o of next.get(id)!) line.add(o);
+      const zone = commonZone([...line].map((id) => structures[id].lng));
+      for (const id of line) of.set(id, zone);
+    }
+  }
+  zones = { structures, spans, of };
+  return of;
+}
+
+/** Easting / Northing of a structure: like `projectLL`, but in the zone of its whole line when the zone is automatic. */
+export function projectSt(st: { id?: string; lng: number; lat: number }, crs: CrsId = activeCrs): ProjectedCoord {
+  return projectLL(st.lng, st.lat, (crs === 'auto' && st.id && lineZones().get(st.id)) || crs);
+}
+
 /**
  * Length (m) and bearing (°) between two places from their coordinates in the project's system,
  * so stations, spans and line angles agree with the eastings and northings printed beside them.
  */
-export function gridLine(a: { lng: number; lat: number }, b: { lng: number; lat: number }): { length: number; bearing: number } {
-  const p = projectLL(a.lng, a.lat);
+export function gridLine(a: { id?: string; lng: number; lat: number }, b: { lng: number; lat: number }): { length: number; bearing: number } {
+  const p = projectSt(a);
   const q = projectLL(b.lng, b.lat, p.crs.id);
   const e = q.easting - p.easting;
   const n = q.northing - p.northing;
   return { length: Math.hypot(e, n), bearing: ((Math.atan2(e, n) * 180) / Math.PI + 360) % 360 };
 }
 
+/** Easting / Northing in a fixed CRS (not auto) → WGS 84 lng/lat. */
 export function unprojectEN(crsId: CrsId, easting: number, northing: number): { lng: number; lat: number } {
   const c = CRS_BY_ID[crsId === 'auto' ? 'prs92-3' : crsId];
   const [lng, lat] = conv(c.proj!).inverse([easting, northing]);

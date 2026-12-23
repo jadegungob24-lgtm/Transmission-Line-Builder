@@ -6,7 +6,7 @@ import { neighbours } from '../network/connectivity';
 import { loadSpans } from '../network/loadSpans';
 import { LineNote, undergroundOf } from '../network/lineNotes';
 import { lineRoute } from '../network/profile';
-import { gridLine, projectLL } from './crs';
+import { gridLine, projectSt } from './crs';
 import { headCell, numCell, strCell } from './excel';
 import { conditionSet } from './lineDesign';
 import { structureTag, useStore } from './store';
@@ -164,7 +164,7 @@ function lineSheet(project: string, name: string, lines: string[][], k: number, 
   const loads = loadSpans(route, structures, spans);
   const at = stationsOf(route, structures).map((x) => Math.round(x * 100)); // whole cm, so km and m round together
   const nos = sheetNos(route);
-  const places = sts.map((st) => projectLL(st.lng, st.lat));
+  const places = sts.map((st) => projectSt(st));
   const systems = [...new Map(places.map((p) => [p.crs.id, p.crs])).values()];
   const own = Object.values(spans).filter((s) => route.some((id, i) => (id === s.a && route[i + 1] === s.b) || (id === s.b && route[i + 1] === s.a)));
 

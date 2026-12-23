@@ -225,14 +225,17 @@ distances read up to 0.7% long, so lengths in older projects may change slightly
 browser (new / open / rename / delete from the title bar). Every structure gets a
 number in the order it is plotted (T-001, SS-002 …). The tower schedule lists them
 live with zone, easting/northing, lat/lng, elevation, height, heading, line
-angle and connections, and exports to Excel (.xlsx, with a Spans sheet), DWG or
+angle and connections, and exports to Excel (.xlsx, with a Spans sheet; strings follow the
+kind of tower, and the conductor length counts every wire of a bundle), DWG or
 Google Earth (.kmz: a pin per structure showing only its name, plus the lines,
 centerlines, ROW corridors and access roads).
 **Coordinate system:** the schedule's "Coordinates" picker sets the project's CRS:
 PRS92 / PTM (auto zone, or Zones I–V, EPSG:3121–3125), Luzon 1911 / PTM Zones I–V
 (EPSG:25391–25395) or WGS 84 / UTM 50N–52N. Structures are stored in WGS 84, so a
 change re-projects every Easting / Northing with proj4 (real datum shifts, nothing
-moves); structures outside the chosen zone are flagged. Typed coordinates, the info
+moves); structures outside the chosen zone are flagged. With the auto zone, a connected
+line keeps the one PTM zone most of its structures are in, so its coordinates do not jump
+where it passes into the next zone, and a DWG is in one zone throughout. Typed coordinates, the info
 panel and the Excel / DWG exports use the same system.
 **Import** a .kmz/.kml (project menu, or the left panel) as a reference
 drawing: its pins, lines and areas are shown exactly as in Google Earth, in their own

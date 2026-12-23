@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { DEF_BY_ID, structureHeight } from '../../catalog/structures';
 import { VOLTAGES } from '../../catalog/voltages';
-import { CrsId, projectLL } from '../../core/crs';
+import { CrsId, projectSt } from '../../core/crs';
 import { Condition, CONDITION_LABEL } from '../../core/lineDesign';
 import { hasElev } from '../../core/terrain';
 import type { Structure } from '../../core/types';
@@ -341,7 +341,7 @@ export function layoutBlocks(f: Frame, p: Profile, structures: Record<string, St
   if (list.length > 60) return null;
   const items = list.map((s) => {
     const st = structures[s.id];
-    const c = projectLL(st.lng, st.lat, crs);
+    const c = projectSt(st, crs);
     const lines = [
       s.tag, st.typeCode ?? DEF_BY_ID[st.defId].short, `sta=${s.x.toFixed(2)}`, `X=${c.easting.toFixed(2)}`, `Y=${c.northing.toFixed(2)}`,
       `ht=${structureHeight(st).toFixed(2)} ele=${hasElev(st) ? st.elev.toFixed(2) : '?'}`, ...(s.deflection == null ? [] : [`line angle=${dms(s.deflection)}`]),

@@ -4,7 +4,7 @@ import { DEF_BY_ID, defSupports, insulatorRange, STRUCTURE_DEFS, structureHeight
 import { VOLTAGES } from '../catalog/voltages';
 import { buildNgcpWorkbookSheets } from '../core/excel';
 import { buildKmz } from '../core/kmz';
-import { CRS_BY_ID, CrsId, crsTitle, enProblem, projectLL, unprojectEN, gridLine } from '../core/crs';
+import { CRS_BY_ID, CrsId, crsTitle, enProblem, projectSt, unprojectEN, gridLine } from '../core/crs';
 import { autoTag, MAX_NAME, nameProblem, structureTag, useStore } from '../core/store';
 import { hasElev } from '../core/terrain';
 import { roadId, roadsByStructure } from '../core/roads';
@@ -52,7 +52,7 @@ export function scheduleRows(structures: Record<string, Structure>, spans: Recor
     .sort((a, b) => (a.no ?? 0) - (b.no ?? 0))
     .map((st) => {
       const def = DEF_BY_ID[st.defId];
-      const c = projectLL(st.lng, st.lat, crs);
+      const c = projectSt(st, crs);
       const links = neighbours(st.id, spans)
         .map((n) => structures[n.other])
         .filter(Boolean)
@@ -208,8 +208,8 @@ export function SchedulePanel() {
       {nameErr && <p className="bad small">{nameErr}</p>}
       {outsideCount > 0 && (
         <p className="crs-warn small">
-          ⚠ {outsideCount} {outsideCount === 1 ? 'structure is' : 'structures are'} outside the valid area of {crs === 'auto' ? 'its PTM zone' : CRS_BY_ID[crs].name}.
-          {crs !== 'auto' && ' Easting / Northing are still exact, but distortion grows outside the zone; pick the zone that covers the project.'}
+          ⚠ {outsideCount} {outsideCount === 1 ? 'structure is' : 'structures are'} outside the valid area of {crs === 'auto' ? (outsideCount === 1 ? 'the PTM zone used for its line' : 'the PTM zone used for their line') : CRS_BY_ID[crs].name}.
+          {' Easting / Northing are still exact, but distortion grows outside the zone'}{crs === 'auto' ? '. A line keeps one zone, so its coordinates do not jump.' : '; pick the zone that covers the project.'}
         </p>
       )}
       {rows.length === 0 ? (

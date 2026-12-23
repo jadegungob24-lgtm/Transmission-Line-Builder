@@ -8,6 +8,7 @@ import { setView } from './map/views';
 import { NavWidget } from './ui/NavWidget';
 import { Dock } from './ui/Dock';
 import { setLayout, useLayout } from './ui/layout';
+import { OtherTab } from './ui/OtherTab';
 import { ask, nodesOf } from './ui/explorer/actions';
 import { ExplorerDialogs } from './ui/explorer/Dialogs';
 import { HiddenNote } from './ui/explorer/Properties';
@@ -205,6 +206,7 @@ export default function App() {
       <ExplorerDialogs />
       <SurveyImportHost />
       {settings && <Settings onClose={() => setLayout({ settings: false })} />}
+      <OtherTab />
       {showWelcome && <Welcome onClose={() => set({ showWelcome: false })} />}
     </div>
   );

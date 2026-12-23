@@ -59,10 +59,10 @@ if (import.meta.env.DEV) (window as unknown as { __draw: typeof useDraw }).__dra
 
 // ruler lines belong to the project: load them on a switch, save them when they change
 useStore.subscribe((s, p) => {
-  if (s.projectId !== p.projectId) useDraw.setState({ rulers: loadRulers(s.projectId), rulerSel: [], points: [], total: 0 });
+  if (s.loads !== p.loads) useDraw.setState({ rulers: loadRulers(s.projectId), rulerSel: [], points: [], total: 0 });
 });
 useDraw.subscribe((s, p) => {
-  if (s.rulers === p.rulers) return;
+  if (s.rulers === p.rulers || useStore.getState().held) return;
   try {
     const key = rulerKey(useStore.getState().projectId);
     if (s.rulers.length) localStorage.setItem(key, JSON.stringify(s.rulers));

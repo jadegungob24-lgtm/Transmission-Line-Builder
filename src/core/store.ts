@@ -186,6 +186,13 @@ interface State {
   /** Saved projects (newest activity first) and the one being edited. */
   projects: ProjectMeta[];
   projectId: string;
+  /**
+   * Set while another tab has this project: nothing is saved from here. 'open' = it was open
+   * there first, 'taken' = the user carried on with it there.
+   */
+  held: null | 'open' | 'taken';
+  /** Counts up each time a project is read from the browser's storage. */
+  loads: number;
   /** The last autosave did not reach the browser's storage. */
   saveFailed: boolean;
 
@@ -914,6 +921,8 @@ export const useStore = create<State>()((set, get) => ({
   saveFailed: false,
   projects: boot.projects,
   projectId: boot.projectId,
+  held: null,
+  loads: 0,
 
   set: (p) => set(p),
 
@@ -922,23 +931,23 @@ export const useStore = create<State>()((set, get) => ({
     const now = Date.now();
     const p: ProjectMeta = { id: newId('p'), name: name.trim() || 'Untitled project', created: now, updated: now };
     writeJson(projectKey(p.id), { version: 1, ...EMPTY() });
-    switchTo(p.id, [p, ...get().projects], EMPTY());
+    switchTo(p.id, [p, ...storedList()], EMPTY());
   },
 
   openProject: (id) => {
     if (id === get().projectId || !get().projects.some((p) => p.id === id)) return;
     flushSave();
-    switchTo(id, get().projects, loadProjectData(id));
+    switchTo(id, storedList(), loadProjectData(id));
   },
 
   renameProject: (id, name) => {
-    const projects = get().projects.map((p) => (p.id === id ? { ...p, name: name.trim() || p.name } : p));
+    const projects = storedList().map((p) => (p.id === id ? { ...p, name: name.trim() || p.name } : p));
     set({ projects });
     writeJson(PROJECTS_KEY, { current: get().projectId, list: projects });
   },
 
   deleteProject: (id) => {
-    const rest = get().projects.filter((p) => p.id !== id);
+    const rest = storedList().filter((p) => p.id !== id);
     try {
       localStorage.removeItem(projectKey(id));
       localStorage.removeItem(overlayKey(id));
@@ -1164,11 +1173,53 @@ function saveNow() {
   window.clearTimeout(saveTimer);
   saveTimer = undefined;
   const s = useStore.getState();
+  if (s.held) return;
   // unsaved info-panel edits are not written: closing the app discards them too
   const saved = writeJson(projectKey(s.projectId), { version: 1, structures: committed(s), spans: s.spans, roads: s.roads, crs: s.crs, design: s.design, crossings: s.crossings, sheet: s.sheet, zones: s.zones, ground: s.ground, notes: s.notes, explorer: s.explorer, treeOpen: s.treeOpen });
-  const projects = s.projects.map((p) => (p.id === s.projectId ? { ...p, updated: Date.now() } : p));
+  const projects = storedList().map((p) => (p.id === s.projectId ? { ...p, updated: Date.now() } : p));
   useStore.setState({ projects, saveFailed: !saved });
   writeJson(PROJECTS_KEY, { current: s.projectId, list: projects });
+}
+
+/**
+ * The project list as it is stored now: another tab may have added, renamed or deleted one
+ * since this tab read it. The project that is open here always stays in it.
+ */
+function storedList(): ProjectMeta[] {
+  const { projects, projectId } = useStore.getState();
+  const list: unknown = readJson(PROJECTS_KEY)?.list;
+  if (!Array.isArray(list) || !list.length) return projects;
+  const own = projects.find((p) => p.id === projectId);
+  return !own || list.some((p) => p.id === projectId) ? list : [own, ...list];
+}
+window.addEventListener('storage', (e) => { if (e.key === PROJECTS_KEY) useStore.setState({ projects: storedList() }); });
+
+/** What is stored of the open project, to see whether another tab changed it. */
+const storedText = () => {
+  const id = useStore.getState().projectId;
+  try { return JSON.stringify([projectKey(id), overlayKey(id), `phgrid.rulers.${id}`].map((k) => localStorage.getItem(k))); } catch { return null; }
+};
+let heldText: string | null = null;
+
+/** Stop saving from this tab because another one has the project. `save` = write what is pending first. */
+export function holdProject(why: 'open' | 'taken', save: boolean) {
+  if (save) flushSave();
+  window.clearTimeout(saveTimer);
+  saveTimer = undefined;
+  heldText = save ? storedText() : null;
+  useStore.setState({ held: why });
+}
+/** Carry on in this tab, with what the other one saved. */
+export function resumeProject() {
+  const { projectId: id, held } = useStore.getState();
+  if (!held) return;
+  let gone = false;
+  try { gone = localStorage.getItem(projectKey(id)) == null; } catch { /* storage unavailable */ }
+  if (gone || (heldText != null && heldText === storedText())) {
+    // nothing changed there (undo and an open edit are kept), or it was deleted there: this copy is the only one
+    useStore.setState({ held: null });
+    if (gone) saveNow();
+  } else switchTo(id, storedList(), loadProjectData(id));
 }
 
 /** Write any pending autosave right away (before switching projects). */
@@ -1184,7 +1235,7 @@ function switchTo(id: string, projects: ProjectMeta[], data: Saved) {
   future.length = 0;
   activate(data);
   useStore.setState({
-    projects, projectId: id, ...data, network: computeNetwork(data.structures, data.spans), overlays: loadOverlays(id),
+    projects, projectId: id, held: null, loads: useStore.getState().loads + 1, ...data, network: computeNetwork(data.structures, data.spans), overlays: loadOverlays(id),
     selected: null, roadSel: null, pick: null, picks: [], multi: [], profileOf: null, edit: null, chainFrom: null, movingId: null, moveOrigin: null, tool: 'select', buildDefId: null, ghostRot: null, alignUndo: null,
     history: { undo: 0, redo: 0 },
   });
@@ -1443,7 +1494,7 @@ useStore.subscribe((s, p) => {
 
 // imported drawings are saved as soon as they change (they are not part of panel edits)
 useStore.subscribe((s, p) => {
-  if (switching || s.overlays === p.overlays) return;
+  if (switching || s.held || s.overlays === p.overlays) return;
   if (s.overlays.length) writeJson(overlayKey(s.projectId), s.overlays);
   else {
     try {

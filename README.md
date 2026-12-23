@@ -75,6 +75,7 @@ src/
   core/surveyGround.ts      surveyed ground levels, used in place of the terrain model near a line
   core/surveyImport.ts      survey import from Excel / CSV (files read by core/tableRead.ts)
   core/structureList.ts     Structure List workbook, one sheet per line
+  core/tabs.ts              lets only one browser tab at a time change a project
   core/explorer.ts          what the Project Explorer saves: folders, line names, hidden objects
   core/explorerTree.ts      the Project Explorer's tree, worked out from the project
   map/MapView.tsx           map, terrain, sky/fog, weather styling, 2D overview layers
@@ -258,6 +259,11 @@ minimum. Lines of the same project that cross each other are found automatically
 
 **Lengths and angles** are computed on the WGS 84 ellipsoid. Before, north-south
 distances read up to 0.7% long, so lengths in older projects may change slightly.
+
+**One tab at a time:** a project can be changed in one browser tab at a time, so two tabs do not
+overwrite each other. Opening it in a second tab gives a choice: use it there (the first tab saves
+its work and waits) or open another project. Different projects can be open side by side. This
+works within one browser; projects are not shared between browsers or computers.
 
 **Projects & tower schedule:** each project is its own network, saved in the
 browser (new / open / rename / delete from the title bar). Every structure gets a

@@ -18,6 +18,7 @@ import { Side } from './Side';
 export function TitleBar() {
   const hist = useStore((s) => s.history);
   const saveFailed = useStore((s) => s.saveFailed);
+  const held = useStore((s) => s.held);
   const theme = useLayout((s) => s.theme);
   const { left, right } = useLayout();
   const dark = isDark(theme);
@@ -28,8 +29,8 @@ export function TitleBar() {
       <img className="tb-logo" src={logo} alt="Hansei" width={30} height={30} />
       <b className="tb-name">Transmission Line Builder</b>
       <ProjectMenu />
-      <span className={`tb-saved${saveFailed ? ' failed' : ''}`} role="status" title={saveFailed ? 'This browser refused to store the project (storage full or blocked). Save a backup file from the Project tab.' : 'Saved in this browser as you work'}>
-        {saveFailed ? 'Not saved' : 'Saved'}
+      <span className={`tb-saved${saveFailed || held ? ' failed' : ''}`} role="status" title={saveFailed ? 'This browser refused to store the project (storage full or blocked). Save a backup file from the Project tab.' : 'Saved in this browser as you work'}>
+        {held ? 'Paused' : saveFailed ? 'Not saved' : 'Saved'}
       </span>
       <button className="tb-btn" disabled={!hist.undo} onClick={() => { if (undo()) runtime.ctrl?.refresh(); }} title={`Undo (Ctrl+Z)${steps(hist.undo)}`} aria-label="Undo"><ToolIcon name="undo" /></button>
       <button className="tb-btn" disabled={!hist.redo} onClick={() => { if (redo()) runtime.ctrl?.refresh(); }} title={`Redo (Ctrl+Y)${steps(hist.redo)}`} aria-label="Redo"><ToolIcon name="redo" /></button>

@@ -75,14 +75,18 @@ src/
   core/surveyGround.ts      surveyed ground levels, used in place of the terrain model near a line
   core/surveyImport.ts      survey import from Excel / CSV (files read by core/tableRead.ts)
   core/structureList.ts     Structure List workbook, one sheet per line
+  core/explorer.ts          what the Project Explorer saves: folders, line names, hidden objects
+  core/explorerTree.ts      the Project Explorer's tree, worked out from the project
   map/MapView.tsx           map, terrain, sky/fog, weather styling, 2D overview layers
   map/navigation.ts         Google Earth–style camera: shift-drag orbit, fly-to, keyboard, eye altitude
   map/sceneLayer.ts         Three.js layer: meshes, LOD, shadows, clouds, picking
+  map/selectionLayer.ts     glow around a line, drawing, land use or note picked in the Project Explorer
   map/controller.ts         tools: build / connect / auto-route / move / bulldoze, ghosts, validation
   core/terrain.ts           ground elevation read from the terrain tiles, whatever the camera shows
   core/elevations.ts        fills in structures whose elevation is missing (after undo, import)
   ui/Ribbon.tsx             the tool tabs: Project, Build, Stringing, Access roads, Measure, View, Export
-  ui/Shell.tsx              title bar, left panel (lines, layers, imported drawings) and status bar
+  ui/Shell.tsx              title bar, left panel (Project Explorer, lines, layers) and status bar
+  ui/explorer/              Project Explorer: tree, search, menu, folders, show / hide
   ui/Side.tsx               side panel frame: heading, hide button, draggable edge (width is remembered)
   ui/ViewTabs.tsx           view tabs: Plan view, 3D view, Plan and profile, Tower schedule, Checks
   map/views.ts              Plan and 3D cameras on the one map; keeps the tabs in step with the camera
@@ -132,14 +136,42 @@ lines (double-click, Enter or Esc) stay on the map and are saved with the projec
 click one to select it, Ctrl+click for several, and Delete or "Remove selected"
 removes them. **Draw** (P)
 adds lines, areas, rectangles and circles in a chosen colour and width, labelled with
-their length / area and kept per project in "My drawings". **Unstring** (K) removes
+their length / area and kept per project in "My drawings", under Drawings in the
+Project Explorer. **Unstring** (K) removes
 the conductors of a clicked span and leaves both towers standing.
 
+**Project Explorer (left panel):** a tree of everything in the project: transmission
+lines (each with its structures and spans), substations and plants, structures not on a
+line, access roads, line crossings, land use, trees, roads and notes, and drawings
+(imported .kmz / .kml files with their own folders, and shapes drawn here). Empty groups
+are not shown. Survey ground points and ruler lines are not in the tree.
+
+- **Select:** click a row to select it on the map; the map moves only if the object is
+  out of view. Double-click to zoom to it. Clicking an object on the map opens and
+  selects its row.
+- **Folders:** add folders and subfolders, rename them (F2), and drag objects, lines or
+  folders into them, or use "Move to folder". An object in no folder is in its usual
+  group. Deleting asks first; removing only the folder keeps what is in it.
+- **Show / hide:** the eye shows or hides one object, or everything under a folder, in
+  Plan view and 3D view. A half eye means some are hidden; click it to show all. Hiding
+  changes only the map, never the data, checks, schedule, profile or exports. Land use
+  and notes are not drawn on the map, so they have no eye. A hidden object can still be
+  selected in the tree, and stays hidden.
+- **Search:** keeps the tree, opens the folders it needs, marks the matching letters and
+  steps through the matches.
+- **Menu:** right-click a row or use its dots button. Items of a drawing can be
+  duplicated, and given another name, colour or width in Properties.
+
+Folders, names and what is hidden are saved with the project and can be undone. Which
+folders are open is saved too, but is not a step to undo. The backup file has all of this
+except the drawings themselves, which stay in this browser. Below the tree are the Lines
+totals and the Layers switches.
+
 **Tower names & ROW overlaps:** each structure's name floats above it (toggle "Tower
-names" in the left panel). A tower can't be placed, routed or moved so that its
+names" under Layers in the left panel). A tower can't be placed, routed or moved so that its
 centre stands inside another line's right-of-way (NGCP half widths per voltage);
 overlapping or crossing ROW corridors are allowed. Towers whose centre is inside
-another line's ROW are listed as a warning in the left panel.
+another line's ROW are listed as a warning under Lines in the left panel.
 
 **Stringing (Stringing tab, C):** the stringing tools: String Conductors (C), Unstring (K) and Auto Route (DC / SC lattice, steel
 poles, distribution), with the conductor spec of the current voltage.
@@ -172,7 +204,8 @@ diamond symbol in the DWG.
 
 **Undo / redo:** Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z), plus ↶ ↷ buttons on the left
 (greyed out when there is nothing to undo / redo). Structures, spans, access roads,
-drawings / imported layers and the coordinate system are all in the history. Each
+drawings / imported layers, the Project Explorer's folders and hidden objects, and the
+coordinate system are all in the history. Each
 action is one step (a whole move, a route, a straighten, a vertex drag); discarded
 panel edits are not kept as steps.
 
@@ -240,8 +273,9 @@ panel and the Excel / DWG exports use the same system.
 **Import** a .kmz/.kml (project menu, or the left panel) as a reference
 drawing: its pins, lines and areas are shown exactly as in Google Earth, in their own
 colours and widths, with pin names. Nothing is turned into structures or spans. Each
-project keeps its imported layers, which can be hidden, zoomed to or removed from the
-left panel; click a line or area for its name.
+project keeps its imported drawings, listed with the file's own folders under Drawings in
+the Project Explorer, where they can be hidden, zoomed to or removed; click a line or area
+for its name.
 
 **Phase 3 — conductors:** stringing between towers is automatic while you
 place them, and you can also string between existing structures. Spans follow

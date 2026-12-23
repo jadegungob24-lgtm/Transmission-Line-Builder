@@ -2,7 +2,7 @@ import maplibregl, { GeoJSONSource, Map as MLMap, MapMouseEvent } from 'maplibre
 import { create } from 'zustand';
 import { bearingDeg, enuOffset, LL, offsetLL } from '../core/geo';
 import { itemsBounds, OverlayItem } from '../core/kmlImport';
-import { useStore } from '../core/store';
+import { newId, useStore } from '../core/store';
 import type { Overlay } from '../core/types';
 
 // Ruler and Draw tools.
@@ -486,7 +486,8 @@ export function addDrawnItem(item: OverlayItem) {
   const st = useStore.getState();
   const mine = st.overlays.find((o) => o.drawn);
   if (mine) {
-    const items = [...mine.items, item];
+    // the drawing was hidden: the new shape shows, the others stay as they are
+    const items = [...(mine.visible ? mine.items : mine.items.map((it) => ({ ...it, hidden: true }))), { ...item, id: newId('i') }];
     useStore.setState({ overlays: st.overlays.map((o) => (o === mine ? { ...o, items, visible: true, bounds: itemsBounds(items)! } : o)) });
   } else {
     st.addOverlay({ name: 'My drawings', visible: true, items: [item], bounds: itemsBounds([item])!, drawn: true } as Omit<Overlay, 'id'>);

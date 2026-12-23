@@ -121,7 +121,7 @@ function EndSelect({ road, end }: { road: Road; end: 'start' | 'end' }) {
 }
 
 /** Text field saved on blur / Enter (Esc puts the saved value back). */
-function TextField({ value, placeholder, max, area, onSave }: { value: string; placeholder?: string; max: number; area?: boolean; onSave: (v: string) => void }) {
+export function TextField({ value, placeholder, max, area, onSave }: { value: string; placeholder?: string; max: number; area?: boolean; onSave: (v: string) => void }) {
   const [txt, setTxt] = useState(value);
   useEffect(() => setTxt(value), [value]);
   const save = () => { if (txt !== value) onSave(txt); };
@@ -211,6 +211,46 @@ function ImportRoads({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** A road's properties, in the road manager and in the properties panel. */
+export function RoadProps({ sel }: { sel: Road }) {
+  const structures = useStore((q) => q.structures);
+  const editing = useStore((q) => q.tool === 'road');
+  const shown = useStore((q) => q.roadVis[sel.cls]) && !sel.hidden;
+  const s = useStore.getState();
+  const path = roadPath(sel, structures);
+  const conn = roadConnections(sel, structures);
+  return (
+    <div className="road-props">
+      <div className="road-props-head">
+        <RoadSwatch cls={sel.cls} />
+        <b>{roadId(sel)}</b>
+        <span className="muted">{fmtRoadLen(pathLengthM(path))} · {sel.pts.length} points</span>
+      </div>
+      <label className="draw-row"><span className="muted">Road name</span>
+        <TextField value={sel.name ?? ''} placeholder="e.g. Brgy. Sampaloc access" max={MAX_NAME} onSave={(name) => s.patchRoad(sel.id, { name })} />
+      </label>
+      <label className="draw-row"><span className="muted">Classification</span><ClassSelect value={sel.cls} onChange={(cls) => s.patchRoad(sel.id, { cls })} /></label>
+      <label className="draw-row"><span className="muted">Width</span><WidthInput value={sel.widthM} onChange={(widthM) => s.patchRoad(sel.id, { widthM })} /></label>
+      <div className="draw-row"><span className="muted">Length</span><span>{fmtRoadLen(pathLengthM(path))} <span className="muted small">(on the WGS 84 ellipsoid)</span></span></div>
+      <label className="draw-row"><span className="muted">Start</span><EndSelect road={sel} end="start" /></label>
+      <label className="draw-row"><span className="muted">End</span><EndSelect road={sel} end="end" /></label>
+      {conn.all.length > 0 && <p className="muted small">Connects to {conn.all.map((c) => structureTag(c)).join(', ')}.</p>}
+      <label className="draw-row road-remarks-row"><span className="muted">Remarks</span>
+        <TextField area value={sel.remarks ?? ''} placeholder="Not shown on the map" max={MAX_REMARKS} onSave={(remarks) => s.patchRoad(sel.id, { remarks })} />
+      </label>
+      {editing && <p className="muted small">Drag a vertex to move it, drag a mid-point to add one, Alt+click a vertex to delete it. Vertices snap to structures and to other roads.</p>}
+      <div className="info-actions">
+        <button onClick={() => zoomTo(sel)}>Zoom to</button>
+        <button onClick={() => s.setVisible([`r:${sel.id}`], !shown)}>{shown ? 'Hide' : 'Show'}</button>
+        <button className="danger" onClick={() => s.removeRoad(sel.id)} title="Delete this road (Delete)">Delete</button>
+        {editing
+              ? <button onClick={() => s.set({ roadSel: null })}>Done</button>
+              : <button onClick={() => { s.setTool('road'); useStore.setState({ roadSel: sel.id }); }} title="Drag, add or delete its points on the map">Edit points</button>}
+      </div>
+    </div>
+  );
+}
+
 export function RoadPanel() {
   const tool = useStore((s) => s.tool);
   const roads = useStore((s) => s.roads);
@@ -232,38 +272,7 @@ export function RoadPanel() {
         <button className="x" onClick={() => s.setTool('select')} title="Close (Esc)">×</button>
       </div>
 
-      {importing ? <ImportRoads onClose={() => setImporting(false)} /> : sel ? (() => {
-        const path = roadPath(sel, structures);
-        const conn = roadConnections(sel, structures);
-        return (
-          <div className="road-props">
-            <div className="road-props-head">
-              <RoadSwatch cls={sel.cls} />
-              <b>{roadId(sel)}</b>
-              <span className="muted">{fmtRoadLen(pathLengthM(path))} · {sel.pts.length} points</span>
-            </div>
-            <label className="draw-row"><span className="muted">Road name</span>
-              <TextField value={sel.name ?? ''} placeholder="e.g. Brgy. Sampaloc access" max={MAX_NAME} onSave={(name) => s.patchRoad(sel.id, { name })} />
-            </label>
-            <label className="draw-row"><span className="muted">Classification</span><ClassSelect value={sel.cls} onChange={(cls) => s.patchRoad(sel.id, { cls })} /></label>
-            <label className="draw-row"><span className="muted">Width</span><WidthInput value={sel.widthM} onChange={(widthM) => s.patchRoad(sel.id, { widthM })} /></label>
-            <div className="draw-row"><span className="muted">Length</span><span>{fmtRoadLen(pathLengthM(path))} <span className="muted small">(on the WGS 84 ellipsoid)</span></span></div>
-            <label className="draw-row"><span className="muted">Start</span><EndSelect road={sel} end="start" /></label>
-            <label className="draw-row"><span className="muted">End</span><EndSelect road={sel} end="end" /></label>
-            {conn.all.length > 0 && <p className="muted small">Connects to {conn.all.map((c) => structureTag(c)).join(', ')}.</p>}
-            <label className="draw-row road-remarks-row"><span className="muted">Remarks</span>
-              <TextField area value={sel.remarks ?? ''} placeholder="Not shown on the map" max={MAX_REMARKS} onSave={(remarks) => s.patchRoad(sel.id, { remarks })} />
-            </label>
-            <p className="muted small">Drag a vertex to move it, drag a mid-point to add one, Alt+click a vertex to delete it. Vertices snap to structures and to other roads.</p>
-            <div className="info-actions">
-              <button onClick={() => zoomTo(sel)}>Zoom to</button>
-              <button onClick={() => s.patchRoad(sel.id, { hidden: !sel.hidden })}>{sel.hidden ? 'Show' : 'Hide'}</button>
-              <button className="danger" onClick={() => s.removeRoad(sel.id)} title="Delete this road (Delete)">Delete</button>
-              <button onClick={() => s.set({ roadSel: null })}>Done</button>
-            </div>
-          </div>
-        );
-      })() : (
+      {importing ? <ImportRoads onClose={() => setImporting(false)} /> : sel ? <RoadProps sel={sel} /> : (
         <>
           <p className="muted small">
             {draft.points.length === 0

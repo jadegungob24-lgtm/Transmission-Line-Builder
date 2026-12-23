@@ -215,7 +215,7 @@ export class Navigation {
     const back = this.returnView;
     this.returnView = null;
     if (back) this.map.flyTo({ ...back, duration: 1400, essential: true });
-    useStore.getState().set({ selected: null });
+    useStore.getState().choose(null);
   }
 
   /** Forget the fly-in return point (R and ⌂ start fresh, as in the Laguna map). */

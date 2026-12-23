@@ -15,6 +15,7 @@ import { computeProfile, lineRoute } from '../network/profile';
 import { findTowersInRow } from '../network/rowOverlap';
 import { zonesOnSpans } from '../network/zones';
 import { runtime } from '../map/runtime';
+import { ExplorerProperties } from './explorer/Properties';
 import { spanLimits } from '../map/spanLabels';
 import { backupJson, clearMap, restoreJson } from './actions';
 import { COLD_NEEDS_CONDUCTOR, constantWarnings } from './constantWarnings';
@@ -38,7 +39,7 @@ export function InfoPanel() {
   if (multiCount > 1 && !movingId) return <MultiPanel />;
   // While a structure is being moved its panel stays open, so the coordinates update live.
   const structId = movingId ?? (selected?.kind === 'structure' ? selected.id : null);
-  if (!structId && !selected) return <EmptyPanel />;
+  if (!structId && !selected) return <ExplorerProperties empty={<EmptyPanel />} />;
 
   if (structId) {
     const st = structures[structId];
@@ -391,7 +392,7 @@ function EmptyPanel() {
   return (
     <div className="info props-empty">
       <p>Nothing selected</p>
-      <p className="muted small">Click a structure or span on the map, or a row in the tower schedule, to see and edit it here.</p>
+      <p className="muted small">Click something on the map, in the Project Explorer or in the tower schedule to see and edit it here.</p>
       <p className="muted small">Ctrl+click selects several structures. Double-click flies in.</p>
     </div>
   );
@@ -509,34 +510,6 @@ export function RowOverlapWarning() {
         }} title="Select and fly to it">{o.text}</button>
       ))}
       {hits.length > 5 && <span className="small muted">… and {hits.length - 5} more</span>}
-    </div>
-  );
-}
-
-/** Google Earth files drawn on the map: show / hide, zoom to, remove. */
-export function OverlayList() {
-  const overlays = useStore((s) => s.overlays);
-  return (
-    <div className="kmz-list">
-      <div className="kmz-list-head">
-        <span className="muted">{overlays.length ? `${overlays.length} on the map` : 'None yet'}</span>
-        <button className="link" onClick={openKmlImport} title="Draw a .kmz / .kml on the map">Import KMZ</button>
-      </div>
-      {overlays.map((o) => {
-        const n = { pin: 0, line: 0, area: 0 };
-        o.items.forEach((it) => n[it.kind]++);
-        return (
-          <div key={o.id} className={`kmz-layer ${o.visible ? '' : 'off'}`}>
-            <label title={o.visible ? 'Hide' : 'Show'}>
-              <input type="checkbox" checked={o.visible} onChange={(e) => useStore.getState().setOverlayVisible(o.id, e.target.checked)} />
-              <span className="kmz-layer-name">{o.name}</span>
-            </label>
-            <span className="muted kmz-layer-n" title={`${n.pin} pins · ${n.line} lines · ${n.area} areas`}>{n.pin + n.line + n.area}</span>
-            <button className="proj-icon" onClick={() => flyToBounds(o.bounds)} title="Zoom to it">⌖</button>
-            <button className="proj-icon danger" onClick={() => { if (confirm(`Remove "${o.name}" from the map?`)) useStore.getState().removeOverlay(o.id); }} title="Remove">×</button>
-          </div>
-        );
-      })}
     </div>
   );
 }

@@ -151,7 +151,7 @@ export function ImportDialog() {
                   <p className="small bad">Nothing is ticked: tick at least one pin, line or area.</p>
                 ) : (
                   <p className="small muted">
-                    Will show {counts.pin} pins, {counts.line} lines and {counts.area} areas. You can hide or remove it later under Imported drawings.
+                    Will show {counts.pin} pins, {counts.line} lines and {counts.area} areas. You can hide or remove it later in the Project Explorer.
                   </p>
                 )}
                 <div className="info-actions imp-actions">

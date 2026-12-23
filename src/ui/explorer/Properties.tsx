@@ -1,0 +1,181 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { VOLTAGES } from '../../catalog/voltages';
+import { gridLine } from '../../core/crs';
+import { MAX_FOLDER_NAME } from '../../core/explorer';
+import { currentTree, findItem, objectsOf, TreeNode } from '../../core/explorerTree';
+import type { LL } from '../../core/geo';
+import { LAND_USE_LABEL } from '../../core/lineDesign';
+import { fmtRoadLen, pathLengthM } from '../../core/roads';
+import { structureTag, useStore } from '../../core/store';
+import { nearestOnSpan } from '../../network/crossings';
+import { NOTE_LABEL } from '../../network/lineNotes';
+import { chainage } from '../../network/profile';
+import { Row } from '../Panels';
+import { RoadProps, TextField } from '../RoadPanel';
+import { ask, countWords, maxName, ownName, parentsOf, rename, renameProblem, selectedKey, shownOf, toggleShown, zoomTo } from './actions';
+
+// Properties of what is selected in the Project Explorer and has no panel of its own.
+// Everything shown is what the project already stores.
+
+/** Shown above any properties when what is selected is not on the map. */
+export function HiddenNote() {
+  const key = useStore(selectedKey);
+  const tree = useStore(() => currentTree());
+  const n = key ? tree.byKey.get(key) : undefined;
+  const vis = n && shownOf([n]);
+  if (!n || !vis || vis === 'all') return null;
+  return (
+    <p className="xt-hidden" role="status">{vis === 'none' ? 'Hidden on the map.' : 'Partly hidden on the map.'} <button className="link" onClick={() => toggleShown([n])}>{vis === 'none' ? 'Show' : 'Show all'}</button></p>
+  );
+}
+
+const deg = (v: number) => v.toFixed(6);
+const Coord = ({ k, p }: { k: string; p: LL }) => <Row k={k} v={`${deg(p.lat)}, ${deg(p.lng)}`} />;
+
+/** A colour box that saves once, when the colour is settled. */
+function Color({ label, value, onSave }: { label: string; value: string; onSave: (v: string) => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const save = useRef(onSave);
+  save.current = onSave;
+  useEffect(() => {
+    const el = ref.current!;
+    const done = () => save.current(el.value);
+    el.addEventListener('change', done);
+    return () => el.removeEventListener('change', done);
+  }, []);
+  useEffect(() => { ref.current!.value = value; }, [value]);
+  return <label className="row xt-prop"><span className="muted">{label}</span><input ref={ref} type="color" defaultValue={value} /></label>;
+}
+
+function NameField({ n }: { n: TreeNode }) {
+  const own = ownName(n);
+  return (
+    <label className="xt-prop-name"><span className="muted">Name</span>
+      <TextField key={`${n.key}|${own}`} value={own} placeholder={own ? undefined : n.name} max={n.kind === 'folder' ? MAX_FOLDER_NAME : maxName(n)} onSave={(v) => { if (!renameProblem(n, v)) rename(n, v); }} />
+    </label>
+  );
+}
+
+const TYPE: Record<string, string> = { folder: 'Folder', group: 'Group', line: 'Transmission line', drawing: 'Drawing', pin: 'Pin', path: 'Line', area: 'Area', crossing: 'Line crossing', zone: 'Land use', note: 'Note along the line' };
+
+export function ExplorerProperties({ empty }: { empty: React.ReactNode }) {
+  const roadSel = useStore((s) => (s.roadSel ? s.roads[s.roadSel] : undefined));
+  const pick = useStore((s) => s.pick);
+  const tree = useStore(() => currentTree());
+  const n = pick ? tree.byKey.get(pick) : undefined;
+  const close = <button className="x" onClick={() => useStore.getState().choose(null)} title="Close" aria-label="Close">×</button>;
+  if (roadSel) return <div className="info panel"><div className="info-head"><b>Access road</b>{close}</div><RoadProps sel={roadSel} /></div>;
+  if (!n) return <>{empty}</>;
+  return (
+    <div className="info panel">
+      <div className="info-head"><b>{TYPE[n.kind] ?? 'Object'}</b>{close}</div>
+      {n.kind === 'group' ? <Row k="Name" v={n.name} /> : <NameField n={n} />}
+      <Facts n={n} />
+      <div className="info-actions">
+        {n.count > 0 && <button onClick={() => zoomTo([n])}>Zoom to</button>}
+        {shownOf([n]) && <button onClick={() => toggleShown([n])}>{shownOf([n]) === 'all' ? 'Hide' : shownOf([n]) === 'some' ? 'Show all' : 'Show'}</button>}
+        {(n.kind !== 'group' || n.file) && <button className="danger" onClick={() => ask('delete', [n.key])}>Delete…</button>}
+      </div>
+    </div>
+  );
+}
+
+function Facts({ n }: { n: TreeNode }) {
+  const s = useStore();
+  const id = n.key.slice(2);
+  /** The span an object along the line belongs to, to open its profile. */
+  const near = useMemo(() => {
+    const p = n.kind === 'crossing' ? s.crossings[id] : n.kind === 'zone' ? s.zones[id]?.a : n.kind === 'note' ? s.notes[id]?.a : undefined;
+    let best: { id: string; d: number } | null = null;
+    if (p) for (const sp of Object.values(s.spans)) {
+      const A = s.structures[sp.a];
+      const B = s.structures[sp.b];
+      if (!A || !B) continue;
+      const { d } = nearestOnSpan(A, B, p);
+      if (!best || d < best.d) best = { id: sp.id, d };
+    }
+    return best;
+  }, [n, s.spans, s.structures]); // eslint-disable-line react-hooks/exhaustive-deps
+  const profile = (span: string, text: string) => <div className="info-actions"><button onClick={() => s.set({ profileOf: { kind: 'span', id: span } })}>{text}</button></div>;
+  const inProfile = near && profile(near.id, 'Edit in plan and profile');
+
+  if (n.kind === 'line') {
+    const sts = n.route!.map((q) => s.structures[q]).filter(Boolean);
+    if (sts.length < 2) return null;
+    const length = sts.slice(1).reduce((a, b, i) => a + gridLine(sts[i], b).length, 0);
+    const v = VOLTAGES[s.spans[n.spans![0]]?.voltage];
+    return (
+      <>
+        {v && <Row k="Voltage class" v={<span className="v-badge" style={{ background: v.color, color: v.textColor }}>{v.label}</span>} />}
+        <Row k="From" v={structureTag(sts[0])} />
+        <Row k="To" v={structureTag(sts[sts.length - 1])} />
+        <Row k="Stations" v={`${chainage(0)} to ${chainage(length, 1)}`} />
+        <Row k="Route length" v={fmtRoadLen(length)} />
+        <Row k="Structures" v={String(new Set(n.route).size)} />
+        <Row k="Spans" v={String(n.spans!.length)} />
+        {v && <Row k="Colour" v={<><i className="cl-dot" style={{ background: v.color }} />set by the voltage class</>} />}
+        {profile(n.spans![0], 'Plan and profile')}
+      </>
+    );
+  }
+  if (n.children) {
+    const where = parentsOf(n).reverse().map((k) => currentTree().byKey.get(k)?.name).join(' / ');
+    return <><Row k="Contains" v={countWords(objectsOf(n)) || 'Nothing yet'} />{where && <Row k="In" v={where} />}</>;
+  }
+  if (n.key[0] === 'i') {
+    const f = findItem(s.overlays, id);
+    if (!f) return null;
+    const { it, o } = f;
+    const line = (it.kind === 'line' ? it.coords : it.kind === 'area' ? (it.coords as number[][][])[0] : []) as number[][];
+    const len = line.length > 1 ? fmtRoadLen(pathLengthM([...line, ...(it.kind === 'area' ? [line[0]] : [])].map(([lng, lat]) => ({ lng, lat })))) : '';
+    return (
+      <>
+        <Row k="Drawing" v={o.name} />
+        {it.kind === 'pin' ? (
+          <>
+            <Coord k="Lat, long" p={{ lng: (it.coords as number[])[0], lat: (it.coords as number[])[1] }} />
+            <Color label="Pin colour" value={it.pinColor} onSave={(pinColor) => s.patchItem(id, { pinColor })} />
+          </>
+        ) : (
+          <>
+            <Row k={it.kind === 'area' ? 'Perimeter' : 'Length'} v={len} />
+            <Row k="Points" v={String(line.length)} />
+            <Color label={it.kind === 'area' ? 'Outline colour' : 'Line colour'} value={it.color} onSave={(color) => s.patchItem(id, { color })} />
+            <label className="row xt-prop"><span className="muted">Line width</span>
+              <select value={it.width} onChange={(e) => s.patchItem(id, { width: +e.target.value })}>
+                {[...new Set([1, 2, 3, 4, 5, 6, 8, 10, 12, it.width])].sort((a, b) => a - b).map((w) => <option key={w} value={w}>{+w.toFixed(1)} px</option>)}
+              </select>
+            </label>
+            {it.kind === 'area' && it.fill && <Color label="Fill colour" value={it.fillColor} onSave={(fillColor) => s.patchItem(id, { fillColor })} />}
+          </>
+        )}
+      </>
+    );
+  }
+  if (n.kind === 'crossing' && s.crossings[id]) {
+    const c = s.crossings[id];
+    return <><Row k="Voltage" v={`${c.kv} kV`} /><Row k="Wire elevation" v={`${c.z.toFixed(2)} m`} /><Coord k="Lat, long" p={c} />{inProfile}</>;
+  }
+  if (n.kind === 'zone' && s.zones[id]) {
+    const z = s.zones[id];
+    return <><Row k="Land use" v={LAND_USE_LABEL[z.use]} />{z.clearance != null && <Row k="Own clearance" v={`${z.clearance} m`} />}<Coord k="Starts" p={z.a} /><Coord k="Ends" p={z.b} /><p className="muted small">Shown in the plan and profile, not on the map.</p>{inProfile}</>;
+  }
+  if (n.kind === 'note' && s.notes[id]) {
+    const q = s.notes[id];
+    const st = q.st ? s.structures[q.st] : undefined;
+    const span = st && Object.values(s.spans).find((c) => c.a === st.id || c.b === st.id);
+    return (
+      <>
+        <Row k="Kind" v={NOTE_LABEL[q.kind]} />
+        {q.a && <Coord k={q.b ? 'Starts' : 'Lat, long'} p={q.a} />}
+        {q.b && <Coord k="Ends" p={q.b} />}
+        {q.height != null && <Row k="Height" v={`${q.height} m`} />}
+        {st && <Row k="Goes on from" v={structureTag(st)} />}
+        {q.length != null && <Row k="Length" v={fmtRoadLen(q.length)} />}
+        <p className="muted small">Shown in the plan and profile, not on the map.</p>
+        {inProfile || (span && profile(span.id, 'Edit in plan and profile'))}
+      </>
+    );
+  }
+  return null;
+}

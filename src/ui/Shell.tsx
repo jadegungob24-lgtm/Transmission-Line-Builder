@@ -5,9 +5,10 @@ import { useTerrain } from '../core/elevations';
 import { redo, undo, useHud, useStore } from '../core/store';
 import { hasElev } from '../core/terrain';
 import { runtime } from '../map/runtime';
+import { Explorer } from './explorer/Explorer';
 import { ToolIcon } from './Icons';
 import { isDark, openPanel, setLayout, useLayout } from './layout';
-import { OverlayList, Row, RowOverlapWarning, RowTriggerInput, Toggle } from './Panels';
+import { Row, RowOverlapWarning, RowTriggerInput, Toggle } from './Panels';
 import { ProjectMenu } from './Projects';
 import { Search } from './Search';
 import { Side } from './Side';
@@ -23,7 +24,7 @@ export function TitleBar() {
   const steps = (n: number) => (n ? ` · ${n} step${n > 1 ? 's' : ''}` : ' · nothing left');
   return (
     <header className="titlebar">
-      <button className="tb-btn only-narrow" aria-pressed={left} onClick={() => setLayout({ left: !left, ...(left ? {} : { right: false }) })} title="Lines and layers" aria-label="Lines and layers"><ToolIcon name="layers" /></button>
+      <button className="tb-btn only-narrow" aria-pressed={left} onClick={() => setLayout({ left: !left, ...(left ? {} : { right: false }) })} title="Project Explorer" aria-label="Project Explorer"><ToolIcon name="layers" /></button>
       <img className="tb-logo" src={logo} alt="Hansei" width={30} height={30} />
       <b className="tb-name">Transmission Line Builder</b>
       <ProjectMenu />
@@ -53,7 +54,8 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 export function LeftPanel() {
-  return <Side side="left" title="Lines and layers"><LeftSections /></Side>;
+  const project = useStore((s) => s.projectId);
+  return <Side side="left" title="Project Explorer"><Explorer key={project} /><div className="side-foot"><LeftSections /></div></Side>;
 }
 
 function LeftSections() {
@@ -82,7 +84,6 @@ function LeftSections() {
         <Toggle label="Rain" v={env.rain} on={(v) => setEnv({ rain: v })} />
         <RowTriggerInput />
       </Section>
-      <Section title="Imported drawings"><OverlayList /></Section>
     </>
   );
 }

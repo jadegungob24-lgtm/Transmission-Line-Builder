@@ -7,9 +7,15 @@ export type OverlayKind = 'pin' | 'line' | 'area';
 
 /** One placemark of the file: what is drawn and how (colours already resolved from the KML styles). */
 export interface OverlayItem {
+  /** Set when it is added to a project; stays the same when it is renamed or moved. */
+  id?: string;
   kind: OverlayKind;
   name: string;
   folder: string;
+  /** All the folders it is in, the outermost first. */
+  path?: string[];
+  /** Hidden on the map by itself. */
+  hidden?: boolean;
   /** pin: [lng, lat]; line: [[lng, lat] …]; area: rings [[[lng, lat] …] …] (outer first). */
   coords: number[] | number[][] | number[][][];
   /** Line / outline colour (#rrggbb) and opacity 0–1. */
@@ -164,11 +170,13 @@ export function parseKmlDrawing(kml: string, fallbackName = 'Imported'): KmlDraw
     let f: Element | null = pm.parentElement;
     while (f && f.localName !== 'Folder' && f.localName !== 'Document') f = f.parentElement;
     const folder = f?.localName === 'Folder' ? text(kid(f, 'name')) : '';
+    const path: string[] = [];
+    for (let q: Element | null = pm.parentElement; q; q = q.parentElement) if (q.localName === 'Folder') path.unshift(text(kid(q, 'name')));
     const url = text(kid(pm, 'styleUrl'));
     // shared style first, then the placemark's own inline style on top
     const st = readStyle(kid(pm, 'Style'), readStyle(url ? byUrl(url) : undefined, DEFAULTS));
     const base = {
-      name, folder, color: st.line.color, opacity: st.line.opacity, width: Math.min(12, Math.max(1, st.width)),
+      name, folder, ...(path.length > 1 ? { path } : {}), color: st.line.color, opacity: st.line.opacity, width: Math.min(12, Math.max(1, st.width)),
       fillColor: st.poly.color, fillOpacity: st.poly.opacity, fill: st.fill, outline: st.outline,
       pinColor: st.pin.color, pinScale: st.pinScale,
     };

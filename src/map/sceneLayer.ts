@@ -5,6 +5,8 @@ import { DEF_BY_ID, heightScale, getModel, modelOf } from '../catalog/structures
 import { VOLTAGES } from '../catalog/voltages';
 import { buildSpanGeometry, layoutSpan, SpanLayout, wireHeightAt } from '../conductors/spanWires';
 import { makeWireMaterial, wireShared } from '../conductors/wireMaterial';
+import { keyOf } from '../core/explorer';
+import { currentTree } from '../core/explorerTree';
 import { distanceM, LL, mercScale, mercX, mercY } from '../core/geo';
 import { useStore } from '../core/store';
 import type { Span, Structure } from '../core/types';
@@ -185,6 +187,7 @@ export class SceneLayer implements CustomLayerInterface {
     this.setOrigin({ lng: c.lng, lat: c.lat });
     this.unsub = useStore.subscribe((s, p) => {
       if (s.structures !== p.structures || s.spans !== p.spans || s.network !== p.network || s.selected !== p.selected || s.multi !== p.multi) this.dirty = true;
+      if (s.explorer.hidden !== p.explorer.hidden || s.pick !== p.pick) { this.dirty = true; map.triggerRepaint(); }
       if (s.env.exaggeration !== p.env.exaggeration) { this.draped.clear(); this.dirty = true; map.triggerRepaint(); }
     });
   }
@@ -338,15 +341,18 @@ export class SceneLayer implements CustomLayerInterface {
 
   private sync() {
     this.shadowDirty = true;
-    const { structures: stored, spans, network, selected, multi } = useStore.getState();
+    const { structures: stored, spans, network, selected, multi, pick, explorer: { hidden } } = useStore.getState();
     const structures: Record<string, Structure> = {};
     for (const id in stored) structures[id] = this.onGround(stored[id]);
     const hl = this.highlight;
     const multiSet = new Set(multi);
+    // a line picked in the Project Explorer: its structures and conductors light up together
+    const line = pick?.startsWith('l:') ? currentTree().byKey.get(pick) : undefined;
+    const lineSet = new Set([...(line?.route ?? []), ...(line?.spans ?? [])]);
     const hlFor = (kind: 'structure' | 'span', id: string) => {
       if (hl && hl.kind === kind && hl.id === id) return hl.mode;
       if (selected && selected.kind === kind && selected.id === id) return 'select';
-      if (kind === 'structure' && multiSet.has(id)) return 'select';
+      if ((kind === 'structure' && multiSet.has(id)) || lineSet.has(id)) return 'select';
       return null;
     };
 
@@ -359,7 +365,7 @@ export class SceneLayer implements CustomLayerInterface {
 
     for (const [id, s] of this.structs) {
       if (!structures[id]) {
-        if (animateRemoval && s.mesh.userData.grow > 0) {
+        if (animateRemoval && s.mesh.userData.grow > 0 && !s.mesh.userData.hidden) {
           const m = modelOf(s.st);
           this.demolitions.addStructure(s.mesh, s.glow, {
             lng: s.st.lng, lat: s.st.lat, elev: s.st.elev, heading: s.st.rotation,
@@ -395,6 +401,7 @@ export class SceneLayer implements CustomLayerInterface {
         this.structs.set(st.id, s);
       }
       s.st = st;
+      s.mesh.userData.hidden = !!hidden[keyOf('s', st.id)];
       this.placeMesh(s.mesh, st, s.glow);
       const mode = hlFor('structure', st.id);
       s.mesh.material = mode === 'delete' ? this.matDelete : mode ? this.matHover : this.matStruct;
@@ -403,7 +410,7 @@ export class SceneLayer implements CustomLayerInterface {
 
     for (const [id, w] of this.wires) {
       if (!spans[id]) {
-        if (animateRemoval) {
+        if (animateRemoval && !w.mesh.userData.hidden) {
           this.demolitions.addWire(w.mesh, { lng: w.A.lng, lat: w.A.lat, elev: w.A.elev }, now);
         } else {
           this.scene.remove(w.mesh);
@@ -438,6 +445,7 @@ export class SceneLayer implements CustomLayerInterface {
         w.mesh.material.uniforms.uLen.value = layout.length;
       }
       w.span = sp;
+      w.mesh.userData.hidden = !!hidden[keyOf('c', sp.id)];
       w.A = A;
       this.placeWire(w.mesh, A);
       const mode = hlFor('span', sp.id);
@@ -501,6 +509,7 @@ export class SceneLayer implements CustomLayerInterface {
       let best: string | null = null;
       let bd = 10;
       for (const [id, s] of this.structs) {
+        if (s.mesh.userData.hidden) continue;
         const p = this.project(s.mesh.position);
         if (!p) continue;
         const d = Math.hypot(p.x - px, p.y - py);
@@ -516,7 +525,7 @@ export class SceneLayer implements CustomLayerInterface {
     const top = new THREE.Vector3();
     const side = new THREE.Vector3();
     for (const [id, s] of spansOnly ? [] : this.structs) {
-      if (s.mesh.userData.grow <= 0) continue;
+      if (s.mesh.userData.grow <= 0 || s.mesh.userData.hidden) continue;
       const base = s.mesh.position;
       const k = s.mesh.scale.x;
       const pa = this.project(base);
@@ -536,7 +545,7 @@ export class SceneLayer implements CustomLayerInterface {
     const p = new THREE.Vector3();
     for (const [id, w] of this.wires) {
       const wire = w.layout.lowest ?? w.layout.wires[0];
-      if (!wire) continue;
+      if (!wire || w.mesh.userData.hidden) continue;
       const k = w.mesh.scale.x;
       let prev: { x: number; y: number } | null = null;
       for (let i = 0; i <= 12; i++) {
@@ -685,20 +694,21 @@ export class SceneLayer implements CustomLayerInterface {
     // build / stringing animations (structures always use their full-detail model)
     let animating = false;
     for (const s of this.structs.values()) {
-      s.mesh.visible = show3D;
-      if (s.glow) s.glow.visible = show3D;
+      const show = show3D && !s.mesh.userData.hidden;
+      s.mesh.visible = show;
+      if (s.glow) s.glow.visible = show;
       const t = (now - s.st.builtAt) / BUILD_MS;
       const grow = t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.pow(1 - t, 3);
       if (grow !== s.mesh.userData.grow) {
         s.mesh.userData.grow = grow;
-        s.mesh.visible = show3D && grow > 0;
+        s.mesh.visible = show && grow > 0;
         this.placeMesh(s.mesh, s.st, s.glow);
         if (s.glow) s.glow.visible = s.mesh.visible && grow >= 1;
         animating = true;
       }
     }
     for (const w of this.wires.values()) {
-      w.mesh.visible = show3D;
+      w.mesh.visible = show3D && !w.mesh.userData.hidden;
       const u = w.mesh.material.uniforms;
       const t = (now - Math.max(w.span.builtAt, 0)) / STRING_MS;
       if (t < 1) {

@@ -24,8 +24,7 @@ export function neighbours(id: string, spans: Record<string, Span>): { span: Spa
 }
 
 /** Deflection angle of the line at a structure with exactly two spans, else null. */
-export function lineAngle(st: Structure, structures: Record<string, Structure>, spans: Record<string, Span>): number | null {
-  const nb = neighbours(st.id, spans);
+export function lineAngle(st: Structure, structures: Record<string, Structure>, spans: Record<string, Span>, nb = neighbours(st.id, spans)): number | null {
   if (nb.length !== 2) return null;
   const b1 = trueBearing(st, structures[nb[0].other]);
   const b2 = trueBearing(st, structures[nb[1].other]);
@@ -97,7 +96,7 @@ export function computeNetwork(structures: Record<string, Structure>, spans: Rec
   for (const st of Object.values(structures)) {
     const d = DEF_BY_ID[st.defId];
     if (d.role !== 'line' || d.maxAngle == null) continue;
-    const a = lineAngle(st, structures, spans);
+    const a = lineAngle(st, structures, spans, adj.get(st.id));
     if (a != null && a > d.maxAngle + 0.5) info.angleWarnings[st.id] = a;
   }
   return info;

@@ -1,12 +1,14 @@
 import type { Map as MLMap, MapMouseEvent } from 'maplibre-gl';
 import { DEF_BY_ID, getModel, StructureDef } from '../catalog/structures';
 import { VOLTAGES, VoltageId } from '../catalog/voltages';
+import { keyOf } from '../core/explorer';
 import { bearingDeg, distanceM, enuOffset, inPhilippines, LL, offsetLL } from '../core/geo';
 import { loadTerrain, sampleTerrain } from '../core/terrain';
 import { checkLink, structureTag, useHud, useStore } from '../core/store';
 import type { Span, Structure } from '../core/types';
 import { neighbours } from '../network/connectivity';
 import { pointRowProblem } from '../network/rowOverlap';
+import { crossingAt } from './crossingMarkers';
 import { runtime } from './runtime';
 import { GhostState, SceneLayer } from './sceneLayer';
 
@@ -365,7 +367,7 @@ export class Controller {
     const s = useStore.getState();
     const hit = this.live(this.layer.pick(px, py, s.tool === 'select' || s.tool === 'bulldoze' || s.tool === 'unstring', s.tool === 'unstring'));
     const hitSt = hit?.kind === 'structure' ? s.structures[hit.id] : null;
-    this.map.getCanvas().style.cursor = hit ? 'pointer' : s.tool === 'select' ? '' : 'crosshair';
+    this.map.getCanvas().style.cursor = hit || (s.tool === 'select' && !this.map.isMoving() && this.otherAt({ x: px, y: py })) ? 'pointer' : s.tool === 'select' ? '' : 'crosshair';
 
     switch (s.tool) {
       case 'road':
@@ -508,6 +510,13 @@ export class Controller {
 
   // ------------------------------------------------------------------ actions
 
+  /** A crossing or an access road under a screen point, as an explorer key. */
+  private otherAt(px: { x: number; y: number }): string | null {
+    const x = crossingAt(this.map, px);
+    const r = x ? null : runtime.roads?.drawnAt(px);
+    return x ? keyOf('x', x) : r ? keyOf('r', r) : null;
+  }
+
   private onClick = (e: MapMouseEvent) => {
     const s = useStore.getState();
     const p = e.lngLat;
@@ -519,7 +528,7 @@ export class Controller {
         const ev = e.originalEvent as MouseEvent;
         if ((ev.ctrlKey || ev.metaKey) && hit?.kind === 'structure') s.toggleMulti(hit.id);
         else if (ev.ctrlKey || ev.metaKey) break; // Ctrl+click on empty ground keeps the selection
-        else s.set({ selected: hit, multi: [] });
+        else s.choose(hit ? keyOf(hit.kind === 'structure' ? 's' : 'c', hit.id) : this.otherAt(e.point));
         break;
       }
       case 'bulldoze':
@@ -615,7 +624,7 @@ export class Controller {
     } else if (s.tool !== 'select') {
       s.setTool('select');
     } else {
-      s.set({ selected: null, multi: [] });
+      s.choose(null);
     }
     this.msg('');
     this.refresh();

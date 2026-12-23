@@ -4,7 +4,7 @@ import { VOLTAGES } from '../catalog/voltages';
 import { layoutSpan } from '../conductors/spanWires';
 import { makeCatenary, wireLength } from '../conductors/catenary';
 import { bearingDeg } from '../core/geo';
-import { CrsId, enProblem, inputCrsOptions, projectLL, unprojectEN, gridLine } from '../core/crs';
+import { CrsId, enProblem, inputCrsOptions, projectSt, unprojectEN, gridLine } from '../core/crs';
 import { conditionSet, hasCondition, WireConstants } from '../core/lineDesign';
 import { autoTag, editDirty, MAX_NAME, nameProblem, structureTag, useHud, useStore } from '../core/store';
 import { hasElev, loadTerrain, pointsBetween, sampleTerrain } from '../core/terrain';
@@ -423,7 +423,7 @@ function SpanRows({ st }: { st: Structure }) {
         const len = gridLine(st, o).length;
         const b0 = base?.[st.id];
         const b1 = base?.[o.id];
-        const was = b0 && b1 ? gridLine(b0, b1).length : len;
+        const was = b0 && b1 ? gridLine({ ...b0, id: st.id }, b1).length : len;
         return { o, len, delta: len - was, ...spanLimits(st, o, n.span.voltage), ahead: (o.no ?? 0) > (st.no ?? 0) };
       })
       .sort((a, b) => Number(a.ahead) - Number(b.ahead) || (a.o.no ?? 0) - (b.o.no ?? 0));
@@ -771,7 +771,7 @@ function Coordinates({ id, lng, lat, editable }: { id: string; lng: number; lat:
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const crs = useStore((s) => s.crs);
-  const raw = projectLL(lng, lat, crs);
+  const raw = projectSt({ id, lng, lat }, crs);
   const f3 = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
   const c = { zone: raw.label + (raw.outside ? ' ⚠ outside zone' : ''), easting: `E ${f3(raw.easting)} m`, northing: `N ${f3(raw.northing)} m` };
 

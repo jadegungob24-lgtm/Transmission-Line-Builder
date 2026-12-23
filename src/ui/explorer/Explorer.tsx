@@ -3,10 +3,11 @@ import { currentTree, TreeNode, walkTree } from '../../core/explorerTree';
 import { useStore } from '../../core/store';
 import { openKmlImport } from '../ImportDialog';
 import {
-  ask, canDelete, canDrop, canMove, canRename, choose, isOpen, maxName, newFolder, nodesOf, ownName, parentsOf, rename, renameProblem, selectedKey, setOpen,
+  ask, canDelete, canDrop, canMove, canRename, choose, isOpen, maxName, newFolder, nodesOf, outermost, ownName, parentsOf, rename, renameProblem, setOpen,
   shownOf, toggleShown, useExplorerUi, zoomTo,
 } from './actions';
 import { Menu } from './Menu';
+import { useSelectedNodes } from './Properties';
 import { TreeIcon } from './TreeIcon';
 import './explorer.css';
 
@@ -21,8 +22,7 @@ let dragged: string[] = [];
 export function Explorer() {
   const tree = useStore(() => currentTree());
   const open = useStore((s) => s.treeOpen);
-  const sel = useStore(selectedKey);
-  const multi = useStore((s) => s.multi);
+  const chosen = useSelectedNodes();
   const renaming = useExplorerUi((s) => s.renaming);
   const [q, setQ] = useState('');
   const [finding, setFinding] = useState(false);
@@ -53,17 +53,26 @@ export function Explorer() {
     add(tree.top, 0);
     return out;
   }, [tree, open, found]); // eslint-disable-line react-hooks/exhaustive-deps
-  const picked = useMemo(() => new Set(multi.length ? multi.map((id) => `s:${id}`) : sel ? [sel] : []), [multi, sel]);
+  const picked = useMemo(() => new Set(chosen.map((n) => n.key)), [chosen]);
+  const sel = chosen.length === 1 ? chosen[0].key : null;
+  /** Every click adds or takes out, for touch screens and for picking many. */
+  const [several, setSeveral] = useState(false);
+  /** Where a Shift+click range starts. */
+  const from = useRef<string | null>(null);
 
   // ---------------------------------------------------------------- keeping things in sight
   const [aim, setAim] = useState<string | null>(null);
   const reveal = (n: TreeNode) => { setOpen(parentsOf(n), true); setAim(n.key); };
   // picked on the map (or anywhere else): open its folders and bring its row into sight
-  const last = multi.length ? `s:${multi[multi.length - 1]}` : sel;
+  const last = chosen.length ? chosen[chosen.length - 1].key : null;
+  const had = useRef(new Set<string>());
   useEffect(() => {
-    const n = last && currentTree().byKey.get(last);
-    if (n) { reveal(n); setCursor(n.key); }
-  }, [last]);
+    const before = had.current;
+    had.current = picked;
+    // taking one out of the selection leaves the list where it is
+    const n = last && !before.has(last) && currentTree().byKey.get(last);
+    if (n) { reveal(n); setCursor(n.key); if (picked.size === 1) from.current = n.key; }
+  }, [picked]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (now) setAim(now.key); }, [now?.key]);
   useEffect(() => { if (renaming) { const n = currentTree().byKey.get(renaming); if (n) reveal(n); } }, [renaming]);
   useLayoutEffect(() => {
@@ -103,15 +112,48 @@ export function Explorer() {
     if (found.has(n.key)) { const f = new Set(found); f.delete(n.key); setFound(f); }
     setOpen([n.key], on);
   };
-  const pick = (n: TreeNode) => { setCursor(n.key); choose(n); };
+  const pick = (n: TreeNode) => { setCursor(n.key); from.current = n.key; choose(n); };
+  const toggle = (n: TreeNode) => { setCursor(n.key); from.current = n.key; useStore.getState().toggleKey(n.key); };
+  /** Select the rows from where the range started to this one; `add` keeps what was selected. */
+  const range = (n: TreeNode, add = false) => {
+    const at = rows.findIndex((r) => r.n.key === from.current);
+    const to = rows.findIndex((r) => r.n === n);
+    if (at < 0) return pick(n);
+    const part = at <= to ? rows.slice(at, to + 1) : rows.slice(to, at + 1).reverse();
+    // the headings between them are not objects
+    const keys = part.filter((r) => r.n.kind !== 'group' || r.n.file).map((r) => r.n.key);
+    setCursor(n.key);
+    useStore.getState().chooseMany(add ? [...[...picked].filter((k) => !keys.includes(k)), ...keys] : keys);
+  };
+  const click = (n: TreeNode, e: React.MouseEvent) => {
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (e.shiftKey) range(n, ctrl || several);
+    else if (ctrl || several) toggle(n);
+    else pick(n);
+  };
   /** The nodes an action on a row is about: all the selected ones when it is one of them. */
-  const about = (n: TreeNode) => (multi.length > 1 && picked.has(n.key) ? nodesOf([...picked]) : [n]);
+  const about = (n: TreeNode) => (chosen.length > 1 && picked.has(n.key) ? chosen : [n]);
 
   const onKey = (e: React.KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || !rows.length) return;
+    if (e.altKey || !rows.length) return;
     const i = rows.findIndex((r) => r.n.key === cursor);
     const n = rows[i]?.n;
-    const go = (j: number) => { const r = rows[Math.max(0, Math.min(rows.length - 1, j))]; setCursor(r.n.key); setAim(r.n.key); };
+    if (e.ctrlKey || e.metaKey) {
+      const all = e.key.toLowerCase() === 'a';
+      if (!all && (e.key !== ' ' || !n)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      // all the matches of a search, else every open row
+      if (all) useStore.getState().chooseMany((word ? hits : rows.map((r) => r.n)).filter((q) => q.kind !== 'group' || q.file).map((q) => q.key));
+      else toggle(n);
+      return;
+    }
+    const go = (j: number) => {
+      const r = rows[Math.max(0, Math.min(rows.length - 1, j))];
+      if (e.shiftKey) { from.current ??= cursor; range(r.n); } else from.current = r.n.key;
+      setCursor(r.n.key);
+      setAim(r.n.key);
+    };
     const page = Math.max(1, Math.floor(view.h / ROW) - 1);
     const act: Record<string, () => void> = {
       ArrowDown: () => go(i + 1),
@@ -122,10 +164,10 @@ export function Explorer() {
       End: () => go(rows.length - 1),
       ArrowRight: () => { if (n?.children) { if (isOn(n)) go(i + 1); else fold(n, true); } },
       ArrowLeft: () => { if (n?.children && isOn(n)) fold(n, false); else if (n?.parent) { setCursor(n.parent.key); setAim(n.parent.key); } },
-      Enter: () => { if (n) { if (picked.has(n.key)) zoomTo([n]); else pick(n); } },
+      Enter: () => { if (n) { if (picked.has(n.key)) zoomTo(about(n)); else pick(n); } },
       ' ': () => { if (n && n.total) toggleShown(about(n)); },
       F2: () => { if (n && canRename(n)) useExplorerUi.setState({ renaming: n.key }); },
-      Delete: () => { if (n && about(n).every(canDelete)) ask('delete', about(n).map((m) => m.key)); },
+      Delete: () => { if (n && about(n).every(canDelete)) ask('delete', about(n)); },
       ContextMenu: () => { if (n) openMenu(n); },
     };
     const run = e.key === 'F10' && e.shiftKey ? act.ContextMenu : act[e.key];
@@ -194,11 +236,12 @@ export function Explorer() {
             <button onClick={() => setFinding(true)} title="Find by name" aria-label="Find by name"><TreeIcon name="search" /></button>
             <button onClick={() => newFolder(selFolder)} title={selFolder ? 'New folder inside the selected folder' : 'New folder'} aria-label="New folder"><TreeIcon name="newFolder" /></button>
             <button onClick={openKmlImport} title="Import a Google Earth .kmz / .kml" aria-label="Import a Google Earth file"><TreeIcon name="importFile" /></button>
+            <button className="xt-several" aria-pressed={several} onClick={() => setSeveral(!several)} title={several ? 'Stop selecting several' : 'Select several: each click adds or takes out (or use Ctrl+click and Shift+click)'} aria-label="Select several"><TreeIcon name="several" /></button>
           </>
         )}
       </div>
       <div
-        ref={box} className={`xt-list${drop === 'top' ? ' drop' : ''}`} role="tree" aria-label="Project" tabIndex={0} aria-activedescendant={cursor && rows.some((r) => r.n.key === cursor) ? rowId(cursor) : undefined}
+        ref={box} className={`xt-list${drop === 'top' ? ' drop' : ''}`} role="tree" aria-multiselectable aria-label="Project" tabIndex={0} aria-activedescendant={cursor && rows.some((r) => r.n.key === cursor) ? rowId(cursor) : undefined}
         onScroll={(e) => setView({ top: e.currentTarget.scrollTop, h: e.currentTarget.clientHeight })}
         onKeyDown={onKey} onDragOver={(e) => over(e, null)} onDrop={(e) => onDrop(e, null)}
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null); }}
@@ -211,10 +254,10 @@ export function Explorer() {
               key={n.key} n={n} depth={depth} y={(first + i) * ROW} open={isOn(n)} selected={picked.has(n.key)} cursor={cursor === n.key} word={word} now={now === n}
               drop={drop === n.key} renaming={renaming === n.key}
               onFold={() => fold(n)}
-              onPick={(e) => { if ((e.ctrlKey || e.metaKey) && n.key[0] === 's') useStore.getState().toggleMulti(n.key.slice(2)); else pick(n); }}
+              several={several} onPick={(e) => click(n, e)}
               onMenu={(at) => openMenu(n, at)}
               onEye={() => toggleShown(about(n))}
-              onDrag={() => { dragged = about(n).map((m) => m.key); }}
+              onDrag={() => { const all = outermost(about(n)).filter(canMove); dragged = all.map((m) => m.key); return all.length; }}
               onDragEnd={() => { dragged = []; setDrop(null); }}
               onOver={(e) => over(e, n)} onDrop={(e) => onDrop(e, n)}
               onDone={() => { useExplorerUi.setState({ renaming: null }); box.current?.focus(); }}
@@ -222,7 +265,24 @@ export function Explorer() {
           ))}
         </div>
       </div>
+      {chosen.length > 1 && <SelectionBar nodes={chosen} onClear={() => { useStore.getState().choose(null); setSeveral(false); }} />}
       {menu && <Menu at={menu} keys={menu.keys} onClose={(back) => { setMenu(null); if (back) box.current?.focus(); }} />}
+    </div>
+  );
+}
+
+/** What can be done to everything selected, below the list. */
+function SelectionBar({ nodes, onClear }: { nodes: TreeNode[]; onClear: () => void }) {
+  const vis = shownOf(nodes);
+  const eye = vis === 'all' ? 'Hide them on the map' : 'Show them on the map';
+  return (
+    <div className="xt-sel" role="toolbar" aria-label="Selected objects">
+      <span role="status">{nodes.length.toLocaleString()} selected</span>
+      {vis && <button onClick={() => toggleShown(nodes)} title={eye} aria-label={eye}><TreeIcon name={EYE[vis]} /></button>}
+      <button onClick={() => zoomTo(nodes)} title="Zoom to them" aria-label="Zoom to them"><TreeIcon name="target" /></button>
+      <button disabled={!nodes.every(canMove)} onClick={() => ask('move', nodes)} title="Move them to a folder" aria-label="Move them to a folder"><TreeIcon name="folderMove" /></button>
+      <button disabled={!nodes.every(canDelete)} onClick={() => ask('delete', nodes)} title="Delete them" aria-label="Delete them"><TreeIcon name="trash" /></button>
+      <button onClick={onClear} title="Clear the selection (Esc)" aria-label="Clear the selection">×</button>
     </div>
   );
 }
@@ -231,9 +291,9 @@ const rowId = (key: string) => `xt-${key}`;
 const EYE = { all: 'eye', some: 'eyeSome', none: 'eyeOff' } as const;
 const EYE_TITLE = { all: 'Hide on the map', some: 'Some of it is hidden: show all', none: 'Show on the map' };
 
-function TreeRow({ n, depth, y, open, selected, cursor, word, now, drop, renaming, onFold, onPick, onMenu, onEye, onDrag, onDragEnd, onOver, onDrop, onDone }: {
+function TreeRow({ n, depth, y, open, selected, cursor, word, now, drop, renaming, several, onFold, onPick, onMenu, onEye, onDrag, onDragEnd, onOver, onDrop, onDone }: {
   n: TreeNode; depth: number; y: number; open: boolean; selected: boolean; cursor: boolean; word: string; now: boolean; drop: boolean; renaming: boolean;
-  onFold: () => void; onPick: (e: React.MouseEvent) => void; onMenu: (at: { x: number; y: number }) => void; onEye: () => void; onDrag: () => void; onDragEnd: () => void;
+  onFold: () => void; onPick: (e: React.MouseEvent) => void; onMenu: (at: { x: number; y: number }) => void; onEye: () => void; onDrag: () => number; several: boolean; onDragEnd: () => void;
   onOver: (e: React.DragEvent) => void; onDrop: (e: React.DragEvent) => void; onDone: () => void;
 }) {
   const vis = shownOf([n]);
@@ -246,14 +306,15 @@ function TreeRow({ n, depth, y, open, selected, cursor, word, now, drop, renamin
       style={{ top: y, height: ROW, paddingLeft: 2 + depth * 13 }}
       title={n.info ? `${n.name} · ${n.info}` : n.name}
       draggable={canMove(n) && !renaming}
-      onClick={onPick} onDoubleClick={() => zoomTo([n])}
+      onClick={onPick} onDoubleClick={(e) => { if (!several && !e.ctrlKey && !e.metaKey && !e.shiftKey) zoomTo([n]); }}
       onContextMenu={(e) => { if (!renaming) onMenu({ x: e.clientX, y: e.clientY }); }}
-      onDragStart={(e) => { onDrag(); e.dataTransfer.setData('text/plain', n.name); e.dataTransfer.effectAllowed = 'move'; }}
+      onDragStart={(e) => { const count = onDrag(); e.dataTransfer.setData('text/plain', count > 1 ? `${count} objects` : n.name); e.dataTransfer.effectAllowed = 'move'; }}
       onDragEnd={onDragEnd} onDragOver={onOver} onDrop={onDrop}
     >
       {n.children?.length
         ? <button className="xt-fold" tabIndex={-1} onClick={(e) => { stop(e); onFold(); }} onDoubleClick={stop} aria-label={open ? 'Close' : 'Open'}>{open ? '▾' : '▸'}</button>
         : <span className="xt-fold" />}
+      {several && <span className={`xt-check${selected ? ' on' : ''}`} aria-hidden>{selected ? '✓' : ''}</span>}
       <TreeIcon name={n.kind === 'folder' && open ? 'folderOpen' : n.file ? (open ? 'folderOpen' : 'folder') : n.kind} color={n.color} />
       {renaming ? <NameBox n={n} onDone={onDone} /> : (
         <span className="xt-name">{at < 0 ? n.name : <>{n.name.slice(0, at)}<mark className={now ? 'now' : ''}>{n.name.slice(at, at + word.length)}</mark>{n.name.slice(at + word.length)}</>}</span>

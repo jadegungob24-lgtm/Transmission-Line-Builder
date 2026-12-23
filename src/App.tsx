@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { TRANSMISSION_VOLTAGES } from './catalog/voltages';
-import { editDirty, redo, undo, useHud, useStore } from './core/store';
+import { editDirty, redo, selectedKeys, undo, useHud, useStore } from './core/store';
 import { MapView } from './map/MapView';
 import { northUp, resetTilt, resetView } from './map/navigation';
 import { runtime } from './map/runtime';
@@ -8,7 +8,7 @@ import { setView } from './map/views';
 import { NavWidget } from './ui/NavWidget';
 import { Dock } from './ui/Dock';
 import { setLayout, useLayout } from './ui/layout';
-import { ask, canDelete, nodesOf } from './ui/explorer/actions';
+import { ask, nodesOf } from './ui/explorer/actions';
 import { ExplorerDialogs } from './ui/explorer/Dialogs';
 import { HiddenNote } from './ui/explorer/Properties';
 import { Hint, InfoPanel, Rain, Settings, Welcome } from './ui/Panels';
@@ -141,7 +141,7 @@ export default function App() {
           if (s.multi.length > 1) s.removeStructures(s.multi);
           else if (s.selected?.kind === 'structure') s.removeStructure(s.selected.id);
           else if (s.selected?.kind === 'span') s.removeSpan(s.selected.id);
-          else if (s.roadSel || s.pick) ask('delete', nodesOf([s.roadSel ? `r:${s.roadSel}` : s.pick!]).filter(canDelete).map((n) => n.key));
+          else ask('delete', nodesOf(selectedKeys(s)));
           break;
         case '[':
         case ']': {

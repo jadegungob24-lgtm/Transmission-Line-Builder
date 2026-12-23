@@ -187,7 +187,7 @@ export class SceneLayer implements CustomLayerInterface {
     this.setOrigin({ lng: c.lng, lat: c.lat });
     this.unsub = useStore.subscribe((s, p) => {
       if (s.structures !== p.structures || s.spans !== p.spans || s.network !== p.network || s.selected !== p.selected || s.multi !== p.multi) this.dirty = true;
-      if (s.explorer.hidden !== p.explorer.hidden || s.pick !== p.pick) { this.dirty = true; map.triggerRepaint(); }
+      if (s.explorer.hidden !== p.explorer.hidden || s.pick !== p.pick || s.picks !== p.picks) { this.dirty = true; map.triggerRepaint(); }
       if (s.env.exaggeration !== p.env.exaggeration) { this.draped.clear(); this.dirty = true; map.triggerRepaint(); }
     });
   }
@@ -341,18 +341,23 @@ export class SceneLayer implements CustomLayerInterface {
 
   private sync() {
     this.shadowDirty = true;
-    const { structures: stored, spans, network, selected, multi, pick, explorer: { hidden } } = useStore.getState();
+    const { structures: stored, spans, network, selected, multi, pick, picks, explorer: { hidden } } = useStore.getState();
     const structures: Record<string, Structure> = {};
     for (const id in stored) structures[id] = this.onGround(stored[id]);
     const hl = this.highlight;
     const multiSet = new Set(multi);
-    // a line picked in the Project Explorer: its structures and conductors light up together
-    const line = pick?.startsWith('l:') ? currentTree().byKey.get(pick) : undefined;
-    const lineSet = new Set([...(line?.route ?? []), ...(line?.spans ?? [])]);
+    // picked in the Project Explorer: a line's structures and conductors light up together
+    const lit = new Set<string>();
+    for (const k of picks.length ? picks : pick ? [pick] : []) {
+      if (k[0] === 's' || k[0] === 'c') lit.add(k.slice(2));
+      const line = k[0] === 'l' ? currentTree().byKey.get(k) : undefined;
+      line?.route?.forEach((id) => lit.add(id));
+      line?.spans?.forEach((id) => lit.add(id));
+    }
     const hlFor = (kind: 'structure' | 'span', id: string) => {
       if (hl && hl.kind === kind && hl.id === id) return hl.mode;
       if (selected && selected.kind === kind && selected.id === id) return 'select';
-      if ((kind === 'structure' && multiSet.has(id)) || lineSet.has(id)) return 'select';
+      if ((kind === 'structure' && multiSet.has(id)) || lit.has(id)) return 'select';
       return null;
     };
 

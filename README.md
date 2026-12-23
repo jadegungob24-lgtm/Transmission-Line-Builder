@@ -149,6 +149,11 @@ are not shown. Survey ground points and ruler lines are not in the tree.
 - **Select:** click a row to select it on the map; the map moves only if the object is
   out of view. Double-click to zoom to it. Clicking an object on the map opens and
   selects its row.
+- **Select several:** Ctrl+click adds or takes out one object of any kind, Shift+click (or
+  Shift+arrows) selects a range, and Ctrl+A selects every open row, or every match of a
+  search. The button at the top right of the list makes each click add or take out, for
+  touch screens. The bar below the list hides, zooms to, moves or deletes all of them in
+  one step; so do the menu and dragging. Ctrl+click on a tower on the map adds it too.
 - **Folders:** add folders and subfolders, rename them (F2), and drag objects, lines or
   folders into them, or use "Move to folder". An object in no folder is in its usual
   group. Deleting asks first; removing only the folder keeps what is in it.

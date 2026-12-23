@@ -27,7 +27,7 @@ export function attachCrossingMarkers(map: MLMap): () => void {
 
   const draw = () => {
     raf = 0;
-    const { crossings, pick, explorer: { hidden } } = useStore.getState();
+    const { crossings, pick, picks, explorer: { hidden } } = useStore.getState();
     const list = map.getZoom() < MIN_ZOOM ? [] : Object.values(crossings).filter((c) => !hidden[keyOf('x', c.id)]);
     while (markers.length > list.length) markers.pop()!.remove();
     list.forEach((c, i) => {
@@ -45,7 +45,7 @@ export function attachCrossingMarkers(map: MLMap): () => void {
       }
       const dot = m.getElement().firstElementChild as HTMLDivElement;
       dot.style.background = kvColor(c.kv);
-      dot.classList.toggle('on', pick === keyOf('x', c.id));
+      dot.classList.toggle('on', pick === keyOf('x', c.id) || picks.includes(keyOf('x', c.id)));
       dot.firstElementChild!.textContent = c.note || `${c.kv} kV line`;
       m.setLngLat([c.lng, c.lat]);
     });
@@ -59,7 +59,7 @@ export function attachCrossingMarkers(map: MLMap): () => void {
     near = now;
   };
   map.on('zoom', onZoom);
-  const unsub = useStore.subscribe((s, p) => { if (s.crossings !== p.crossings || s.pick !== p.pick || s.explorer.hidden !== p.explorer.hidden) redraw(); });
+  const unsub = useStore.subscribe((s, p) => { if (s.crossings !== p.crossings || s.pick !== p.pick || s.picks !== p.picks || s.explorer.hidden !== p.explorer.hidden) redraw(); });
   redraw();
   return () => {
     map.off('zoom', onZoom);

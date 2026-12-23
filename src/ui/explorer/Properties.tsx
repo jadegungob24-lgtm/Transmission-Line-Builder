@@ -6,26 +6,32 @@ import { currentTree, findItem, objectsOf, TreeNode } from '../../core/explorerT
 import type { LL } from '../../core/geo';
 import { LAND_USE_LABEL } from '../../core/lineDesign';
 import { fmtRoadLen, pathLengthM } from '../../core/roads';
-import { structureTag, useStore } from '../../core/store';
+import { selectedKeys, structureTag, useStore } from '../../core/store';
 import { nearestOnSpan } from '../../network/crossings';
 import { NOTE_LABEL } from '../../network/lineNotes';
 import { chainage } from '../../network/profile';
 import { Row } from '../Panels';
 import { RoadProps, TextField } from '../RoadPanel';
-import { ask, countWords, maxName, ownName, parentsOf, rename, renameProblem, selectedKey, shownOf, toggleShown, zoomTo } from './actions';
+import { useShallow } from 'zustand/react/shallow';
+import { ask, canDelete, canMove, countWords, maxName, ownName, parentsOf, rename, renameProblem, shownOf, toggleShown, zoomTo } from './actions';
 
 // Properties of what is selected in the Project Explorer and has no panel of its own.
 // Everything shown is what the project already stores.
 
+/** The tree's nodes for everything that is selected. */
+export function useSelectedNodes(): TreeNode[] {
+  const tree = useStore(() => currentTree());
+  const { selected, multi, roadSel, pick, picks } = useStore(useShallow((s) => ({ selected: s.selected, multi: s.multi, roadSel: s.roadSel, pick: s.pick, picks: s.picks })));
+  return useMemo(() => selectedKeys({ selected, multi, roadSel, pick, picks }).flatMap((k) => tree.byKey.get(k) ?? []), [tree, selected, multi, roadSel, pick, picks]);
+}
+
 /** Shown above any properties when what is selected is not on the map. */
 export function HiddenNote() {
-  const key = useStore(selectedKey);
-  const tree = useStore(() => currentTree());
-  const n = key ? tree.byKey.get(key) : undefined;
-  const vis = n && shownOf([n]);
-  if (!n || !vis || vis === 'all') return null;
+  const nodes = useSelectedNodes();
+  const vis = shownOf(nodes);
+  if (!vis || vis === 'all') return null;
   return (
-    <p className="xt-hidden" role="status">{vis === 'none' ? 'Hidden on the map.' : 'Partly hidden on the map.'} <button className="link" onClick={() => toggleShown([n])}>{vis === 'none' ? 'Show' : 'Show all'}</button></p>
+    <p className="xt-hidden" role="status">{vis === 'none' ? 'Hidden on the map.' : 'Partly hidden on the map.'} <button className="link" onClick={() => toggleShown(nodes)}>{vis === 'none' ? 'Show' : 'Show all'}</button></p>
   );
 }
 
@@ -62,9 +68,11 @@ export function ExplorerProperties({ empty }: { empty: React.ReactNode }) {
   const roadSel = useStore((s) => (s.roadSel ? s.roads[s.roadSel] : undefined));
   const pick = useStore((s) => s.pick);
   const tree = useStore(() => currentTree());
-  const n = pick ? tree.byKey.get(pick) : undefined;
+  const several = useSelectedNodes();
+  const n = pick ? tree.byKey.get(pick) : several[0];
   const close = <button className="x" onClick={() => useStore.getState().choose(null)} title="Close" aria-label="Close">×</button>;
   if (roadSel) return <div className="info panel"><div className="info-head"><b>Access road</b>{close}</div><RoadProps sel={roadSel} /></div>;
+  if (several.length > 1) return <SeveralProperties nodes={several} close={close} />;
   if (!n) return <>{empty}</>;
   return (
     <div className="info panel">
@@ -74,8 +82,34 @@ export function ExplorerProperties({ empty }: { empty: React.ReactNode }) {
       <div className="info-actions">
         {n.count > 0 && <button onClick={() => zoomTo([n])}>Zoom to</button>}
         {shownOf([n]) && <button onClick={() => toggleShown([n])}>{shownOf([n]) === 'all' ? 'Hide' : shownOf([n]) === 'some' ? 'Show all' : 'Show'}</button>}
-        {(n.kind !== 'group' || n.file) && <button className="danger" onClick={() => ask('delete', [n.key])}>Delete…</button>}
+        {(n.kind !== 'group' || n.file) && <button className="danger" onClick={() => ask('delete', [n])}>Delete…</button>}
       </div>
+    </div>
+  );
+}
+
+const LISTED = 30;
+/** Several objects of any kind: what they are, and what can be done to all of them. */
+function SeveralProperties({ nodes, close }: { nodes: TreeNode[]; close: React.ReactNode }) {
+  const vis = shownOf(nodes);
+  const objects = [...new Set(nodes.flatMap(objectsOf))];
+  return (
+    <div className="info panel">
+      <div className="info-head"><b>{nodes.length.toLocaleString()} selected</b>{close}</div>
+      <Row k="Together" v={countWords(objects) || 'Nothing yet'} />
+      <div className="multi-tags">
+        {nodes.slice(0, LISTED).map((n) => (
+          <button key={n.key} onClick={() => useStore.getState().toggleKey(n.key)} title="Take out of the selection">{n.name} <span className="muted">×</span></button>
+        ))}
+        {nodes.length > LISTED && <span className="muted small">and {(nodes.length - LISTED).toLocaleString()} more</span>}
+      </div>
+      <div className="info-actions">
+        <button onClick={() => zoomTo(nodes)}>Zoom to</button>
+        {vis && <button onClick={() => toggleShown(nodes)}>{vis === 'all' ? 'Hide' : vis === 'some' ? 'Show all' : 'Show'}</button>}
+        {nodes.every(canMove) && <button onClick={() => ask('move', nodes)}>Move to folder…</button>}
+        {nodes.every(canDelete) && <button className="danger" onClick={() => ask('delete', nodes)}>Delete…</button>}
+      </div>
+      <p className="muted small">In the Project Explorer: Ctrl+click adds or takes out one, Shift+click selects up to there.</p>
     </div>
   );
 }

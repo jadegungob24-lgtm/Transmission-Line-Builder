@@ -1,19 +1,20 @@
 import { memo } from 'react';
 import logo from '../../assets/logo.png';
-import { VOLTAGES } from '../../catalog/voltages';
 import type { CrsId } from '../../core/crs';
-import { clearanceTarget } from '../../core/lineDesign';
+import { LAND_USE_LABEL, LAND_USES, LineDesign, LandUse } from '../../core/lineDesign';
 import { MAX_REVISIONS, SheetInfo, tableRows } from '../../core/sheetInfo';
 import type { Span, Structure } from '../../core/types';
 import type { Profile } from '../../network/profile';
+import { groundSource, HotValues } from '../profile/at';
 import { blocksHeight, Frame, Grid, layoutBlocks, PAPER, PlacedCrossing, ProfileLayers, StructureBlocks, textW } from '../profile/draw';
 import { MapStrip } from '../profile/MapStrip';
-import { DRAW, SheetPlan } from './plan';
+import { bandRows, UseSwatch, ZoneBand, zoneRuns } from '../profile/zones';
+import { DRAW, SheetPlan, U, ZONE_LANES } from './plan';
+import { clearanceRows, towerRows } from './tables';
 
 // One A3 sheet, drawn in millimetres: structure data, profile and map strip on the
 // left, the engineer's tables and the legend on the right, the title block below.
 
-const U = 1.9;
 const INK = { stroke: '#000', strokeWidth: 0.18, fill: 'none' };
 const THIN = { stroke: '#000', strokeWidth: 0.1, fill: 'none' };
 
@@ -23,7 +24,9 @@ export interface SheetProps {
   plan: SheetPlan;
   info: SheetInfo;
   crs: CrsId;
-  crossMin: Record<string, number>;
+  design: LineDesign;
+  /** Whether hot values were entered; without them the wires hang at the everyday sag. */
+  hot: HotValues;
   profile: Profile;
   structures: Record<string, Structure>;
   spans: Record<string, Span>;
@@ -32,9 +35,21 @@ export interface SheetProps {
   onReady?: (i: number, ok: boolean) => void;
 }
 
-export const SheetSvg = memo(function SheetSvg({ i, plan, info, crs, crossMin, profile, structures, spans, crossings, onReady }: SheetProps) {
+const DRAWN: Record<HotValues, string> = {
+  all: 'Conductors are drawn hot, at maximum temperature.',
+  some: 'Conductors are drawn hot, at maximum temperature. Spans without a hot value are drawn at the everyday sag.',
+  none: 'Conductors are drawn at the everyday sag. No separate value for maximum temperature is set.',
+};
+const GROUND = {
+  terrain: 'Ground between structures is read from a satellite terrain model, not surveyed.',
+  survey: 'Ground between structures is surveyed.',
+  part: 'Ground between structures is surveyed in part. The rest is read from a satellite terrain model.',
+};
+
+export const SheetSvg = memo(function SheetSvg({ i, plan, info, crs, design, hot, profile, structures, spans, crossings, onReady }: SheetProps) {
   const f: Frame = { ...plan.sheets[i], left: DRAW.left, right: DRAW.right, top: DRAW.top, bottom: DRAW.bottom, u: U, pal: PAPER };
   const blocks = layoutBlocks(f, profile, structures, crs, 2);
+  const zones = zoneRuns(profile, ZONE_LANES);
   return (
     <svg className="sheet-svg" viewBox="0 0 420 297" role="img" aria-label={`Sheet ${i + 1} of ${plan.sheets.length}`} style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}>
       <rect width={420} height={297} fill="#fff" />
@@ -42,7 +57,8 @@ export const SheetSvg = memo(function SheetSvg({ i, plan, info, crs, crossMin, p
         ? <StructureBlocks f={f} y={f.top - blocksHeight(blocks.lanes, U)} layout={blocks} />
         : <text x={f.left} y={f.top - 1.5} fontSize={U}>The structures are too close together to write their data at this scale.</text>}
       <Grid f={f} km={false} />
-      <ProfileLayers f={f} p={profile} o={{ wires: true, clearance: true, crossings, lengths: true }} />
+      <ProfileLayers f={f} p={profile} o={{ wires: true, clearance: true, crossings, lengths: true, foot: bandRows(zones) * U }} />
+      <ZoneBand f={f} runs={zones} />
       <MapStrip
         f={f} box={{ x: DRAW.left, y: DRAW.mapTop, w: DRAW.right - DRAW.left, h: DRAW.mapBottom - DRAW.mapTop }}
         p={profile} structures={structures} spans={spans} crossings={crossings} px={onReady ? 7 : 4} onReady={onReady && ((ok) => onReady(i, ok))}
@@ -50,8 +66,9 @@ export const SheetSvg = memo(function SheetSvg({ i, plan, info, crs, crossMin, p
       <text x={(DRAW.left + DRAW.right) / 2} y={DRAW.mapBottom + 4.4} fontSize={2.6} fontWeight={700} textAnchor="middle">
         {`SCALE H 1:${plan.scaleH.toLocaleString('en-US')}\u2003V 1:${plan.scaleV.toLocaleString('en-US')} (A3)`}
       </text>
-      <text x={(DRAW.left + DRAW.right) / 2} y={DRAW.mapBottom + 7.8} fontSize={U} textAnchor="middle">Ground between structures is read from a satellite terrain model, not surveyed.</text>
-      <SidePanel info={info} profile={profile} crossMin={crossMin} />
+      <text x={(DRAW.left + DRAW.right) / 2} y={DRAW.mapBottom + 7.8} fontSize={U} textAnchor="middle">{GROUND[groundSource(profile, f.x0, f.x1)]}</text>
+      <text x={(DRAW.left + DRAW.right) / 2} y={DRAW.mapBottom + 10.6} fontSize={U} textAnchor="middle">{DRAWN[hot]}</text>
+      <SidePanel info={info} profile={profile} design={design} hot={hot} uses={LAND_USES.filter((u) => zones.some((z) => z.use === u))} />
       <TitleBlock info={info} no={i + 1} of={plan.sheets.length} />
       <rect x={6} y={6} width={408} height={285} {...INK} strokeWidth={0.4} />
     </svg>
@@ -103,6 +120,8 @@ function Fit({ t, x, y, w, h, u, bold, mid }: { t: string; x: number; y: number;
 
 const P = { x: 309.5, w: 102.5, top: 8.5, bottom: 263 };
 const LEGEND_H = 54;
+/** A line of the legend that is only there when used, such as the land uses. */
+const EXTRA_H = 3.6;
 
 interface Section { title: string; rows: string[][]; ruled: boolean; head?: boolean }
 interface Laid extends Section { u: number; cols: number[]; cells: string[][][]; heights: number[]; h: number }
@@ -139,21 +158,18 @@ function layTable(s: Section, u: number): Laid {
   return { ...s, u, cols, cells, heights, h: sum(heights) };
 }
 
-function SidePanel({ info, profile, crossMin }: { info: SheetInfo; profile: Profile; crossMin: Record<string, number> }) {
-  // without a table of its own, the sheet lists the clearances this project is checked with
-  const project = (): string[][] => [
-    ...[...new Set(profile.spans.map((s) => s.voltage))].map((v) => [`Ground clearance, ${VOLTAGES[v].label}`, `${clearanceTarget(v)} m`]),
-    ...Object.entries(crossMin).filter(([, m]) => m > 0).sort(([a], [b]) => Number(a) - Number(b)).map(([kv, m]) => [`Minimum gap to a ${kv} kV line`, `${m} m`]),
-  ];
-  const clearances = tableRows(info.clearances);
+function SidePanel({ info, profile, design, hot, uses }: { info: SheetInfo; profile: Profile; design: LineDesign; hot: HotValues; uses: LandUse[] }) {
+  // what the engineer typed always wins; without it the sheet lists the project's own values
+  const typed = (s: string, own: () => string[][]) => { const rows = tableRows(s); return rows.length ? rows : own(); };
   const sections: Section[] = [
     { title: 'CONDUCTOR DETAILS', rows: tableRows(info.conductor), ruled: true },
-    { title: 'TOWER SPOTTING DATA', rows: tableRows(info.spotting), ruled: true, head: true },
-    { title: 'CLEARANCES', rows: clearances.length ? clearances : project(), ruled: false },
+    { title: 'TOWER SPOTTING DATA', rows: typed(info.spotting, () => towerRows(design.towers)), ruled: true, head: true },
+    { title: 'CLEARANCES', rows: typed(info.clearances, () => clearanceRows(profile, design.crossMin)), ruled: false },
     { title: 'SAG TEMPLATE DATA', rows: tableRows(info.sag), ruled: false },
   ].filter((s) => s.rows.length > 0);
 
-  const room = P.bottom - LEGEND_H - P.top;
+  const legend = LEGEND_H + ((hot === 'none' ? 0 : 1) + Math.ceil(uses.length / 2)) * EXTRA_H;
+  const room = P.bottom - legend - P.top;
   let u = 2.1;
   const lay = () => sections.map((s) => layTable(s, u));
   const height = (t: Laid[]) => t.reduce((h, s) => h + s.h + u * 3.6, 0);
@@ -169,7 +185,7 @@ function SidePanel({ info, profile, crossMin }: { info: SheetInfo; profile: Prof
         y += s.h + u * 3.6;
         return <Table key={s.title} t={s} y={at} title={u * 1.1} />;
       })}
-      <Legend y={P.bottom - LEGEND_H} />
+      <Legend y={P.bottom - legend} hot={hot !== 'none'} uses={uses} />
     </g>
   );
 }
@@ -197,11 +213,13 @@ function Table({ t, y, title }: { t: Laid; y: number; title: number }) {
 }
 
 /** Two structures and the lines between them, named, in the colours of the drawing. */
-function Legend({ y }: { y: number }) {
+function Legend({ y, hot, uses }: { y: number; hot: boolean; uses: LandUse[] }) {
   const a = P.x + 5;
   const b = P.x + 56;
   const top = y + 9;
   const foot = y + 47;
+  const extra = y + LEGEND_H - 1;
+  const usesY = extra + (hot ? EXTRA_H : 0);
   const wires: [string, number, string, number][] = [
     ['OPGW', 0, PAPER.gw, 0.2], ['TOP CONDUCTOR', 6, PAPER.cond!, 0.2], ['MIDDLE CONDUCTOR', 11, PAPER.cond!, 0.2],
     ['BOTTOM CONDUCTOR', 16, PAPER.cond!, 0.34], ['GROUND CLEARANCE LINE', 28, PAPER.clear, 0.2],
@@ -220,6 +238,17 @@ function Legend({ y }: { y: number }) {
       {[a, b].map((x) => <line key={x} x1={x} x2={x} y1={top} y2={foot} stroke={PAPER.tower} strokeWidth={0.5} />)}
       <circle cx={(a + b) / 2} cy={top + 21.5} r={0.75} fill={PAPER.bad} />
       <text x={b + 3} y={top + 22.2}>BELOW GROUND CLEARANCE</text>
+      {hot && <text x={P.x} y={extra + 0.7}>CONDUCTORS AND CLEARANCE LINE: HOT, AT MAXIMUM TEMPERATURE</text>}
+      {uses.map((u, i) => {
+        const x = P.x + (i % 2) * (P.w / 2);
+        const at = usesY + Math.floor(i / 2) * EXTRA_H;
+        return (
+          <g key={u}>
+            <UseSwatch use={u} x={x} y={at - 1.2} w={8} h={2.4} u={U} pal={PAPER} />
+            <text x={x + 10} y={at + 0.7}>{`LAND USE: ${LAND_USE_LABEL[u].toUpperCase()}`}</text>
+          </g>
+        );
+      })}
     </g>
   );
 }

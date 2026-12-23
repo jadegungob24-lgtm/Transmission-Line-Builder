@@ -66,7 +66,12 @@ src/
   network/connectivity.ts   graph search: energised lines, circuit-km, angle checks
   network/profile.ts        plan and profile of a line: ground, wires, clearance, chainage
   network/crossings.ts      gaps to other lines, entered by hand or found within the project
-  core/lineDesign.ts        line settings: catenary constants, clearances, smallest crossing gaps
+  core/lineDesign.ts        line settings: hot / everyday / cold constants, clearances, tower types, crossing gaps
+  network/zones.ts          land use along the lines and the clearance to keep there
+  network/loadSpans.ts      wind and weight spans, checked against the tower types
+  core/surveyGround.ts      surveyed ground levels, used in place of the terrain model near a line
+  core/surveyImport.ts      survey import from Excel / CSV (files read by core/tableRead.ts)
+  core/structureList.ts     Structure List workbook, one sheet per line
   map/MapView.tsx           map, terrain, sky/fog, weather styling, 2D overview layers
   map/navigation.ts         Google Earth–style camera: shift-drag orbit, fly-to, keyboard, eye altitude
   map/sceneLayer.ts         Three.js layer: meshes, LOD, shadows, clouds, picking

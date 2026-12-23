@@ -1,0 +1,22 @@
+/* plan and profile: sag condition switch and land use zones */
+.profile .dock-bar.pp-bar { flex-wrap: wrap; height: auto; min-height: 38px; }
+.pp-at { flex: none; }
+.pp-at button { padding: 4px 9px; }
+.pp-at button:disabled { opacity: 0.45; cursor: default; }
+.pp-at button:disabled:hover { border-color: var(--line); }
+.pp-zone { cursor: pointer; }
+.pp-zone:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pp-svg.adding .pp-zone { cursor: crosshair; }
+.pp-adding .btn { margin-left: 8px; padding: 2px 9px; }
+.pp-legend .lg-zone {
+  width: 16px; height: 8px; border: 1px solid var(--muted);
+  background: repeating-linear-gradient(135deg, var(--muted) 0 1px, transparent 1px 4px);
+}
+
+.zone-dlg .imp-grid { grid-template-columns: 150px 1fr; }
+.zone-dlg input[aria-invalid='true'] { border-color: var(--bad); }
+.zone-cell { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.zone-cell .small { margin: 0; }
+.zone-need { margin: 10px 0 0; padding: 8px 10px; border-radius: 6px; background: var(--wash); font-size: 12.5px; line-height: 1.4; }
+.zone-remove { margin-right: auto; }
+@media (max-width: 480px) { .zone-dlg .imp-grid { grid-template-columns: 1fr; } }

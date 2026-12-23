@@ -2,7 +2,7 @@ import { VOLTAGES } from '../catalog/voltages';
 import { layoutSpan, wireHeightAt } from '../conductors/spanWires';
 import { gridLine } from '../core/crs';
 import { LL, trueOffset } from '../core/geo';
-import { Crossing, crossingMin } from '../core/lineDesign';
+import { Condition, Crossing, crossingMin } from '../core/lineDesign';
 import { hasElev } from '../core/terrain';
 import type { Span, Structure } from '../core/types';
 
@@ -37,9 +37,9 @@ export const SNAP_M = 40;
 
 const kvText = (kv: number) => `${kv} kV line`;
 
-function wiresAt(sp: Span, structures: Record<string, Structure>, t: number) {
+function wiresAt(sp: Span, structures: Record<string, Structure>, t: number, at: Condition) {
   const A = structures[sp.a];
-  return layoutSpan(sp, A, structures[sp.b]).wires.map((w) => ({ kind: w.kind, z: A.elev + wireHeightAt(w, t) }));
+  return layoutSpan(sp, A, structures[sp.b], at).wires.map((w) => ({ kind: w.kind, z: A.elev + wireHeightAt(w, t) }));
 }
 
 /** The nearest pair between our wires of one kind and the crossing wires. */
@@ -55,8 +55,8 @@ function nearest(ours: { kind: 0 | 1; z: number }[], kind: 0 | 1, theirs: number
   return best;
 }
 
-function make(base: Pick<CrossPoint, 'key' | 'manual' | 'kv' | 'label' | 'lng' | 'lat' | 't'>, sp: Span, structures: Record<string, Structure>, theirs: number[], known: boolean): CrossPoint | null {
-  const ours = wiresAt(sp, structures, base.t);
+function make(base: Pick<CrossPoint, 'key' | 'manual' | 'kv' | 'label' | 'lng' | 'lat' | 't'>, sp: Span, structures: Record<string, Structure>, theirs: number[], known: boolean, at: Condition): CrossPoint | null {
+  const ours = wiresAt(sp, structures, base.t, at);
   const cond = nearest(ours, 0, theirs);
   const gw = nearest(ours, 1, theirs);
   const close = cond && gw ? (gw.gap < cond.gap ? gw : cond) : cond ?? gw;
@@ -77,7 +77,8 @@ export function nearestOnSpan(A: LL, B: LL, p: LL): { t: number; d: number } {
   return { t, d: Math.hypot(px - bx * t, py - by * t) };
 }
 
-export function findCrossings(structures: Record<string, Structure>, spans: Record<string, Span>, manual: Record<string, Crossing>): CrossPoint[] {
+/** `cond` = the condition both lines are taken at (one entered by hand stays at its height). */
+export function findCrossings(structures: Record<string, Structure>, spans: Record<string, Span>, manual: Record<string, Crossing>, cond: Condition = 'hot'): CrossPoint[] {
   const out: CrossPoint[] = [];
   const list = Object.values(spans).filter((s) => structures[s.a] && structures[s.b]);
 
@@ -88,7 +89,7 @@ export function findCrossings(structures: Record<string, Structure>, spans: Reco
       if (n.d <= SNAP_M && (!best || n.d < best.d)) best = { sp, ...n };
     }
     if (!best) continue;
-    const p = make({ key: c.id, manual: c.id, kv: c.kv, label: c.note || kvText(c.kv), lng: c.lng, lat: c.lat, t: best.t }, best.sp, structures, [c.z], true);
+    const p = make({ key: c.id, manual: c.id, kv: c.kv, label: c.note || kvText(c.kv), lng: c.lng, lat: c.lat, t: best.t }, best.sp, structures, [c.z], true, cond);
     if (p) out.push(p);
   }
 
@@ -116,7 +117,7 @@ export function findCrossings(structures: Record<string, Structure>, spans: Reco
       for (const [me, tt, other, ot] of [[P.sp, t, Q.sp, u], [Q.sp, u, P.sp, t]] as const) {
         const kv = VOLTAGES[other.voltage].kv;
         const known = hasElev(structures[other.a]) && hasElev(structures[other.b]);
-        const p = make({ key: `${me.id}×${other.id}`, manual: null, kv, label: kvText(kv), ...at, t: tt }, me, structures, wiresAt(other, structures, ot).map((w) => w.z), known);
+        const p = make({ key: `${me.id}×${other.id}`, manual: null, kv, label: kvText(kv), ...at, t: tt }, me, structures, wiresAt(other, structures, ot, cond).map((w) => w.z), known, cond);
         if (p) out.push(p);
       }
     }

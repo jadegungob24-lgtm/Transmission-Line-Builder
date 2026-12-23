@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { Condition, CONDITION_LABEL } from '../../core/lineDesign';
 
 // What the plan and profile view shows. Remembered in this browser, not in the project.
 
@@ -10,20 +11,27 @@ interface ProfileView {
   wires: boolean;
   clearance: boolean;
   crossings: boolean;
+  /** Land use along the foot of the profile. */
+  zones: boolean;
   /** Satellite strip under the profile instead of the straight one. */
   map: boolean;
+  /** Temperature the wires are drawn at. */
+  at: Condition;
 }
 
 const KEY = 'phgrid.profile.v1';
 export const ZOOMS = [0, 10000, 5000, 3000, 2000, 1000, 500];
-const FLAGS = ['blocks', 'wires', 'clearance', 'crossings', 'map'] as const;
+export const CONDITIONS = Object.keys(CONDITION_LABEL) as Condition[];
+const FLAGS = ['blocks', 'wires', 'clearance', 'crossings', 'zones', 'map'] as const;
 export type Flag = (typeof FLAGS)[number];
 
 function load(): ProfileView {
-  const v: ProfileView = { mode: 'profile', zoom: 0, blocks: true, wires: true, clearance: true, crossings: true, map: true };
+  // hot by default: clearances are judged at the most sag
+  const v: ProfileView = { mode: 'profile', zoom: 0, blocks: true, wires: true, clearance: true, crossings: true, zones: true, map: true, at: 'hot' };
   try {
     const d = JSON.parse(localStorage.getItem(KEY) ?? '{}');
     if (ZOOMS.includes(d.zoom)) v.zoom = d.zoom;
+    if (CONDITIONS.includes(d.at)) v.at = d.at;
     for (const k of FLAGS) if (typeof d[k] === 'boolean') v[k] = d[k];
   } catch {
     /* storage blocked: use the defaults */

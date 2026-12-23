@@ -27,6 +27,19 @@ export interface Structure {
   attach?: AttachHeights;
   /** Surveyed ground elevation and where it was taken. It stops applying when the structure moves away. */
   survey?: { z: number; lng: number; lat: number };
+  /** Entries of the Structure List that the drawing does not show. */
+  list?: ListDetails;
+}
+
+export interface ListDetails {
+  /** Body extension, e.g. "BTB+4.5BE". */
+  body?: string;
+  /** Leg extensions A to D. */
+  legs?: [string, string, string, string];
+  soil?: string;
+  remarks?: string;
+  /** Hardware counts entered by hand, by column; the others are worked out. */
+  hw?: Record<string, number>;
 }
 
 export interface AttachHeights {
@@ -63,9 +76,13 @@ export interface Span {
   slotsA: number[];
   slotsB: number[];
   builtAt: number;
-  /** This span's own catenary constants (m); omitted = the line's. */
+  /** This span's own catenary constants (m), as in WireConstants; omitted = the line's. */
   C?: number;
   gwC?: number;
+  hotC?: number;
+  hotGwC?: number;
+  coldC?: number;
+  coldGwC?: number;
 }
 
 export type Tool = 'select' | 'build' | 'connect' | 'route' | 'move' | 'bulldoze' | 'unstring' | 'ruler' | 'draw' | 'road';

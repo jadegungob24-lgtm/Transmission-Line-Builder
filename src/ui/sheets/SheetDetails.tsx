@@ -127,7 +127,7 @@ export function SheetDetails({ onClose }: { onClose: () => void }) {
       <h4>Side tables</h4>
       <p className="muted small">
         One row per line, columns separated by |. Rows pasted from Excel work too. The first row of the tower spotting data is its heading.
-        An empty table is left out, except clearances, which then lists the values set in this project.
+        An empty table is left out, except clearances and tower spotting data, which then list the values set in this project.
       </p>
       {TABLES.map((t) => (
         <div key={t.key} className="sheet-table">

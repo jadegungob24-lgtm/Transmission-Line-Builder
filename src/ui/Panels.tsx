@@ -1,19 +1,23 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { DEF_BY_ID, defSupports, insulatorRange, modelOf, structureHeight, STRUCTURE_DEFS } from '../catalog/structures';
 import { VOLTAGES } from '../catalog/voltages';
-import { layoutSpan, wireHeightAt } from '../conductors/spanWires';
+import { layoutSpan } from '../conductors/spanWires';
 import { makeCatenary, wireLength } from '../conductors/catenary';
 import { bearingDeg } from '../core/geo';
 import { CrsId, enProblem, inputCrsOptions, projectLL, unprojectEN, gridLine } from '../core/crs';
-import { clearanceTarget } from '../core/lineDesign';
+import { conditionSet, hasCondition, WireConstants } from '../core/lineDesign';
 import { autoTag, editDirty, MAX_NAME, nameProblem, structureTag, useHud, useStore } from '../core/store';
-import { hasElev, loadTerrain, pointsBetween, sampleTerrain, surveyShift } from '../core/terrain';
+import { hasElev, loadTerrain, pointsBetween, sampleTerrain } from '../core/terrain';
 import type { Span, Structure } from '../core/types';
 import { angleRemark, lineAngle, neighbours } from '../network/connectivity';
+import { checkLimits, loadSpans, towerTypeOf } from '../network/loadSpans';
+import { computeProfile, lineRoute } from '../network/profile';
 import { findTowersInRow } from '../network/rowOverlap';
+import { zonesOnSpans } from '../network/zones';
 import { runtime } from '../map/runtime';
 import { spanLimits } from '../map/spanLabels';
 import { backupJson, clearMap, restoreJson } from './actions';
+import { COLD_NEEDS_CONDUCTOR, constantWarnings } from './constantWarnings';
 import { setLayout, showMap, Theme, useLayout } from './layout';
 import { Modal } from './Modal';
 import { flyToBounds, openKmlImport } from './ImportDialog';
@@ -30,6 +34,7 @@ export function InfoPanel() {
   const multiCount = useStore((s) => s.multi.length);
   const dirty = useStore((s) => editDirty(s));
   const set = useStore((s) => s.set);
+  const towers = useStore((s) => s.design.towers);
   if (multiCount > 1 && !movingId) return <MultiPanel />;
   // While a structure is being moved its panel stays open, so the coordinates update live.
   const structId = movingId ?? (selected?.kind === 'structure' ? selected.id : null);
@@ -43,7 +48,8 @@ export function InfoPanel() {
     const m = modelOf(st);
     const nb = neighbours(st.id, spans);
     const ang = lineAngle(st, structures, spans);
-    const remark = angleRemark(st, ang);
+    // a structure of an entered tower type is judged by that type's own angle, in LoadRows
+    const remark = def.role === 'line' && towerTypeOf(st.typeCode, towers) ? null : angleRemark(st, ang);
     return (
       <div className={`info panel${dirty && !moving ? ' dirty' : ''}`}>
         <div className="info-head">
@@ -83,6 +89,7 @@ export function InfoPanel() {
         <SpanRows st={st} />
         {ang != null && <Row k="Line angle" v={<span className={remark ? 'bad' : ''}>{ang.toFixed(1)}°</span>} />}
         {remark && <Row k="Remarks" v={<span className="bad">⚠ {remark}</span>} />}
+        {def.role === 'line' && <LoadRows st={st} />}
         {def.capacityMW && <Row k="Capacity" v={`${def.capacityMW} MW`} />}
         {def.loadMW && <Row k="Load" v={`${def.loadMW} MW`} />}
         {def.areaHa != null && def.footprint && (
@@ -130,6 +137,9 @@ function SpanInfo({ id }: { id: string }) {
   const B = useStore((s) => s.structures[sp?.b]);
   const net = useStore((s) => s.network);
   const set = useStore((s) => s.set);
+  const zones = useStore((s) => s.zones);
+  const design = useStore((s) => s.design);
+  const survey = useStore((s) => s.ground);
   const [ground, setGround] = useState(0);
   useEffect(() => {
     let live = true;
@@ -141,27 +151,36 @@ function SpanInfo({ id }: { id: string }) {
     const lay = layoutSpan(sp, A, B);
     const w = lay.lowest;
     let clearance = Infinity;
+    let minClear = 0;
     if (w && hasElev(A) && hasElev(B)) {
-      const shift = surveyShift(A, B, sampleTerrain(A), sampleTerrain(B));
-      for (let i = 1; i < 20; i++) {
-        const t = i / 20;
-        const p = { lng: A.lng + (B.lng - A.lng) * t, lat: A.lat + (B.lat - A.lat) * t };
-        const g = sampleTerrain(p);
-        if (g == null) continue;
-        clearance = Math.min(clearance, A.elev + wireHeightAt(w, t) - g - shift(t));
-      }
+      let known = true;
+      const s = useStore.getState();
+      const p = computeProfile([A.id, B.id], { [A.id]: A, [B.id]: B }, { [sp.id]: sp }, (lng, lat) => {
+        const z = sampleTerrain({ lng, lat });
+        if (z == null) known = false;
+        return z;
+      }, new Map(), { zones: zonesOnSpans(s.structures, s.spans, zones) })?.spans[0];
+      if (known && p) { clearance = p.minClear.clear; minClear = p.target; }
     }
     const length = gridLine(A, B).length;
     const wl = w ? wireLength(makeCatenary(w.len, w.a.z, w.b.z, w.C)) : length;
     // the constants used when the span has none of its own
-    const line = layoutSpan({ ...sp, C: undefined, gwC: undefined }, A, B);
-    return { lay, clearance, length, wl, lineC: line.lowest?.C, lineGwC: line.wires.find((x) => x.kind === 1)?.C };
-  }, [sp, A, B, ground]);
+    const used = (l: typeof lay) => ({ C: l.lowest?.C, gwC: l.wires.find((x) => x.kind === 1)?.C });
+    const line = used(layoutSpan({ ...sp, C: undefined, gwC: undefined }, A, B));
+    const hot = used(layoutSpan({ ...sp, hotC: undefined, hotGwC: undefined }, A, B, 'hot'));
+    const cold = used(layoutSpan({ ...sp, coldC: undefined, coldGwC: undefined }, A, B, 'cold'));
+    const hints: SpanHints = {
+      C: line.C, gwC: line.gwC, hotC: hot.C, hotGwC: hot.gwC,
+      coldC: hasCondition({ ...sp, coldC: undefined }, 'cold') ? cold.C : undefined,
+      coldGwC: hasCondition({ ...sp, coldGwC: undefined }, 'cold', 'gw') ? cold.gwC : undefined,
+    };
+    return { lay, clearance, minClear, length, wl, hints, everyday: used(lay) };
+  }, [sp, A, B, ground, zones, design, survey]);
   if (!sp || !A || !B || !data) return null;
   const V = VOLTAGES[sp.voltage];
   const nPhase = data.lay.wires.filter((w) => w.kind === 0).length;
   const nGW = data.lay.wires.length - nPhase;
-  const minClear = clearanceTarget(sp.voltage);
+  const minClear = data.minClear;
   return (
     <div className="info panel">
       <div className="info-head">
@@ -177,8 +196,9 @@ function SpanInfo({ id }: { id: string }) {
       <Row k="Conductor length" v={`${data.wl.toFixed(1)} m`} />
       <Row k="Circuits" v={`${data.lay.circuits} × 3-phase`} />
       <Row k="Conductor" v={V.conductor} />
-      {data.lineC != null && <SpanConstant key={`${sp.id}-C`} sp={sp} field="C" label="Conductor constant" line={data.lineC} />}
-      {data.lineGwC != null && <SpanConstant key={`${sp.id}-gwC`} sp={sp} field="gwC" label="OPGW constant" line={data.lineGwC} />}
+      {data.hints.C != null && <SpanConstant key={`${sp.id}-C`} sp={sp} field="C" label="Conductor constant" hint={data.hints.C} />}
+      {data.hints.gwC != null && <SpanConstant key={`${sp.id}-gwC`} sp={sp} field="gwC" label="OPGW constant" hint={data.hints.gwC} />}
+      <HotColdConstants key={`${sp.id}-hc`} sp={sp} hints={data.hints} everyday={data.everyday} />
       <Row k="Wires in span" v={`${nPhase} phase + ${nGW} OPGW/GW`} />
       <Row k="ROW corridor" v={`±${V.rowHalfWidthM} m from CL (${V.rowHalfWidthM * 2} m total)`} />
       {isFinite(data.clearance) && (
@@ -196,8 +216,47 @@ function SpanInfo({ id }: { id: string }) {
   );
 }
 
-/** A catenary constant of this span alone; empty = the line's value. */
-function SpanConstant({ sp, field, label, line }: { sp: Span; field: 'C' | 'gwC'; label: string; line: number }) {
+/** The constants a span takes while its own fields are empty; undefined = none, so not checked. */
+type SpanHints = Record<keyof WireConstants, number | undefined>;
+
+/** The span's own hot and cold constants, out of the way until one is entered. */
+function HotColdConstants({ sp, hints, everyday }: { sp: Span; hints: SpanHints; everyday: { C?: number; gwC?: number } }) {
+  const isSet = [sp.hotC, sp.hotGwC, sp.coldC, sp.coldGwC].some((v) => v != null);
+  const [open, setOpen] = useState(isSet);
+  if (hints.C == null) return null;
+  const shown = open || isSet;
+  const warnings = [
+    ...constantWarnings('Conductor', everyday.C, sp.hotC, sp.coldC),
+    ...constantWarnings('OPGW', everyday.gwC, sp.hotGwC, sp.coldGwC),
+    ...(sp.coldGwC != null && !hasCondition(sp, 'cold') ? [COLD_NEEDS_CONDUCTOR] : []),
+  ];
+  return (
+    <>
+      {!isSet && (
+        <div className="span-more">
+          <button className="link" aria-expanded={shown} onClick={() => setOpen(!open)}>{shown ? 'Hide hot and cold constants' : 'Hot and cold constants'}</button>
+        </div>
+      )}
+      {shown && (
+        <>
+          <SpanConstant sp={sp} field="hotC" label="Conductor, hot" hint={hints.hotC} />
+          {hints.gwC != null && <SpanConstant sp={sp} field="hotGwC" label="OPGW, hot" hint={hints.hotGwC} />}
+          <SpanConstant sp={sp} field="coldC" label="Conductor, cold" hint={hints.coldC} />
+          {hints.gwC != null && <SpanConstant sp={sp} field="coldGwC" label="OPGW, cold" hint={hints.coldGwC} />}
+          {warnings.map((w) => <p key={w} className="ls-warn small" role="status">{w}</p>)}
+          <p className="muted small">
+            {sp.C == null && sp.gwC == null
+              ? "Empty = the line's value."
+              : "Where this span has its own everyday constant, empty hot = that constant, or the line's hot one if it sags more. Its cold is not checked until a conductor cold constant is entered here."}
+          </p>
+        </>
+      )}
+    </>
+  );
+}
+
+/** A catenary constant of this span alone; empty = the value in `hint`. */
+function SpanConstant({ sp, field, label, hint }: { sp: Span; field: keyof WireConstants; label: string; hint: number | undefined }) {
   const saved = sp[field] != null ? String(sp[field]) : '';
   const [txt, setTxt] = useState(saved);
   const [bad, setBad] = useState(false);
@@ -210,17 +269,79 @@ function SpanConstant({ sp, field, label, line }: { sp: Span; field: 'C' | 'gwC'
   };
   return (
     <>
-      <label className="row span-c" title="Catenary constant H/w of this span only. Empty = the line's value.">
+      <label className="row span-c" title={`Catenary constant H/w of this span only. ${hint == null ? 'Empty = not checked.' : 'Empty = the value shown.'}`}>
         <span className="muted">{label}</span>
         <span>
           <input
-            inputMode="decimal" maxLength={12} placeholder={String(+line.toFixed(1))} value={txt} aria-invalid={bad}
+            inputMode="decimal" maxLength={12} placeholder={hint == null ? 'Not set' : String(+hint.toFixed(1))} value={txt} aria-invalid={bad}
             onChange={(e) => setTxt(e.target.value)} onBlur={apply}
             onKeyDown={(e) => { if (e.key === 'Enter') apply(); if (e.key === 'Escape') { setTxt(saved); setBad(false); } }}
           /> m
         </span>
       </label>
-      {bad && <p className="bad small">Enter 50 to 20000 m, or leave empty for the line's value</p>}
+      {bad && <p className="bad small">Enter 50 to 20000 m, or leave empty{field === 'C' || field === 'gwC' ? " for the line's value" : ''}</p>}
+    </>
+  );
+}
+
+/** Wind and weight spans of a line structure, against the limits of its tower type. */
+function LoadRows({ st }: { st: Structure }) {
+  const structures = useStore((s) => s.structures);
+  const spans = useStore((s) => s.spans);
+  const design = useStore((s) => s.design);
+  const data = useMemo(() => {
+    const route = lineRoute({ kind: 'structure', id: st.id }, structures, spans);
+    if (!route) return null;
+    // only the spans at this structure count, so the rest of a long line is not worked out
+    const i = route.indexOf(st.id);
+    const near = route.slice(Math.max(0, i - 1), i + 2);
+    const load = loadSpans(near, structures, spans).find((l) => l.id === st.id);
+    if (!load) return null;
+    // without the ground levels the low points would be wrong
+    const level = near.every((id) => hasElev(structures[id]));
+    const none = { cond: null, gw: null };
+    const noHot = neighbours(st.id, spans).some(({ span: q }) => q.hotC == null && !conditionSet(q.voltage, 'hot'));
+    return { load: level ? load : { ...load, hot: none, cold: none }, level, noHot };
+  }, [st.id, structures, spans, design]);
+  if (!data) return null;
+  const { load, level, noHot } = data;
+  const type = towerTypeOf(st.typeCode, design.towers);
+  const issues = type ? checkLimits(load, type, design.weightAt) : [];
+  const over = (key: string) => (issues.some((q) => q.key === key) ? 'bad' : undefined);
+  const limit = (v: number | undefined) => (v == null ? <span className="muted">None set</span> : `${v} m`);
+  const span = (when: 'hot' | 'cold', k: 'cond' | 'gw') => {
+    const v = load[when][k];
+    // the conductor has a value but the OPGW has none: there is no OPGW
+    if (v == null) return <span className="muted">{k === 'gw' && load[when].cond != null ? 'No OPGW' : 'Not set'}</span>;
+    const n = Math.round(v);
+    return <span className={over(`${when}-${k}`)}>{n < 0 ? `−${-n} m uplift` : `${n || 0} m`}</span>;
+  };
+  return (
+    <>
+      {type && <Row k="Tower type" v={[type.code, type.config, type.use].filter(Boolean).join(' · ')} />}
+      {!type && design.towers.length > 0 && <Row k="Tower type" v={<span className="muted">None for this type code</span>} />}
+      {type && (type.angleMin != null || type.angleMax != null) && (
+        <Row k="Angle limit" v={<span className={over('angle')}>{type.angleMax == null ? `${type.angleMin}° or more` : `${type.angleMin ?? 0}° to ${type.angleMax}°`}</span>} />
+      )}
+      <Row k="Wind span" v={<><span className={over('wind')}>{load.wind.toFixed(0)} m</span>{type?.wind != null && <span className="muted"> (limit {type.wind} m)</span>}</>} />
+      {level ? (
+        <table className="load-t">
+          <caption>Weight span</caption>
+          <thead><tr><th /><th scope="col">Conductor</th><th scope="col">OPGW</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Hot</th><td>{span('hot', 'cond')}</td><td>{span('hot', 'gw')}</td></tr>
+            <tr><th scope="row">Cold</th><td>{span('cold', 'cond')}</td><td>{span('cold', 'gw')}</td></tr>
+            {type && (
+              <>
+                <tr><th scope="row">Limit{design.weightAt === 'both' ? '' : `, ${design.weightAt} only`}</th><td>{limit(type.weight)}</td><td>{limit(type.weightGw)}</td></tr>
+                <tr><th scope="row">Uplift limit</th><td>{limit(type.uplift)}</td><td>{limit(type.upliftGw)}</td></tr>
+              </>
+            )}
+          </tbody>
+        </table>
+      ) : <Row k="Weight span" v={<span className="muted">Needs the ground elevations</span>} />}
+      {level && noHot && <p className="muted small">No hot constant is entered, so hot uses the everyday one.</p>}
+      {issues.map((q) => <p key={q.text} className="bad small">⚠ {q.text}</p>)}
     </>
   );
 }

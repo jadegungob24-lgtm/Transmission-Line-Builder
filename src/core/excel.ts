@@ -21,7 +21,7 @@ const M_TO_FT = 3.280839895;
 const BORDER = { borderStyle: 'thin' as const, borderColor: '#B8C4D4' };
 const HEAD_BORDER = { borderStyle: 'thin' as const, borderColor: '#64748B' };
 
-const headCell = (
+export const headCell = (
   value: string,
   extra: Partial<Exclude<Cell, string | number | boolean | Date | null | undefined>> = {},
 ): Cell => ({
@@ -37,7 +37,7 @@ const headCell = (
   ...extra,
 });
 
-const strCell = (
+export const strCell = (
   value: string | null,
   extra: Partial<Exclude<Cell, string | number | boolean | Date | null | undefined>> = {},
 ): Cell => ({
@@ -50,7 +50,7 @@ const strCell = (
   ...extra,
 });
 
-const numCell = (
+export const numCell = (
   value: number,
   format: string,
   extra: Partial<Exclude<Cell, string | number | boolean | Date | null | undefined>> = {},

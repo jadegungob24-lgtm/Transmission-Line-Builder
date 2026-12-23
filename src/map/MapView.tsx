@@ -4,7 +4,9 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { DEF_BY_ID } from '../catalog/structures';
 import { VOLTAGES } from '../catalog/voltages';
 import { PH_MAX_BOUNDS, PH_OPEN_BOUNDS, PH_POLY } from '../core/geo';
+import { keyOf } from '../core/explorer';
 import { buildRowCorridorsGeo } from '../core/row';
+import { attachSelection } from './selectionLayer';
 import { watchElevations } from '../core/elevations';
 import { useHud, useStore } from '../core/store';
 import { DEM_URL } from '../core/terrain';
@@ -140,7 +142,8 @@ const style: StyleSpecification = {
 };
 
 function overview() {
-  const { structures, spans, network } = useStore.getState();
+  const { structures, spans: all, network, explorer: { hidden } } = useStore.getState();
+  const spans = Object.fromEntries(Object.entries(all).filter(([id]) => !hidden[keyOf('c', id)]));
   const lines = Object.values(spans).flatMap((sp) => {
     const A = structures[sp.a];
     const B = structures[sp.b];
@@ -151,7 +154,7 @@ function overview() {
       geometry: { type: 'LineString' as const, coordinates: [[A.lng, A.lat], [B.lng, B.lat]] },
     }];
   });
-  const points = Object.values(structures).map((s) => {
+  const points = Object.values(structures).filter((s) => !hidden[keyOf('s', s.id)]).map((s) => {
     const d = DEF_BY_ID[s.defId];
     const station = d.role !== 'line';
     return {
@@ -240,6 +243,7 @@ export function MapView() {
     let detachOverlays: (() => void) | undefined;
     let detachSpanLabels: (() => void) | undefined;
     let detachCrossings: (() => void) | undefined;
+    let detachSelection: (() => void) | undefined;
     let detachTowerLabels: (() => void) | undefined;
     let detachProbe: (() => void) | undefined;
     const pushOverview = () => {
@@ -298,6 +302,7 @@ export function MapView() {
       detachOverlays = attachOverlays(map);
       detachSpanLabels = attachSpanLabels(map);
       detachCrossings = attachCrossingMarkers(map);
+      detachSelection = attachSelection(map);
       detachTowerLabels = attachTowerLabels(map, layer);
       detachProbe = attachProfileProbe(map, layer);
       runtime.draw = new DrawTools(map);
@@ -318,7 +323,7 @@ export function MapView() {
 
     const stopElevations = watchElevations();
     const unsub = useStore.subscribe((s, p) => {
-      if (s.spans !== p.spans || s.structures !== p.structures || s.network !== p.network) pushOverview();
+      if (s.spans !== p.spans || s.structures !== p.structures || s.network !== p.network || s.explorer.hidden !== p.explorer.hidden) pushOverview();
       if (s.env !== p.env) applyEnv();
     });
 
@@ -328,6 +333,7 @@ export function MapView() {
       detachOverlays?.();
       detachSpanLabels?.();
       detachCrossings?.();
+      detachSelection?.();
       detachTowerLabels?.();
       detachProbe?.();
       detachViews();

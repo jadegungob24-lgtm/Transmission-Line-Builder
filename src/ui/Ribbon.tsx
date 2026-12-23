@@ -342,7 +342,7 @@ function MeasureTab() {
       <Group label="Draw">
         <Tool icon={<ToolIcon name="draw" />} label="Shapes" on={tool === 'draw'} title="Draw lines, areas, rectangles and circles (P)" onClick={() => flip('draw')} />
       </Group>
-      <p className="rnote">Drawn shapes are kept with the project and listed under Imported drawings.</p>
+      <p className="rnote">Drawn shapes are kept with the project and listed in the Project Explorer.</p>
     </>
   );
 }

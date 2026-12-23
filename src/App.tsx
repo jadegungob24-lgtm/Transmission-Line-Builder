@@ -8,6 +8,9 @@ import { setView } from './map/views';
 import { NavWidget } from './ui/NavWidget';
 import { Dock } from './ui/Dock';
 import { setLayout, useLayout } from './ui/layout';
+import { ask, canDelete, nodesOf } from './ui/explorer/actions';
+import { ExplorerDialogs } from './ui/explorer/Dialogs';
+import { HiddenNote } from './ui/explorer/Properties';
 import { Hint, InfoPanel, Rain, Settings, Welcome } from './ui/Panels';
 import { DrawPanel } from './ui/DrawPanel';
 import { RoadLegend, RoadPanel } from './ui/RoadPanel';
@@ -138,6 +141,7 @@ export default function App() {
           if (s.multi.length > 1) s.removeStructures(s.multi);
           else if (s.selected?.kind === 'structure') s.removeStructure(s.selected.id);
           else if (s.selected?.kind === 'span') s.removeSpan(s.selected.id);
+          else if (s.roadSel || s.pick) ask('delete', nodesOf([s.roadSel ? `r:${s.roadSel}` : s.pick!]).filter(canDelete).map((n) => n.key));
           break;
         case '[':
         case ']': {
@@ -194,10 +198,11 @@ export default function App() {
           </div>
           <Dock />
         </main>
-        <Side side="right" title="Properties"><InfoPanel /></Side>
+        <Side side="right" title="Properties"><HiddenNote /><InfoPanel /></Side>
       </div>
       <StatusBar />
       <ImportDialog />
+      <ExplorerDialogs />
       <SurveyImportHost />
       {settings && <Settings onClose={() => setLayout({ settings: false })} />}
       {showWelcome && <Welcome onClose={() => set({ showWelcome: false })} />}

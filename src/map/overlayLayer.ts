@@ -1,5 +1,6 @@
 import maplibregl, { GeoJSONSource, Map as MLMap } from 'maplibre-gl';
 import type { OverlayItem } from '../core/kmlImport';
+import { keyOf } from '../core/explorer';
 import { useStore } from '../core/store';
 
 // Imported Google Earth files drawn on the map as they look in Google Earth: lines
@@ -12,7 +13,7 @@ const SRC = 'kmz';
 function features(items: OverlayItem[], overlayName: string): GeoJSON.Feature[] {
   return items.flatMap((it): GeoJSON.Feature[] => {
     const props = {
-      name: it.name, folder: it.folder, file: overlayName,
+      id: it.id, name: it.name, folder: it.folder, file: overlayName,
       lc: it.color, lo: it.outline || it.kind === 'line' ? it.opacity : 0, lw: Math.max(1.5, it.width),
       fc: it.fillColor, fo: it.kind === 'area' && it.fill ? it.fillOpacity : 0,
     };
@@ -63,13 +64,17 @@ export function attachOverlays(map: MLMap): () => void {
   }, before);
 
   let markers: maplibregl.Marker[] = [];
+  const pins = new Map<string, HTMLElement>();
+  /** Ring the selected pin. */
+  const mark = () => { const on = useStore.getState().pick; pins.forEach((el, key) => el.classList.toggle('on', key === on)); };
   const popup = new maplibregl.Popup({ closeButton: true, closeOnClick: true, maxWidth: '280px', className: 'kmz-popup' });
 
   const sync = () => {
-    const vis = useStore.getState().overlays.filter((o) => o.visible);
+    const vis = useStore.getState().overlays.filter((o) => o.visible).map((o) => ({ ...o, items: o.items.filter((it) => !it.hidden) }));
     (map.getSource(SRC) as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: vis.flatMap((o) => features(o.items, o.name)) });
     markers.forEach((m) => m.remove());
     markers = [];
+    pins.clear();
     for (const o of vis) {
       for (const it of o.items) {
         if (it.kind !== 'pin') continue;
@@ -77,17 +82,25 @@ export function attachOverlays(map: MLMap): () => void {
         const el = pinMarker(it);
         el.addEventListener('click', (e) => {
           e.stopPropagation();
+          useStore.getState().choose(keyOf('i', it.id!));
           popup.setLngLat([lng, lat]).setDOMContent(popupHtml(it.name, it.folder, o.name)).addTo(map);
         });
+        pins.set(keyOf('i', it.id!), el);
         markers.push(new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([lng, lat]).addTo(map));
       }
     }
+    mark();
   };
 
   // click a drawn line or area to see its name (only with the Select tool, so building isn't disturbed)
+  let taken: Event | null = null; // a line over an area takes the click for itself
   const onClick = (e: maplibregl.MapLayerMouseEvent) => {
-    if (useStore.getState().tool !== 'select' || !e.features?.length) return;
-    const p = e.features[0].properties as { name: string; folder: string; file: string };
+    const s = useStore.getState();
+    if (s.tool !== 'select' || !e.features?.length || e.originalEvent === taken) return;
+    taken = e.originalEvent;
+    const p = e.features[0].properties as { id: string; name: string; folder: string; file: string };
+    // a structure, road or crossing under the pointer was selected first and stays selected
+    if (!s.selected && !s.roadSel && !s.pick) s.choose(keyOf('i', p.id));
     popup.setLngLat(e.lngLat).setDOMContent(popupHtml(p.name, p.folder, p.file)).addTo(map);
   };
   map.on('click', 'kmz-line', onClick);
@@ -101,6 +114,7 @@ export function attachOverlays(map: MLMap): () => void {
   const unsub = useStore.subscribe((s, p) => {
     if (s.tool !== p.tool) pinsClickable();
     if (s.overlays !== p.overlays) sync();
+    else if (s.pick !== p.pick) mark();
   });
   return () => {
     unsub();

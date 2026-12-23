@@ -296,7 +296,9 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); fon
 
 /* imported Google Earth drawings */
 .kmz-pin { display: flex; flex-direction: column; align-items: center; cursor: pointer; pointer-events: auto; }
-.kmz-pin svg { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
+.kmz-pin.on svg { filter: drop-shadow(0 0 3px #3dd6ff) drop-shadow(0 0 3px #3dd6ff) drop-shadow(0 0 4px #3dd6ff); }
+.kmz-pin.on span { color: #8fd3ff; }
+.kmz-pin:not(.on) svg { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
 .kmz-pin span {
   position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 2px; white-space: nowrap;
   font-size: 11px; font-weight: 600; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000, 0 1px 2px #000; pointer-events: none;

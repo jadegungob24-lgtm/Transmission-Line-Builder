@@ -2,12 +2,15 @@ import { create } from 'zustand';
 import { DEF_BY_ID, defSupports, getModel, insulatorRange } from '../catalog/structures';
 import { VOLTAGES, VoltageId } from '../catalog/voltages';
 import { computeNetwork, neighbours, NetworkInfo } from '../network/connectivity';
+import { EMPTY_EXPLORER, ExplorerData, Folder, folderName, foldersIn, keyOf, lineMeta, LineMeta, readExplorer, readOpen, setLineMeta, splitKey } from './explorer';
 import { bearingDeg, distanceM, enuOffset, LL } from './geo';
+import { itemsBounds, OverlayItem } from './kmlImport';
 import { CrsId, isCrsId, setActiveCrs, setNet } from './crs';
 import { Crossing, LineDesign, EMPTY_DESIGN, readConstants, readCrossings, readDesign, readZones, setActiveDesign, WireConstants, Zone } from './lineDesign';
 import { migrateRoadClass, roadId, ROAD_CLASSES } from './roads';
 import { EMPTY_SHEET, readSheetInfo, SheetInfo } from './sheetInfo';
 import { LineNote, readNotes } from '../network/lineNotes';
+import { traceLines } from '../network/lines';
 import { GroundPt, readGround, setActiveGround } from './surveyGround';
 import { surveyedElev } from './terrain';
 import type { Overlay, ProjectMeta, Road, RoadClass, Selection, Span, Structure, Tool } from './types';
@@ -30,7 +33,7 @@ const projectKey = (id: string) => `phgrid.project.${id}`;
 /** Imported Google Earth drawings of a project, kept apart from its network. */
 const overlayKey = (id: string) => `phgrid.overlays.${id}`;
 let idSeq = 0;
-const newId = (p: string) => `${p}${Date.now().toString(36)}${(idSeq++).toString(36)}`;
+export const newId = (p: string) => `${p}${Date.now().toString(36)}${(idSeq++).toString(36)}`;
 
 export interface Env {
   wind: number;
@@ -128,8 +131,29 @@ interface State {
   /** Google Earth files shown on the map as reference drawings (this project's). */
   overlays: Overlay[];
   addOverlay: (o: Omit<Overlay, 'id'>) => void;
-  setOverlayVisible: (id: string, visible: boolean) => void;
+  patchItem: (id: string, p: Partial<Pick<OverlayItem, 'name' | 'color' | 'width' | 'pinColor' | 'fillColor'>>) => void;
+  renameOverlay: (id: string, name: string) => void;
+  /** Copy an item of a drawing, in the same drawing and folder. Returns the copy's id. */
+  copyItem: (id: string) => string | null;
   removeOverlay: (id: string) => void;
+  /** Folders, line names and hidden objects of the Project Explorer (see core/explorer.ts for the keys). */
+  explorer: ExplorerData;
+  /** Folders opened or closed in the explorer. Saved with the project, but not a step to undo. */
+  treeOpen: Record<string, boolean>;
+  /** What is selected when it is not a structure, a span or a road: an explorer key. */
+  pick: string | null;
+  /** Select any object by its explorer key; null = nothing. */
+  choose: (key: string | null) => void;
+  /** Show or hide objects on the map. Their data stays as it is. */
+  setVisible: (keys: string[], on: boolean) => void;
+  putFolder: (f: Omit<Folder, 'id'> & { id?: string }) => string;
+  /** Put objects, lines (by a span of theirs) and folders in a folder; null = back to their usual group, or the top. */
+  moveTo: (keys: string[], folder: string | null) => void;
+  /** Remove a folder. What is in it goes to the folder above, or back to its usual group. */
+  removeFolder: (id: string) => void;
+  /** Delete objects from the project as one step. Spans go with their structures. */
+  removeObjects: (keys: string[], folders?: string[]) => void;
+  nameLine: (span: string, name: string) => void;
   /**
    * Info-panel edit of one structure: changes show live but stay unsaved until
    * Save; Cancel, closing the panel or selecting something else puts back `base`.
@@ -281,13 +305,16 @@ type NetData = {
   structures: Record<string, Structure>; spans: Record<string, Span>; roads: Record<string, Road>; crs: CrsId;
   design: LineDesign; crossings: Record<string, Crossing>; sheet: SheetInfo; zones: Record<string, Zone>; ground: GroundPt[];
   notes: Record<string, LineNote>;
+  explorer: ExplorerData;
 };
+/** A project as it is saved. */
+type Saved = NetData & { treeOpen: Record<string, boolean> };
 /** Hand the values used by the drawing and the checks to them. */
 function activate(d: Pick<NetData, 'design' | 'ground'>) {
   setActiveDesign(d.design);
   setActiveGround(d.ground);
 }
-const EMPTY = (): NetData => ({ structures: {}, spans: {}, roads: {}, crs: 'auto', design: EMPTY_DESIGN(), crossings: {}, sheet: EMPTY_SHEET(), zones: {}, ground: [], notes: {} });
+const EMPTY = (): Saved => ({ structures: {}, spans: {}, roads: {}, crs: 'auto', design: EMPTY_DESIGN(), crossings: {}, sheet: EMPTY_SHEET(), zones: {}, ground: [], notes: {}, explorer: EMPTY_EXPLORER(), treeOpen: {} });
 
 /** The optional design details of a structure, keeping only sensible values. */
 function readDetails(s: any): Partial<Structure> {
@@ -326,16 +353,18 @@ function writeJson(key: string, v: unknown): boolean {
 
 function loadOverlays(id: string): Overlay[] {
   const d = readJson(overlayKey(id));
-  return Array.isArray(d) ? d.filter((o) => o && Array.isArray(o.items) && Array.isArray(o.bounds)) : [];
+  // items saved before they had ids get one from their place in the file, the same at every load
+  return Array.isArray(d) ? d.filter((o) => o && Array.isArray(o.items) && Array.isArray(o.bounds))
+    .map((o) => ({ ...o, items: o.items.filter((it: unknown) => it && typeof it === 'object').map((it: OverlayItem, i: number) => (it.id ? it : { ...it, id: `${o.id}-${i}` })) })) : [];
 }
 
-function loadProjectData(id: string): NetData {
+function loadProjectData(id: string): Saved {
   const d = readJson(projectKey(id));
   return d && d.structures && d.spans ? sanitize(d) : EMPTY();
 }
 
 /** Project list + the current project's network; migrates the old single save into "My network". */
-function loadProjects(): { projects: ProjectMeta[]; projectId: string; data: NetData } {
+function loadProjects(): { projects: ProjectMeta[]; projectId: string; data: Saved } {
   const idx = readJson(PROJECTS_KEY);
   if (idx && Array.isArray(idx.list) && idx.list.length) {
     const projects: ProjectMeta[] = idx.list;
@@ -351,7 +380,7 @@ function loadProjects(): { projects: ProjectMeta[]; projectId: string; data: Net
   return { projects: [first], projectId: first.id, data };
 }
 
-function sanitize(d: any): NetData {
+function sanitize(d: any): Saved {
   const structures: Record<string, Structure> = {};
   const spans: Record<string, Span> = {};
   for (const s of Object.values<any>(d.structures)) {
@@ -384,9 +413,16 @@ function sanitize(d: any): NetData {
     };
     rn = Math.max(rn, roads[r.id].no) + 1;
   }
+  const crossings = readCrossings(d.crossings);
+  const zones = readZones(d.zones);
+  const notes = readNotes(d.notes);
+  const kept: Record<string, Record<string, unknown>> = { s: structures, c: spans, r: roads, x: crossings, z: zones, n: notes };
+  // drawings are saved apart, so what is said about them is kept as it is
+  const has = (key: string) => { const [k, id] = splitKey(key); return kept[k] ? !!kept[k][id] : k === 'o' || k === 'i'; };
   return {
     structures, spans, roads, crs: isCrsId(d.crs) ? d.crs : 'auto',
-    design: readDesign(d.design), crossings: readCrossings(d.crossings), sheet: readSheetInfo(d.sheet), zones: readZones(d.zones), ground: readGround(d.ground), notes: readNotes(d.notes),
+    design: readDesign(d.design), crossings, sheet: readSheetInfo(d.sheet), zones, ground: readGround(d.ground), notes,
+    explorer: readExplorer(d.explorer, has), treeOpen: readOpen(d.treeOpen),
   };
 }
 
@@ -598,9 +634,192 @@ export const useStore = create<State>()((set, get) => ({
   multi: [],
   profileOf: null,
   overlays: loadOverlays(boot.projectId),
-  addOverlay: (o) => set({ overlays: [...get().overlays, { ...o, id: newId('o') }] }),
-  setOverlayVisible: (id, visible) => set({ overlays: get().overlays.map((o) => (o.id === id ? { ...o, visible } : o)) }),
-  removeOverlay: (id) => set({ overlays: get().overlays.filter((o) => o.id !== id) }),
+  addOverlay: (o) => set({ overlays: [...get().overlays, { ...o, id: newId('o'), items: o.items.map((it) => ({ ...it, id: newId('i') })) }] }),
+  patchItem: (id, p) => {
+    putBack();
+    const now = get().overlays.flatMap((o) => o.items).find((it) => it.id === id);
+    if (!now || (Object.keys(p) as (keyof typeof p)[]).every((k) => now[k] === p[k])) return;
+    set({ overlays: get().overlays.map((o) => (o.items.some((it) => it.id === id) ? { ...o, items: o.items.map((it) => (it.id === id ? { ...it, ...p } : it)) } : o)) });
+  },
+  renameOverlay: (id, name) => {
+    putBack();
+    const v = folderName(name);
+    if (v && get().overlays.some((o) => o.id === id && o.name !== v)) set({ overlays: get().overlays.map((o) => (o.id === id ? { ...o, name: v } : o)) });
+  },
+  copyItem: (id) => {
+    putBack();
+    const s = get();
+    const o = s.overlays.find((q) => q.items.some((it) => it.id === id));
+    if (!o) return null;
+    const i = o.items.findIndex((it) => it.id === id);
+    const copy = { ...o.items[i], id: newId('i'), name: `${o.items[i].name || '(unnamed)'} copy` };
+    const place = s.explorer.place[keyOf('i', id)];
+    set({
+      overlays: s.overlays.map((q) => (q === o ? { ...o, items: [...o.items.slice(0, i + 1), copy, ...o.items.slice(i + 1)] } : q)),
+      ...(place ? { explorer: { ...s.explorer, place: { ...s.explorer.place, [keyOf('i', copy.id)]: place } } } : {}),
+    });
+    return copy.id;
+  },
+  explorer: initial.explorer,
+  treeOpen: initial.treeOpen,
+  pick: null,
+  choose: (key) => {
+    const [kind, id] = key ? splitKey(key) : ['', ''];
+    const own = kind === 's' ? 'structure' : kind === 'c' ? 'span' : null;
+    set({ selected: own ? { kind: own, id } : null, multi: [], roadSel: kind === 'r' ? id : null, pick: key && !own && kind !== 'r' ? key : null });
+  },
+  setVisible: (keys, on) => {
+    putBack();
+    let s = get();
+    const all = new Set(keys);
+    const of = (kind: string) => keys.filter((k) => k[0] === kind).map((k) => k.slice(2));
+    const next: Partial<State> = {};
+    const own = keys.filter((k) => 'scx'.includes(k[0]) && !!s.explorer.hidden[k] === on);
+    if (own.length) {
+      const hidden = { ...s.explorer.hidden };
+      for (const k of own) if (on) delete hidden[k]; else hidden[k] = true;
+      next.explorer = { ...s.explorer, hidden };
+    }
+    const mine = of('r').filter((id) => s.roads[id]);
+    // showing a road whose whole class is off turns the class on, and keeps its other roads hidden.
+    // That part looks the same on the map and is no step to undo.
+    const classes = new Set(on ? mine.map((id) => s.roads[id].cls).filter((c) => !s.roadVis[c]) : []);
+    if (classes.size) {
+      silently(() => set({ roads: Object.fromEntries(Object.entries(s.roads).map(([id, r]) => [id, classes.has(r.cls) ? { ...r, hidden: true } : r])) }));
+      for (const c of classes) s.setRoadVis(c, true);
+      // the steps already recorded are from when the class was off: going back to one must not reveal its roads
+      for (const steps of [past, future]) {
+        steps.forEach((q, i) => { steps[i] = { ...q, roads: Object.fromEntries(Object.entries(q.roads).map(([id, r]) => [id, classes.has(r.cls) ? { ...r, hidden: true } : r])) }; });
+      }
+      s = get();
+    }
+    const rs = mine.filter((id) => !!s.roads[id].hidden === on);
+    if (rs.length) {
+      next.roads = { ...s.roads };
+      for (const id of rs) {
+        const { hidden: _h, ...r } = s.roads[id];
+        next.roads[id] = on ? r : { ...r, hidden: true };
+      }
+    }
+    if (of('i').length) {
+      const overlays = s.overlays.map((o) => {
+        if (!o.items.some((it) => all.has(keyOf('i', it.id!)) && (o.visible && !it.hidden) !== on)) return o;
+        const items = o.items.map((it) => {
+          const { hidden: _h, ...rest } = it;
+          return (all.has(keyOf('i', it.id!)) ? on : o.visible && !it.hidden) ? rest : { ...rest, hidden: true };
+        });
+        return { ...o, items, visible: items.some((it) => !('hidden' in it)) };
+      });
+      if (overlays.some((o, i) => o !== s.overlays[i])) next.overlays = overlays;
+    }
+    if (Object.keys(next).length) set(next);
+  },
+  putFolder: (f) => {
+    putBack();
+    const ex = get().explorer;
+    const id = f.id ?? newId('f');
+    const name = folderName(f.name) || 'New folder';
+    // never into itself, nor into a folder that is not there
+    const parent = f.parent && ex.folders[f.parent] && !foldersIn(ex, id).has(f.parent) ? f.parent : undefined;
+    const now = ex.folders[id];
+    if (now && now.name === name && now.parent === parent) return id;
+    set({ explorer: { ...ex, folders: { ...ex.folders, [id]: { id, name, ...(parent ? { parent } : {}) } } } });
+    return id;
+  },
+  moveTo: (keys, folder) => {
+    putBack();
+    const ex = get().explorer;
+    if (folder && !ex.folders[folder]) return;
+    const place = { ...ex.place };
+    let lines = ex.lines;
+    const folders = { ...ex.folders };
+    const traced = keys.some((k) => k[0] === 'l') ? traceLines(get().structures, get().spans) : [];
+    let changed = false;
+    for (const k of keys) {
+      const [kind, id] = splitKey(k);
+      if (kind === 'f') {
+        // never into itself
+        if (!folders[id] || (folder && foldersIn(ex, id).has(folder)) || (folders[id].parent ?? null) === folder) continue;
+        changed = true;
+        const { parent: _p, ...f } = folders[id];
+        folders[id] = folder ? { ...f, parent: folder } : f;
+      } else if (kind === 'l') {
+        const line = traced.find((l) => l.spans.includes(id));
+        if (!line || (lineMeta(line.spans, line.first, lines).folder ?? null) === folder) continue;
+        lines = setLineMeta(lines, line.spans, id, { folder: folder ?? undefined });
+        changed = true;
+      } else if ((place[k] ?? null) !== folder) {
+        if (folder) place[k] = folder; else delete place[k];
+        changed = true;
+      }
+    }
+    if (changed) set({ explorer: { ...ex, place, lines, folders } });
+  },
+  removeFolder: (id) => {
+    putBack();
+    const ex = get().explorer;
+    const f = ex.folders[id];
+    if (!f) return;
+    const up = f.parent;
+    const { [id]: _gone, ...rest } = ex.folders;
+    const folders = Object.fromEntries(Object.values(rest).map((q) => {
+      if (q.parent !== id) return [q.id, q];
+      const { parent: _p, ...top } = q;
+      return [q.id, up ? { ...top, parent: up } : top];
+    }));
+    const place = Object.fromEntries(Object.entries(ex.place).flatMap(([k, at]) => (at !== id ? [[k, at]] : up ? [[k, up]] : [])));
+    const lines: Record<string, LineMeta> = {};
+    for (const [k, l] of Object.entries(ex.lines)) {
+      const { folder, ...own } = l;
+      const at = folder === id ? up : folder;
+      if (at || own.name) lines[k] = { ...own, ...(at ? { folder: at } : {}) };
+    }
+    set({ explorer: { ...ex, folders, place, lines } });
+  },
+  removeObjects: (keys, folders = []) => {
+    putBack();
+    const of = (kind: string) => new Set(keys.filter((k) => k[0] === kind).map((k) => k.slice(2)));
+    const without = <T,>(all: Record<string, T>, gone: Set<string>) => (gone.size ? Object.fromEntries(Object.entries(all).filter(([id]) => !gone.has(id))) : all);
+    const s0 = get();
+    const sts = of('s');
+    const items = of('i');
+    const spans: Record<string, Span> = {};
+    const touched: string[] = [];
+    const gone = of('c');
+    for (const sp of Object.values(s0.spans)) {
+      if (gone.has(sp.id) || sts.has(sp.a) || sts.has(sp.b)) touched.push(sp.a, sp.b);
+      else spans[sp.id] = sp;
+    }
+    const left = touched.filter((id) => !sts.has(id));
+    // the panel closes first: unsaved changes in it are put back before anything goes
+    set({ selected: null, multi: [], roadSel: null, pick: null, chainFrom: null, movingId: null, moveOrigin: null });
+    const s = get();
+    const net = sts.size || touched.length;
+    const structures = net ? reoriented(without(s.structures, sts), spans, left, s.autoOrient) : s.structures;
+    const overlays = items.size
+      ? s.overlays.flatMap((o) => {
+        const rest = o.items.filter((it) => !items.has(it.id!));
+        return rest.length === o.items.length ? [o] : rest.length ? [{ ...o, items: rest, bounds: itemsBounds(rest)! }] : [];
+      })
+      : s.overlays;
+    set({
+      ...(net ? { structures, spans, network: computeNetwork(structures, spans) } : {}),
+      roads: without(s.roads, of('r')), crossings: without(s.crossings, of('x')), zones: without(s.zones, of('z')), notes: without(s.notes, of('n')), overlays,
+      ...(folders.length ? { explorer: { ...s.explorer, folders: without(s.explorer.folders, new Set(folders)) } } : {}),
+    });
+  },
+  nameLine: (span, name) => {
+    putBack();
+    const ex = get().explorer;
+    const line = traceLines(get().structures, get().spans).find((l) => l.spans.includes(span));
+    const v = folderName(name);
+    if (!line || (lineMeta(line.spans, line.first, ex.lines).name ?? '') === v) return;
+    set({ explorer: { ...ex, lines: setLineMeta(ex.lines, line.spans, span, { name: v }) } });
+  },
+  removeOverlay: (id) => {
+    putBack();
+    set({ overlays: get().overlays.filter((o) => o.id !== id) });
+  },
   edit: null,
   history: { undo: 0, redo: 0 },
   saveEdit: () => {
@@ -729,6 +948,7 @@ export const useStore = create<State>()((set, get) => ({
       tool: t, buildDefId: t === 'build' || t === 'route' ? defId : null, voltage, movingId: null, moveOrigin: null, ghostRot: null,
       chainFrom: t === 'build' || t === 'connect' || t === 'route' ? (t === s.tool ? s.chainFrom : null) : null,
       selected: t === 'select' ? s.selected : null,
+      pick: t === 'select' ? s.pick : null,
       multi: t === 'select' ? s.multi : [],
     });
   },
@@ -887,10 +1107,10 @@ export const useStore = create<State>()((set, get) => ({
 
   clearAll: () => {
     setActiveGround([]);
-    set({ structures: {}, spans: {}, roads: {}, crossings: {}, zones: {}, ground: [], notes: {}, roadSel: null, network: computeNetwork({}, {}), selected: null, multi: [], chainFrom: null, movingId: null });
+    set({ structures: {}, spans: {}, roads: {}, crossings: {}, zones: {}, ground: [], notes: {}, roadSel: null, pick: null, network: computeNetwork({}, {}), selected: null, multi: [], chainFrom: null, movingId: null });
   },
 
-  exportSave: () => JSON.stringify({ version: 1, structures: get().structures, spans: get().spans, roads: get().roads, crs: get().crs, design: get().design, crossings: get().crossings, sheet: get().sheet, zones: get().zones, ground: get().ground, notes: get().notes }, null, 1),
+  exportSave: () => JSON.stringify({ version: 1, structures: get().structures, spans: get().spans, roads: get().roads, crs: get().crs, design: get().design, crossings: get().crossings, sheet: get().sheet, zones: get().zones, ground: get().ground, notes: get().notes, explorer: get().explorer, treeOpen: get().treeOpen }, null, 1),
 
   importSave: (json) => {
     try {
@@ -899,7 +1119,7 @@ export const useStore = create<State>()((set, get) => ({
       // an open panel edit belongs to the old structures: closing it later must not put them back
       set({
         ...d, network: computeNetwork(d.structures, d.spans), selected: null, multi: [], edit: null, alignUndo: null,
-        chainFrom: null, roadSel: null, movingId: null, moveOrigin: null,
+        chainFrom: null, roadSel: null, pick: null, movingId: null, moveOrigin: null,
       });
       return true;
     } catch {
@@ -918,7 +1138,7 @@ function saveNow() {
   saveTimer = undefined;
   const s = useStore.getState();
   // unsaved info-panel edits are not written: closing the app discards them too
-  const saved = writeJson(projectKey(s.projectId), { version: 1, structures: committed(s), spans: s.spans, roads: s.roads, crs: s.crs, design: s.design, crossings: s.crossings, sheet: s.sheet, zones: s.zones, ground: s.ground, notes: s.notes });
+  const saved = writeJson(projectKey(s.projectId), { version: 1, structures: committed(s), spans: s.spans, roads: s.roads, crs: s.crs, design: s.design, crossings: s.crossings, sheet: s.sheet, zones: s.zones, ground: s.ground, notes: s.notes, explorer: s.explorer, treeOpen: s.treeOpen });
   const projects = s.projects.map((p) => (p.id === s.projectId ? { ...p, updated: Date.now() } : p));
   useStore.setState({ projects, saveFailed: !saved });
   writeJson(PROJECTS_KEY, { current: s.projectId, list: projects });
@@ -929,7 +1149,7 @@ function flushSave() {
   if (saveTimer !== undefined) saveNow();
 }
 
-function switchTo(id: string, projects: ProjectMeta[], data: NetData) {
+function switchTo(id: string, projects: ProjectMeta[], data: Saved) {
   window.clearTimeout(saveTimer);
   saveTimer = undefined;
   switching = true;
@@ -938,7 +1158,7 @@ function switchTo(id: string, projects: ProjectMeta[], data: NetData) {
   activate(data);
   useStore.setState({
     projects, projectId: id, ...data, network: computeNetwork(data.structures, data.spans), overlays: loadOverlays(id),
-    selected: null, roadSel: null, multi: [], profileOf: null, edit: null, chainFrom: null, movingId: null, moveOrigin: null, tool: 'select', buildDefId: null, ghostRot: null, alignUndo: null,
+    selected: null, roadSel: null, pick: null, multi: [], profileOf: null, edit: null, chainFrom: null, movingId: null, moveOrigin: null, tool: 'select', buildDefId: null, ghostRot: null, alignUndo: null,
     history: { undo: 0, redo: 0 },
   });
   switching = false;
@@ -954,7 +1174,7 @@ let switching = false;
 
 type Snap = NetData & { overlays: Overlay[] };
 const snapOf = (s: Snap): Snap => ({
-  structures: s.structures, spans: s.spans, roads: s.roads, overlays: s.overlays, crs: s.crs, design: s.design, crossings: s.crossings, sheet: s.sheet, zones: s.zones, ground: s.ground, notes: s.notes,
+  structures: s.structures, spans: s.spans, roads: s.roads, overlays: s.overlays, crs: s.crs, design: s.design, crossings: s.crossings, sheet: s.sheet, zones: s.zones, ground: s.ground, notes: s.notes, explorer: s.explorer,
 });
 const past: Snap[] = [];
 const future: Snap[] = [];
@@ -963,6 +1183,14 @@ let quiet = false;
 let lastPush = 0;
 
 /** Run a store change that must not be recorded as an undo step. */
+/** The explorer changes the project while a structure is on the move: the move ends first, where it began. */
+function putBack() {
+  const s = useStore.getState();
+  if (!s.movingId) return;
+  if (s.moveOrigin) s.patchStructure(s.movingId, s.moveOrigin, true);
+  useStore.setState({ movingId: null, moveOrigin: null });
+}
+
 function silently(fn: () => void) {
   const q = quiet;
   quiet = true;
@@ -1011,15 +1239,26 @@ function restore(snap: Snap) {
   const sel = s.selected;
   const selOk = !sel || (sel.kind === 'structure' ? !!snap.structures[sel.id] : !!snap.spans[sel.id]);
   activate(snap);
+  // changes in the open panel that this step did not touch are still unsaved
+  const base = { ...snap.structures };
+  let kept = false;
+  if (s.edit) {
+    for (const id of changedIds(s.edit.base, s.structures)) {
+      const was = s.edit.base[id];
+      if (!base[id] || DIRTY_FIELDS.some((f) => base[id][f] !== s.structures[id][f])) continue;
+      base[id] = { ...base[id], ...Object.fromEntries(EDIT_FIELDS.map((f) => [f, was[f]])) };
+      kept = true;
+    }
+  }
   silently(() =>
     useStore.setState({
-      design: snap.design, crossings: snap.crossings, sheet: snap.sheet, zones: snap.zones, ground: snap.ground, notes: snap.notes,
+      design: snap.design, crossings: snap.crossings, sheet: snap.sheet, zones: snap.zones, ground: snap.ground, notes: snap.notes, explorer: snap.explorer,
       structures: snap.structures, spans: snap.spans, network: computeNetwork(snap.structures, snap.spans),
       roads: snap.roads, overlays: snap.overlays, crs: snap.crs, roadSel: s.roadSel && snap.roads[s.roadSel] ? s.roadSel : null,
       selected: selOk ? sel : null, multi: s.multi.filter((id) => snap.structures[id]),
       movingId: null, moveOrigin: null, chainFrom: s.chainFrom && snap.structures[s.chainFrom] ? s.chainFrom : null,
-      // the panel shows the restored state as saved
-      edit: s.edit && snap.structures[s.edit.id] ? { id: s.edit.id, base: snap.structures, hist: past.length } : null,
+      // otherwise the panel shows the restored state as saved
+      edit: s.edit && snap.structures[s.edit.id] ? { id: s.edit.id, base, hist: kept ? Math.min(s.edit.hist ?? past.length, past.length) : past.length } : null,
       alignUndo: null,
     }),
   );
@@ -1029,6 +1268,7 @@ function restore(snap: Snap) {
 export function undo(): boolean {
   const s = useStore.getState();
   if (!past.length || s.movingId) return false;
+  lastPush = 0; // what is done next is a step of its own
   future.push(snapOf(s));
   restore(past.pop()!);
   return true;
@@ -1037,6 +1277,7 @@ export function undo(): boolean {
 export function redo(): boolean {
   const s = useStore.getState();
   if (!future.length || s.movingId) return false;
+  lastPush = 0;
   past.push(snapOf(s));
   restore(future.pop()!);
   return true;
@@ -1059,7 +1300,7 @@ useStore.subscribe((s, p) => {
   }
   if (s.movingId) return; // mid-drag
   if (s.structures === p.structures && s.spans === p.spans && s.roads === p.roads && s.overlays === p.overlays && s.crs === p.crs
-    && s.design === p.design && s.crossings === p.crossings && s.sheet === p.sheet && s.zones === p.zones && s.ground === p.ground && s.notes === p.notes) return;
+    && s.design === p.design && s.crossings === p.crossings && s.sheet === p.sheet && s.zones === p.zones && s.ground === p.ground && s.notes === p.notes && s.explorer === p.explorer) return;
   if (performance.now() - lastPush < 250) { lastPush = performance.now(); return; } // same action
   pushStep(snapOf(p));
 });
@@ -1088,6 +1329,53 @@ useStore.subscribe((s, p) => {
   if (shown && !cur.edit && cur.structures[shown]) useStore.setState({ edit: { id: shown, base: cur.structures, hist: past.length } });
 });
 
+// one thing is selected at a time: a structure, span or road picked anywhere takes over
+useStore.subscribe((s, p) => {
+  const struct = s.selected && s.selected !== p.selected;
+  const road = s.roadSel && s.roadSel !== p.roadSel;
+  if ((struct || road) && s.pick && s.pick === p.pick) useStore.setState({ pick: null });
+  if (struct && s.roadSel && s.roadSel === p.roadSel) useStore.setState({ roadSel: null });
+  if (road && s.selected && s.selected === p.selected) useStore.setState({ selected: null, multi: [] });
+});
+// what was selected may be gone: deleted in a window of its own, or by undo
+useStore.subscribe((s, p) => {
+  if (!s.pick || (s.crossings === p.crossings && s.zones === p.zones && s.notes === p.notes && s.overlays === p.overlays && s.spans === p.spans && s.explorer === p.explorer)) return;
+  const [kind, id] = splitKey(s.pick);
+  if (kind === 'l' && s.spans[id] && (s.spans !== p.spans || s.explorer !== p.explorer)) {
+    // the line may go by another span now: joined to another line, or named
+    const line = traceLines(s.structures, s.spans).find((l) => l.spans.includes(id));
+    const at = line && lineMeta(line.spans, line.first, s.explorer.lines).at;
+    if (at && at !== id) useStore.setState({ pick: keyOf('l', at) });
+    return;
+  }
+  const there = kind === 'x' ? s.crossings[id] : kind === 'z' ? s.zones[id] : kind === 'n' ? s.notes[id] : kind === 'l' ? s.spans[id] : kind === 'f' ? s.explorer.folders[id]
+    : kind === 'o' ? s.overlays.some((o) => o.id === id && o.items.some((it) => !s.explorer.folders[s.explorer.place[keyOf('i', it.id!)]])) : kind === 'i' ? s.overlays.some((o) => o.items.some((it) => it.id === id)) : true;
+  if (!there) useStore.setState({ pick: null });
+});
+
+// A line's name and folder are kept under one of its spans. When that span goes, they pass to
+// the nearest span left of the same line (part of the same change, not a step of their own).
+useStore.subscribe((s, p) => {
+  if (switching || s.spans === p.spans) return;
+  const gone = Object.keys(s.explorer.lines).filter((id) => !s.spans[id]);
+  if (!gone.length) return;
+  let lines = s.explorer.lines;
+  const before = traceLines(p.structures, p.spans);
+  for (const id of gone) {
+    const line = before.find((l) => l.spans.includes(id));
+    const own = line?.spans ?? [];
+    // only what the line shows is passed on
+    const meta = lineMeta(own, line?.first ?? id, lines);
+    const at = own.indexOf(id);
+    const left = own.filter((q) => s.spans[q]).sort((a, b) => Math.abs(own.indexOf(a) - at) - Math.abs(own.indexOf(b) - at))[0];
+    if (left && meta.nameAt === id) lines = setLineMeta(lines, own, left, { name: meta.name });
+    if (left && meta.folderAt === id) lines = setLineMeta(lines, own, left, { folder: meta.folder });
+    const { [id]: _gone, ...rest } = lines;
+    lines = rest;
+  }
+  silently(() => useStore.setState({ explorer: { ...s.explorer, lines } }));
+});
+
 useStore.subscribe((s, p) => {
   if (s.selected !== p.selected && s.multi === p.multi && s.multi.length) useStore.setState({ multi: [] });
   if (s.structures !== p.structures && s.multi.some((id) => !s.structures[id])) useStore.setState({ multi: s.multi.filter((id) => s.structures[id]) });
@@ -1095,7 +1383,7 @@ useStore.subscribe((s, p) => {
 
 useStore.subscribe((s, p) => {
   if (switching || (s.structures === p.structures && s.spans === p.spans && s.roads === p.roads && s.crs === p.crs
-    && s.design === p.design && s.crossings === p.crossings && s.sheet === p.sheet && s.zones === p.zones && s.ground === p.ground && s.notes === p.notes)) return;
+    && s.design === p.design && s.crossings === p.crossings && s.sheet === p.sheet && s.zones === p.zones && s.ground === p.ground && s.notes === p.notes && s.explorer === p.explorer && s.treeOpen === p.treeOpen)) return;
   window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(saveNow, 600);
 });

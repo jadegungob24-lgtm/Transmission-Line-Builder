@@ -2,6 +2,7 @@ import maplibregl, { GeoJSONSource, Map as MLMap, MapMouseEvent } from 'maplibre
 import { create } from 'zustand';
 import { LL } from '../core/geo';
 import { fmtRoadLen, ROAD_STYLE, ROAD_WIDTH, pathLengthM, roadId } from '../core/roads';
+import { keyOf } from '../core/explorer';
 import { roadPath, roadTag, structureTag, useHud, useStore } from '../core/store';
 import type { Road, RoadClass, RoadPt } from '../core/types';
 import { runtime } from './runtime';
@@ -101,7 +102,7 @@ export class RoadTools {
       if (s.tool !== p.tool) {
         if (p.tool === 'road') this.finish();
         this.cursor = null;
-        if (s.tool !== 'road' && s.roadSel) useStore.setState({ roadSel: null });
+        if (p.tool === 'road' && s.roadSel) useStore.setState({ roadSel: null });
       }
       if (s.roads !== p.roads || s.roadSel !== p.roadSel || s.tool !== p.tool || s.structures !== p.structures || s.roadVis !== p.roadVis) this.redraw();
     });
@@ -174,7 +175,9 @@ export class RoadTools {
     if (hit?.kind === 'structure') return hit.id;
     let best: string | null = null;
     let bd = 14;
-    for (const st of Object.values(useStore.getState().structures)) {
+    const { structures, explorer: { hidden } } = useStore.getState();
+    for (const st of Object.values(structures)) {
+      if (hidden[keyOf('s', st.id)]) continue;
       const q = this.map.project([st.lng, st.lat]);
       const d = Math.hypot(q.x - px.x, q.y - px.y);
       if (d < bd) { bd = d; best = st.id; }
@@ -197,6 +200,13 @@ export class RoadTools {
       }
     }
     return best;
+  }
+
+  /** The drawn road under a screen point, whatever the tilt of the map (for the Select tool). */
+  drawnAt(px: { x: number; y: number }): string | null {
+    const r = 6;
+    const hit = this.map.queryRenderedFeatures([[px.x - r, px.y - r], [px.x + r, px.y + r]], { layers: ['roads-casing'] })[0];
+    return (hit?.properties.id as string | undefined) ?? null;
   }
 
   private metresPerPixel() {
@@ -382,7 +392,7 @@ export class RoadTools {
       const st = ROAD_STYLE[r.cls];
       feats.push({
         type: 'Feature',
-        properties: { c: st.color, dash: st.dash, w: r.widthM, mn: st.minPx, sel: r.id === s.roadSel },
+        properties: { id: r.id, c: st.color, dash: st.dash, w: r.widthM, mn: st.minPx, sel: r.id === s.roadSel },
         geometry: { type: 'LineString', coordinates: roadPath(r, s.structures).map(ll) },
       });
     }

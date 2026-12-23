@@ -109,6 +109,8 @@ useStore.subscribe((s, p) => {
   // tools that work on the map bring the map back
   if (s.tool !== 'select' && (s.tool !== p.tool || (s.buildDefId && s.buildDefId !== p.buildDefId))) showMap();
   if (s.profileOf && s.profileOf !== p.profileOf) openPanel('profile');
-  // on a small screen the properties slide in when something is picked, and away after
-  if (isNarrow() && s.selected !== p.selected) setLayout({ right: s.selected != null, ...(s.selected ? { left: false } : {}) });
+  // on a small screen the properties slide in when something is picked on the map, and away after;
+  // picked in the Project Explorer, that list stays open
+  const on = s.selected ?? s.roadSel ?? s.pick;
+  if (isNarrow() && on !== (p.selected ?? p.roadSel ?? p.pick) && s.tool !== 'road' && !useLayout.getState().left) setLayout({ right: on != null });
 });

@@ -11,7 +11,7 @@ new Function('module', buildSync({
   `, resolveDir: process.cwd() },
   bundle: true, platform: 'node', format: 'cjs', write: false,
 }).outputFiles[0].text)(m);
-const { makeCatenary, catSag, maxSag, layoutSpan, attachmentTotal, loadSpans, withoutWeights, checkLimits } = m.exports;
+const { makeCatenary, catSag, maxSag, layoutSpan, attachmentTotal, loadSpans, withoutWeights, checkLimits, overWeight } = m.exports;
 const tower = (id, lng, elev) => ({ id, lng, lat:14, elev, defId:'dc-suspension', voltage:'v230', rotation:90 });
 const structures = { a:tower('a',121,30), b:tower('b',121.002,0), c:tower('c',121.005,0) };
 const link = (a,b) => ({ id:a+b, a, b, voltage:'v230', slotsA:[], slotsB:[], hotC:1500, hotGwC:1800 });
@@ -86,4 +86,15 @@ test('check limits on other attachments even when the summary passes', () => {
   const warnings = checkLimits(l,{wind:110,weight:100},'hot');
   assert.equal(warnings.length,2);
   assert.ok(warnings.every(q=>q.text.includes('C2 P2')));
+});
+test('a weight span over its limit is marked only where the limit applies', () => {
+  const type = { weight:100, weightGw:50 };
+  assert.equal(overWeight(101,'hot','cond',type,'both'),true);
+  assert.equal(overWeight(100,'hot','cond',type,'both'),false);
+  assert.equal(overWeight(60,'cold','gw',type,'both'),true);
+  assert.equal(overWeight(60,'cold','cond',type,'both'),false);
+  assert.equal(overWeight(101,'windy','cond',type,'both'),false);
+  assert.equal(overWeight(101,'cold','cond',type,'hot'),false);
+  assert.equal(overWeight(null,'hot','cond',type,'both'),false);
+  assert.equal(overWeight(101,'hot','cond',null,'both'),false);
 });

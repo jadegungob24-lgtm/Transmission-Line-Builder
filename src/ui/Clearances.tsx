@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { RefTable, SourceId, SOURCES, Source, STANDARDS, StandardId } from '../catalog/clearances';
 import { VOLTAGES, VoltageId } from '../catalog/voltages';
-import { clearanceTarget, LAND_USE_LABEL, LAND_USES, useClearance } from '../core/lineDesign';
+import { clearanceTarget, gapNeed, LAND_USE_LABEL, LAND_USES, useClearance } from '../core/lineDesign';
 import { useStore } from '../core/store';
 import { setLayout } from './layout';
 import { Modal } from './Modal';
@@ -37,6 +37,10 @@ export function Clearances() {
     { name: 'General', cells: ids.map((v) => clearanceTarget(v)) },
     ...LAND_USES.map((u) => ({ name: LAND_USE_LABEL[u], cells: ids.map((v) => useClearance(v, u)) })).filter((r) => r.cells.some((c) => c != null)),
   ];
+  const gaps = [
+    ...ids.map((q) => ({ name: VOLTAGES[q].label, other: { kv: VOLTAGES[q].kv, gw: false, comm: false } })),
+    { name: 'Shield wire or OPGW', other: { kv: 0, gw: true, comm: false } }, { name: 'Communication line', other: { kv: 0, gw: false, comm: true } },
+  ].map((r) => ({ name: r.name, cells: ids.map((v) => gapNeed({ kv: VOLTAGES[v].kv, gw: false }, r.other)?.m ?? null) }));
   const row = [
     { name: 'Total width', cells: ids.map((v) => VOLTAGES[v].rowHalfWidthM * 2) },
     { name: 'Each side of the centerline', cells: ids.map((v) => VOLTAGES[v].rowHalfWidthM) },
@@ -67,8 +71,9 @@ export function Clearances() {
         <section>
           <h4>This project checks with</h4>
           <Table corner="Ground clearance" cols={cols} rows={project} label="Ground clearance this project checks with" />
+          <Table corner="Gap to a crossing line" cols={cols} rows={gaps} label="Gap to crossing lines this project checks with" />
           <p className="small">From: {standard ? `${STANDARDS[standard].label}, chosen in Line settings` : 'this project\'s own values. They can be lower than the standards above'}.</p>
-          <p className="muted small">Change this in Line settings, in the Plan and profile view. General is for ground without a marked land use; a dash uses it too.</p>
+          <p className="muted small">Change this in Line settings, in the Plan and profile view. General is for ground without a marked land use; a dash uses it too. In the crossing gaps, a dash is not checked.</p>
         </section>
         <section>
           <h4>Documents</h4>

@@ -5,7 +5,7 @@ import { traceLines } from '../network/lines';
 import { ExplorerData, keyOf, lineMeta } from './explorer';
 import type { OverlayItem } from './kmlImport';
 import { itemsBounds } from './kmlImport';
-import { Crossing, LAND_USE_LABEL, Zone } from './lineDesign';
+import { Crossing, crossingName, LAND_USE_LABEL, Zone } from './lineDesign';
 import { ROAD_STYLE } from './roads';
 import { roadPath, roadTag, structureTag, useStore } from './store';
 import type { Overlay, Road, RoadClass, Span, Structure } from './types';
@@ -118,7 +118,7 @@ export function buildTree(p: TreeSource): Tree {
     put(leaf(keyOf('r', r.id), 'road', roadTag(r), !r.hidden && p.roadVis[r.cls], { info: ROAD_STYLE[r.cls].label, color: ROAD_STYLE[r.cls].color }), roads);
   }
   const crossings = group('crossings', 'Line crossings');
-  for (const c of Object.values(p.crossings)) put(leaf(keyOf('x', c.id), 'crossing', c.note || `${c.kv} kV line`, !ex.hidden[keyOf('x', c.id)], { info: c.note ? `${c.kv} kV` : undefined }), crossings);
+  for (const c of Object.values(p.crossings)) put(leaf(keyOf('x', c.id), 'crossing', c.note || crossingName(c), !ex.hidden[keyOf('x', c.id)], { info: c.note ? (c.comm ? 'Communication' : `${c.kv} kV`) : undefined }), crossings);
   const zones = group('zones', 'Land use');
   for (const z of Object.values(p.zones)) put(leaf(keyOf('z', z.id), 'zone', z.note || LAND_USE_LABEL[z.use], true, { info: z.note ? LAND_USE_LABEL[z.use] : undefined }), zones);
   const notes = group('notes', 'Trees, roads and notes');

@@ -1,15 +1,16 @@
 import { VOLTAGES } from '../../catalog/voltages';
-import { clearanceTarget, LAND_USE_LABEL, LAND_USES, LineDesign, TowerType, useClearance, WireConstants } from '../../core/lineDesign';
+import { clearanceTarget, crossingName, gapNeed, LAND_USE_LABEL, LAND_USES, LineDesign, TowerType, useClearance, WireConstants } from '../../core/lineDesign';
 import { sagConstants, SagWire } from '../../core/sagTension';
 import { STANDARDS } from '../../catalog/clearances';
 import { chainage, Profile } from '../../network/profile';
+import type { PlacedCrossing } from '../profile/draw';
 import { zoneRuns } from '../profile/zones';
 
 // The side tables a sheet writes by itself from the values set in the project, used
 // only where the engineer has not typed a table.
 
 /** The clearances this line is checked with. */
-export function clearanceRows(profile: Profile, { crossMin, standard }: Pick<LineDesign, 'crossMin' | 'standard'>): string[][] {
+export function clearanceRows(profile: Profile, { crossMin, standard }: Pick<LineDesign, 'crossMin' | 'standard'>, crossings: PlacedCrossing[] = []): string[][] {
   const volts = [...new Set(profile.spans.map((s) => s.voltage))];
   // a standard has a value for every land use: only the ones along this line are printed
   const along = new Set(profile.spans.flatMap((s) => s.zones.map((z) => z.use)));
@@ -21,16 +22,31 @@ export function clearanceRows(profile: Profile, { crossMin, standard }: Pick<Lin
       ...uses.flatMap((u) => { const c = useClearance(v, u); return c == null ? [] : [[`${LAND_USE_LABEL[u]}${by}`, `${c} m`]]; }),
     ];
   });
-  if (standard) rows.unshift(['Ground clearance from', STANDARDS[standard].label]);
+  if (standard) rows.unshift(['Clearances from', STANDARDS[standard].label]);
   // zones that keep a clearance of their own
   const usual = new Map(profile.spans.flatMap((s) => s.zones.map((z) => [z.id, useClearance(s.voltage, z.use) ?? clearanceTarget(s.voltage)] as const)));
   for (const z of zoneRuns(profile, 1)) {
     if (z.need !== usual.get(z.id)) rows.push([`${LAND_USE_LABEL[z.use]}, ${chainage(z.x0)} to ${chainage(z.x1)}`, `${z.need} m`]);
   }
+  // crossings that keep a minimum of their own
+  const own = crossings.filter((c) => c.manual && c.min != null && c.minBy === 'own' && (standard || c.min !== gapNeed({ kv: VOLTAGES[profile.spans.find((s) => s.id === c.span)!.voltage].kv, gw: false }, { kv: c.kv, comm: c.comm, gw: false })?.m));
+  const ownRows = own.map((c) => [`Minimum gap to the ${c.comm ? 'communication line' : crossingName(c)} at ${chainage(c.x)}`, `${c.min} m`]);
+  if (standard) {
+    // by both voltages: only the lines this one crosses are printed
+    const seen = new Set<string>();
+    for (const c of [...crossings].sort((a, b) => a.kv - b.kv)) {
+      const v = profile.spans.find((s) => s.id === c.span)?.voltage;
+      if (!v || own.includes(c)) continue;
+      const name = `Minimum gap, ${volts.length > 1 ? `${VOLTAGES[v].label} ` : ''}conductors to a ${c.comm ? 'communication line' : crossingName(c)}`;
+      if (!seen.has(name)) rows.push([name, `${gapNeed({ kv: VOLTAGES[v].kv, gw: false }, { kv: c.kv, comm: c.comm, gw: false })!.m} m`]);
+      seen.add(name);
+    }
+    return [...rows, ...ownRows];
+  }
   for (const [kv, m] of Object.entries(crossMin).sort(([a], [b]) => Number(a) - Number(b))) {
     if (m > 0) rows.push([`Minimum gap to a ${kv} kV line`, `${m} m`]);
   }
-  return rows;
+  return [...rows, ...ownRows];
 }
 
 /** The voltages of a line that have a sag design, each with the ending its rows need to be told apart. */

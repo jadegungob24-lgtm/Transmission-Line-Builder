@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import logo from '../../assets/logo.png';
 import { useStore } from '../../core/store';
 import type { Span, Structure } from '../../core/types';
 import type { Profile } from '../../network/profile';
@@ -7,8 +8,9 @@ import { hotValues } from '../profile/at';
 import type { PlacedCrossing } from '../profile/draw';
 import { planSheets } from './plan';
 import { SheetDetails } from './SheetDetails';
-import { loadCad, readSheet, saveFile, sheetsFile } from './sheetsDwg';
-import { SheetProps, SheetSvg } from './SheetSvg';
+import { LOGO_ERROR, LOGO_TYPES, smallLogo } from './logo';
+import { loadCad, readLogos, readSheet, saveFile, sheetsFile } from './sheetsDwg';
+import { LOGO_SPACE, SheetProps, SheetSvg } from './SheetSvg';
 import './sheets.css';
 
 // The line profile cut into numbered A3 sheets: previews on screen, and the same
@@ -50,6 +52,8 @@ export function SheetsView({ profile, structures, spans, crossings }: { profile:
   const [cad, setCad] = useState<Drawing | null>(null);
   const [cadStep, setCadStep] = useState(0);
   const [cadFailed, setCadFailed] = useState(false);
+  const [logoError, setLogoError] = useState(false);
+  const logoFile = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const drawing: Drawing = { plan, info, crs, design, hot: hotValues(profile, spans), profile, structures, spans, crossings };
   const n = plan.sheets.length;
@@ -57,6 +61,16 @@ export function SheetsView({ profile, structures, spans, crossings }: { profile:
   const print = () => { setMissing(0); setJob(drawing); };
   const done = useCallback(() => setJob(null), []);
   const download = () => { setCadFailed(false); setCadStep(0); setCad(drawing); };
+  const pickLogo = async (f?: File) => {
+    if (!f) return;
+    try {
+      setSheet({ clientLogo: await smallLogo(f) });
+      setLogoError(false);
+    } catch {
+      setLogoError(true);
+    }
+  };
+  const askLogo = useCallback(() => logoFile.current?.click(), []);
   const cadDone = useCallback((ok: boolean) => { setCad(null); setCadFailed(!ok); }, []);
   return (
     <div className="sheets">
@@ -66,18 +80,20 @@ export function SheetsView({ profile, structures, spans, crossings }: { profile:
         <ScaleSelect label="Vertical" value={scaleV} fit={scaleV ? 'Fit' : `Fit (${ratio(plan.scaleV)})`} list={V_SCALES} onChange={(v) => setSheet({ scaleV: v })} />
         <button className="btn" onClick={() => setDetails(true)}>Sheet details</button>
         <button className="btn sheet-print-btn" disabled={!!job || !!cad} onClick={print} title="In the print window, choose a printer or Save as PDF">{job ? 'Preparing sheets…' : 'Print or save as PDF'}</button>
-        <button className="btn" disabled={!!job || !!cad} onClick={download} title="All sheets as one AutoCAD drawing (.dwg), side by side, 1 unit = 1 mm on paper. The satellite picture and logos are left out.">
+        <button className="btn" disabled={!!job || !!cad} onClick={download} title="All sheets as one AutoCAD drawing (.dwg), side by side, 1 unit = 1 mm on paper. The satellite picture is left out.">
           {!cad ? 'Download DWG' : cadStep < n ? `Drawing sheet ${cadStep + 1} of ${n}…` : 'Writing DWG…'}
         </button>
         <span className="sheet-warn" role="status">
           {plan.tooTall && <span>The line is too high for this vertical scale, so the top is cut off. Choose Fit.</span>}
           {missing > 0 && <span>The satellite picture did not load on {missing} sheet{missing === 1 ? '' : 's'}. Check the internet connection and print again.</span>}
+          {logoError && <span>{LOGO_ERROR}</span>}
           {cadFailed && <span>The DWG could not be made. Please try again.</span>}
         </span>
       </div>
       <div className="sheet-list" ref={list}>
-        {plan.sheets.map((_, i) => <Preview key={i} i={i} root={list} drawing={drawing} />)}
+        {plan.sheets.map((_, i) => <Preview key={i} i={i} root={list} drawing={drawing} onLogo={askLogo} />)}
       </div>
+      <input ref={logoFile} type="file" accept={LOGO_TYPES} aria-label="Client logo file" hidden onChange={(e) => { void pickLogo(e.target.files?.[0]); e.target.value = ''; }} />
       {details && <SheetDetails onClose={() => setDetails(false)} />}
       {job && <PrintJob drawing={job} onMissing={setMissing} onDone={done} />}
       {cad && <DwgJob drawing={cad} onStep={setCadStep} onDone={cadDone} />}
@@ -85,8 +101,11 @@ export function SheetsView({ profile, structures, spans, crossings }: { profile:
   );
 }
 
+const share = (n: number, of: number) => `${(n / of) * 100}%`;
+const LOGO_AT = { left: share(LOGO_SPACE.x, 420), top: share(LOGO_SPACE.y, 297), width: share(LOGO_SPACE.w, 420), height: share(LOGO_SPACE.h, 297) };
+
 /** One sheet on screen, drawn only while it is near the visible part of the list. */
-function Preview({ i, root, drawing }: { i: number; root: React.RefObject<HTMLDivElement>; drawing: Drawing }) {
+function Preview({ i, root, drawing, onLogo }: { i: number; root: React.RefObject<HTMLDivElement>; drawing: Drawing; onLogo: () => void }) {
   const box = useRef<HTMLElement>(null);
   const [near, setNear] = useState(false);
   useEffect(() => {
@@ -97,7 +116,15 @@ function Preview({ i, root, drawing }: { i: number; root: React.RefObject<HTMLDi
   const s = drawing.plan.sheets[i];
   return (
     <figure className="sheet-card" ref={box}>
-      <div className="sheet-paper">{near && <SheetSvg i={i} {...drawing} />}</div>
+      <div className="sheet-paper">
+        {near && <SheetSvg i={i} {...drawing} />}
+        {/* only on screen: the printed sheet and the DWG are drawn apart from this */}
+        {near && (
+          <button className={drawing.info.clientLogo ? 'sheet-logo-spot has' : 'sheet-logo-spot'} style={LOGO_AT} onClick={onLogo} title={drawing.info.clientLogo ? 'Change the client logo (PNG or JPG)' : 'Add the client logo (PNG or JPG)'}>
+            <span>{drawing.info.clientLogo ? 'Change logo' : 'Add logo'}</span>
+          </button>
+        )}
+      </div>
       <figcaption>Sheet {i + 1} of {drawing.plan.sheets.length} · station {Math.round(s.x0)} to {Math.round(s.x1)} m</figcaption>
     </figure>
   );
@@ -171,6 +198,7 @@ function DwgJob({ drawing, onStep, onDone }: { drawing: Drawing; onStep: (n: num
   const n = drawing.plan.sheets.length;
   const box = useRef<HTMLDivElement>(null);
   const parts = useRef<ReturnType<typeof readSheet>[]>([]);
+  const logos = useRef<Awaited<ReturnType<typeof readLogos>>>(new Map());
   /** The sheet being drawn; none until the CAD library is here. */
   const [i, setI] = useState(-1);
 
@@ -179,10 +207,11 @@ function DwgJob({ drawing, onStep, onDone }: { drawing: Drawing; onStep: (n: num
     void (async () => {
       try {
         const cad = await loadCad();
+        if (i < 0) logos.current = await readLogos([logo, drawing.info.clientLogo].filter(Boolean));
         // a sheet stays too short a time for its satellite picture to be asked for
         await breathe();
         if (!live) return;
-        if (i >= 0 && i < n) parts.current[i] = readSheet(cad, box.current!.querySelector('svg')!);
+        if (i >= 0 && i < n) parts.current[i] = readSheet(cad, box.current!.querySelector('svg')!, logos.current);
         if (i < n) { onStep(i + 1); setI(i + 1); return; }
         const file = await sheetsFile(cad, parts.current);
         if (!live) return;

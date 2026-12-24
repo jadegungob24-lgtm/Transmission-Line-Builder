@@ -84,6 +84,7 @@ src/
   network/loadSpans.ts      wind and weight spans, checked against the tower types
   core/sagTension.ts        catenary constants from wire data and one known tension (network/sections.ts: per section)
   network/lineNotes.ts      trees, buildings, roads, rivers and underground parts along a line
+  core/trace.ts             a logo as coloured shapes for the DWG
   core/svgToDwg.ts          the A3 sheets as a DWG, made from the same drawing that is printed
   core/surveyGround.ts      surveyed ground levels, used in place of the terrain model near a line
   core/surveyImport.ts      survey import from Excel / CSV (files read by core/tableRead.ts)
@@ -253,7 +254,8 @@ and line angle. Under the profile runs a satellite map strip, or a straightened 
 with deflection angles and span lengths. Hover for elevations and clearance while a live
 marker follows the same place on the map. The drawing can also be laid out on A3 sheets
 with a title block, printed to PDF from the browser or downloaded as a DWG on PLS-CADD's
-layer names (without the satellite picture).
+layer names (without the satellite picture). Click the logo space in the title block to add
+the client's logo; the DWG holds both logos as filled shapes, so no picture file goes with it.
 
 **Line settings:** the values from your sag-tension design, saved with the project:
 catenary constants of the conductor and OPGW, the ground clearance to keep, and the

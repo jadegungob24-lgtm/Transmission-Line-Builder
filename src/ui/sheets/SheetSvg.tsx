@@ -269,7 +269,7 @@ function Legend({ y, hot, uses, kinds, close }: { y: number; hot: boolean } & Us
 
 const T = { y: 267.5, h: 23.5 };
 /** Left edges of the cells, and the right edge of the last one. */
-const CELLS = [62, 84, 70, 74, 66, 52].reduce((a, w) => [...a, a[a.length - 1] + w], [6]);
+const CELLS = [64, 90, 90, 60, 40, 64].reduce((a, w) => [...a, a[a.length - 1] + w], [6]);
 
 /** Height of the capitals of the small titles and the revisions (mm). */
 const CAP = 1.79;
@@ -296,42 +296,58 @@ function Fit({ t, x, y, w, h, cap, mid }: { t: string; x: number; y: number; w: 
   return <>{lines.map((l, i) => l && <IsoLine key={i} t={l} x={mid ? x + w / 2 : x} y={top + i * LEAD * cap} cap={cap} mid={mid} />)}</>;
 }
 
+/** A name with its address right under it, as one block in the middle of the space. */
+function NameBlock({ name, address, x, y, w, h, cap }: { name: string; address: string; x: number; y: number; w: number; h: number; cap: number }) {
+  // a long name is written smaller before it takes a second line
+  let top = cap;
+  while (top > CAP && isoWidth(name, isoSize(top)) > w) top *= 0.97;
+  const lay = (k: number) => ([[name, top * k], [address, CAP * k]] as const).flatMap(([t, c]) => (t.trim() ? wrap(t, w, isoSize(c), false, isoWidth).map((l) => ({ l, c })) : []));
+  const words = `${name} ${address}`.split(/\s+/);
+  let k = 1;
+  let lines = lay(k);
+  // the last line needs room below it only for the letters that hang down
+  const high = () => lines.reduce((s, q) => s + q.c * LEAD, 0) - (lines.length ? lines[lines.length - 1].c * (LEAD - 1 - ISO_DROP / ISO_CAPS) : 0);
+  while ((high() > h || (top * k > 1 && Math.max(...words.map((s) => isoWidth(s, isoSize(CAP * k)))) > w)) && k > 0.1) { k *= 0.97; lines = lay(k); }
+  let at = y + (h - high()) / 2;
+  return <>{lines.map(({ l, c }, i) => { const base = at + c; at += c * LEAD; return l && <IsoLine key={i} t={l} x={x} y={base} cap={c} />; })}</>;
+}
+
 function Caption({ x, y, t }: { x: number; y: number; t: string }) {
   return <IsoLine t={t} x={x + 1} y={y + 0.8 + CAP} cap={CAP} />;
 }
+
+/** The space for the client's logo, left of the client's name. */
+export const LOGO_SPACE = { x: CELLS[5] + 0.85, y: T.y + 3.4, w: 23.8, h: 19 };
 
 function TitleBlock({ info, no, of }: { info: SheetInfo; no: number; of: number }) {
   const [company, project, drawing, revs, sign, client] = CELLS;
   const { y, h } = T;
   const split = y + 14; // titles above, numbers below
   const rh = h / (MAX_REVISIONS + 1);
-  const revCols = [revs, revs + 10, revs + 55];
-  const named = info.client.trim() || info.clientAddress.trim();
-  const logoW = info.clientLogo ? (named ? 17 : 50) : 0;
+  const revCols = [revs, revs + 10, revs + 47.5];
   return (
     <g data-layer={CAD.title} fontFamily={`${ISO_FONT}, Arial, sans-serif`}>
       <line x1={6} x2={414} y1={y} y2={y} {...INK} strokeWidth={0.4} />
       {CELLS.slice(1, -1).map((x) => <line key={x} x1={x} x2={x} y1={y} y2={y + h} {...INK} />)}
 
-      <image href={logo} x={company + 2} y={y + 4} width={15.5} height={15.5} />
-      <Fit t={info.company} x={company + 19.5} y={y + 2} w={41} h={info.companyAddress.trim() ? 9 : 19.5} cap={2.8} />
-      <Fit t={info.companyAddress} x={company + 19.5} y={y + 12} w={41} h={9.5} cap={CAP} />
+      <image data-logo href={logo} x={company + 2} y={y + 4} width={15.5} height={15.5} />
+      <NameBlock name={info.company} address={info.companyAddress} x={company + 19.5} y={y + 1.2} w={43} h={h - 2.4} cap={2.8} />
 
       <Caption x={project} y={y} t="PROJECT TITLE" />
-      <Fit t={info.projectTitle} x={project + 2} y={y + 3.4} w={80} h={10} cap={2.8} mid />
+      <Fit t={info.projectTitle} x={project + 2} y={y + 3.4} w={86} h={10} cap={2.8} mid />
       <Caption x={project} y={split} t="PROJECT ID" />
-      <Fit t={info.projectId} x={project + 1.5} y={split + 3.2} w={29} h={5.8} cap={2.2} mid />
-      <line x1={project + 32} x2={project + 32} y1={split} y2={y + h} {...THIN} />
-      <Caption x={project + 32} y={split} t="LOCATION" />
-      <Fit t={info.location} x={project + 33.5} y={split + 3.2} w={49} h={5.8} cap={2.2} mid />
+      <Fit t={info.projectId} x={project + 1.5} y={split + 3.2} w={27} h={5.8} cap={2.2} mid />
+      <line x1={project + 30} x2={project + 30} y1={split} y2={y + h} {...THIN} />
+      <Caption x={project + 30} y={split} t="LOCATION" />
+      <Fit t={info.location} x={project + 31.5} y={split + 3.2} w={57} h={5.8} cap={2.2} mid />
 
       <Caption x={drawing} y={y} t="DRAWING TITLE" />
-      <Fit t={info.drawingTitle.trim() || 'PLAN & PROFILE'} x={drawing + 2} y={y + 3.4} w={66} h={10} cap={2.8} mid />
+      <Fit t={info.drawingTitle.trim() || 'PLAN & PROFILE'} x={drawing + 2} y={y + 3.4} w={86} h={10} cap={2.8} mid />
       <Caption x={drawing} y={split} t="DRAWING NO." />
-      <Fit t={info.drawingNo} x={drawing + 1.5} y={split + 3.2} w={45} h={5.8} cap={2.2} mid />
-      <line x1={drawing + 48} x2={drawing + 48} y1={split} y2={y + h} {...THIN} />
-      <Caption x={drawing + 48} y={split} t="SHEET" />
-      <Fit t={`${no}/${of}`} x={drawing + 49} y={split + 3.2} w={20} h={5.8} cap={2.2} mid />
+      <Fit t={info.drawingNo} x={drawing + 1.5} y={split + 3.2} w={70.7} h={5.8} cap={2.2} mid />
+      <line x1={drawing + 73.7} x2={drawing + 73.7} y1={split} y2={y + h} {...THIN} />
+      <Caption x={drawing + 73.7} y={split} t="SHEET" />
+      <Fit t={`${no}/${of}`} x={drawing + 74.7} y={split + 3.2} w={14.3} h={5.8} cap={2.2} mid />
       <line x1={project} x2={revs} y1={split} y2={split} {...THIN} />
 
       {/* the oldest revision sits on the heading, newer ones stack on top */}
@@ -342,27 +358,28 @@ function TitleBlock({ info, no, of }: { info: SheetInfo; no: number; of: number 
         return (
           <g key={i}>
             <Fit t={r.rev} x={revCols[0] + 0.7} y={top + 0.3} w={8.6} h={rh - 0.6} cap={CAP} mid />
-            <Fit t={r.text} x={revCols[1] + 1} y={top + 0.3} w={43} h={rh - 0.6} cap={CAP} mid={!i} />
-            <Fit t={r.date} x={revCols[2] + 0.7} y={top + 0.3} w={17.6} h={rh - 0.6} cap={CAP} mid />
+            <Fit t={r.text} x={revCols[1] + 1} y={top + 0.3} w={35.5} h={rh - 0.6} cap={CAP} mid={!i} />
+            <Fit t={r.date} x={revCols[2] + 0.7} y={top + 0.3} w={11.1} h={rh - 0.6} cap={CAP} mid />
           </g>
         );
       })}
 
-      {/* the space between the heading and the initials is for signing by hand */}
-      {([['PREPARED', info.prepared], ['CHECKED', info.checked], ['APPROVED', info.approved]] as const).map(([t, who], i) => (
-        <g key={t}>
-          {i > 0 && <line x1={sign + i * 22} x2={sign + i * 22} y1={y} y2={y + h} {...THIN} />}
-          <Fit t={t} x={sign + i * 22 + 1} y={y + 0.5} w={20} h={3} cap={CAP} mid />
-          <line x1={sign + i * 22} x2={sign + (i + 1) * 22} y1={y + 4} y2={y + 4} {...THIN} />
-          <line x1={sign + i * 22} x2={sign + (i + 1) * 22} y1={y + 18.5} y2={y + 18.5} {...THIN} />
-          <Fit t={who} x={sign + i * 22 + 1} y={y + 18.9} w={20} h={4.2} cap={2.2} mid />
-        </g>
-      ))}
+      {/* one row each: the title on the left, the initials on the right */}
+      <line x1={sign + 20} x2={sign + 20} y1={y} y2={y + h} {...INK} />
+      {([['PREPARED:', info.prepared], ['CHECKED:', info.checked], ['APPROVED:', info.approved]] as const).map(([t, who], i) => {
+        const top = y + (i * h) / 3;
+        return (
+          <g key={t}>
+            {i > 0 && <line x1={sign} x2={client} y1={top} y2={top} {...INK} />}
+            <Fit t={t} x={sign + 4.4} y={top + 0.5} w={15} h={h / 3 - 1} cap={CAP} />
+            <Fit t={who} x={sign + 21.1} y={top + 0.5} w={18} h={h / 3 - 1} cap={CAP} />
+          </g>
+        );
+      })}
 
       <Caption x={client} y={y} t="CLIENT" />
-      {info.clientLogo && <image href={info.clientLogo} x={client + 1} y={y + 3.5} width={logoW} height={18.5} />}
-      <Fit t={info.client} x={client + logoW + 2} y={y + 3.4} w={48.5 - logoW} h={info.clientAddress.trim() ? 9 : 19} cap={2.4} />
-      <Fit t={info.clientAddress} x={client + logoW + 2} y={y + 13} w={48.5 - logoW} h={9.5} cap={CAP} />
+      {info.clientLogo && <image data-logo href={info.clientLogo} x={LOGO_SPACE.x} y={LOGO_SPACE.y} width={LOGO_SPACE.w} height={LOGO_SPACE.h} />}
+      <NameBlock name={info.client} address={info.clientAddress} x={client + 25.8} y={y + 1.2} w={36.7} h={h - 2.4} cap={2.4} />
     </g>
   );
 }

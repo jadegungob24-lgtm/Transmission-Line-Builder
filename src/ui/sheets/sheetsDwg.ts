@@ -1,6 +1,8 @@
 import { isoWidth } from '../../core/isocpeur';
 import type { Prim, SvgTree } from '../../core/svgToDwg';
+import type { Art } from '../../core/trace';
 import { CAD } from '../profile/draw';
+import { logoArt } from './logo';
 import { DRAW } from './plan';
 
 // The drawn sheets as an AutoCAD drawing. The CAD library is large, so it is only
@@ -28,11 +30,29 @@ function measure(s: string, size: number, bold: boolean, iso = false) {
   return (ruler.measureText(s).width / 100) * size;
 }
 
+/** The logos of a drawn sheet as shapes, by their address. One that can't be read is left out. */
+export async function readLogos(urls: string[]): Promise<Map<string, Art>> {
+  const found = await Promise.all(urls.map(async (u) => [u, await logoArt(u).catch(() => null)] as const));
+  return new Map(found.filter((f): f is [string, Art] => !!f[1]));
+}
+
+/** Where the logos stand: as large as their space allows, in the middle of it. */
+function logosOf(svg: Element, arts: Map<string, Art>): Prim[] {
+  return [...svg.querySelectorAll('image[data-logo]')].flatMap((el): Prim[] => {
+    const art = arts.get(el.getAttribute('href') ?? '');
+    if (!art) return [];
+    const [x, y, w, h] = ['x', 'y', 'width', 'height'].map((k) => Number(el.getAttribute(k)));
+    const width = Math.min(w, h / art.h);
+    return [{ k: 'art', art, at: [x + (w - width) / 2, y + (h - width * art.h) / 2], width, layer: `${CAD.title} Logo` }];
+  });
+}
+
 /** The parts of one drawn sheet, with a note where the satellite picture would be. */
-export function readSheet(cad: Cad, svg: Element): Prim[] {
+export function readSheet(cad: Cad, svg: Element, arts: Map<string, Art>): Prim[] {
   const size = 1.5;
   return [
     ...cad.sheetPrims(treeOf(svg), { layer: CAD.title, measure }),
+    ...logosOf(svg, arts),
     { k: 'text', at: [DRAW.right - 0.8, DRAW.mapBottom - 0.8], s: NOTE, size, width: measure(NOTE, size, false), angle: 0, anchor: 'end', bold: false, layer: `${CAD.marksPlan} Text`, ink: 'fore' },
   ];
 }

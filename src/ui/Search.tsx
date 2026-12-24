@@ -3,6 +3,7 @@ import { inPhilippines, PLACES } from '../core/geo';
 import { flyHome, flyToBounds } from '../map/navigation';
 import { flyTo, runtime } from '../map/runtime';
 import { showMap } from './layout';
+import { Icon } from './Icons';
 
 // Google Earth–style "search for a place" box. Quick-jump regions show
 // instantly; pressing Enter searches OpenStreetMap (Nominatim) within the
@@ -126,9 +127,7 @@ export function Search() {
 
   return (
     <div className="search" ref={box}>
-      <svg className="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-        <circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5 L21 21" />
-      </svg>
+      <Icon name="search" className="search-icon" />
       <input
         ref={ref}
         value={q}
@@ -138,7 +137,7 @@ export function Search() {
         onKeyDown={onKey}
         spellCheck={false}
       />
-      {q && <button className="search-clear" onClick={() => { setQ(''); setRemote(null); setStatus(''); ref.current?.focus(); }} title="Clear">×</button>}
+      {q && <button className="search-clear" onClick={() => { setQ(''); setRemote(null); setStatus(''); ref.current?.focus(); }} title="Clear"><Icon name="close" /></button>}
       {open && (
         <div className="search-drop panel">
           {q.trim() && !parseCoords(q) && !remote && (

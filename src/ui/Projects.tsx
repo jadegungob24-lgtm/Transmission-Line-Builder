@@ -4,6 +4,7 @@ import { useStore } from '../core/store';
 import { flyHome } from '../map/navigation';
 import { runtime } from '../map/runtime';
 import { openKmlImport } from './ImportDialog';
+import { Icon } from './Icons';
 
 // Project switcher in the top bar: each project is its own network (and its own
 // tower schedule), saved separately in this browser.
@@ -69,7 +70,7 @@ export function ProjectMenu() {
     <div className="proj" ref={box}>
       <button className="proj-btn" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))} title="Projects">
         <b>{current?.name ?? 'Untitled'}</b>
-        <span className="caret">▾</span>
+        <Icon name="chevron" turn="down" />
       </button>
       {open && (
         <div className="proj-menu panel">
@@ -105,9 +106,9 @@ export function ProjectMenu() {
                     </span>
                   </button>
                 )}
-                {user && !linked[p.id] && <button className="proj-icon" onClick={() => addProjects([p.id])} title="Add to my account" aria-label={`Add ${p.name} to my account`}>＋</button>}
-                <button className="proj-icon" onClick={() => setRenaming({ id: p.id, name: p.name })} title="Rename" aria-label={`Rename ${p.name}`}>✎</button>
-                <button className="proj-icon danger" onClick={() => remove(p.id, p.name)} title="Delete project" aria-label={`Delete ${p.name}`}>×</button>
+                {user && !linked[p.id] && <button className="proj-icon" onClick={() => addProjects([p.id])} title="Add to my account" aria-label={`Add ${p.name} to my account`}><Icon name="plus" /></button>}
+                <button className="proj-icon" onClick={() => setRenaming({ id: p.id, name: p.name })} title="Rename" aria-label={`Rename ${p.name}`}><Icon name="edit" /></button>
+                <button className="proj-icon danger" onClick={() => remove(p.id, p.name)} title="Delete project" aria-label={`Delete ${p.name}`}><Icon name="close" /></button>
               </div>
             ))}
             {away.map((p) => (
@@ -116,7 +117,7 @@ export function ProjectMenu() {
                   <b>{p.name}</b>
                   <span className="muted small">In your account · {new Date(p.updated).toLocaleDateString()}</span>
                 </button>
-                <button className="proj-icon danger" onClick={() => remove(p.id, p.name)} title="Delete project" aria-label={`Delete ${p.name}`}>×</button>
+                <button className="proj-icon danger" onClick={() => remove(p.id, p.name)} title="Delete project" aria-label={`Delete ${p.name}`}><Icon name="close" /></button>
               </div>
             ))}
           </div>

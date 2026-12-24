@@ -1,5 +1,6 @@
 import { useCloud } from '../core/cloud';
 import { Modal } from './Modal';
+import { Icon } from './Icons';
 
 // What the online part keeps about a person. Every line here has to match what the code does:
 // worker/index.ts (what is stored and deleted), worker/google.ts, core/cloud.ts, and the
@@ -9,7 +10,7 @@ export function Privacy() {
   const back = () => useCloud.setState({ dialog: useCloud.getState().user ? 'account' : 'sign-in' });
   return (
     <Modal label="Privacy notice" className="privacy" onClose={back}>
-      <div className="info-head"><b>Privacy notice</b><button className="x" onClick={back} title="Back (Esc)" aria-label="Back">×</button></div>
+      <div className="info-head"><b>Privacy notice</b><button className="x" onClick={back} title="Back (Esc)" aria-label="Back"><Icon name="close" /></button></div>
       <p className="small bad">Draft for the trial, 24 December 2026. Use test projects only.</p>
 
       <h4>Without an account</h4>

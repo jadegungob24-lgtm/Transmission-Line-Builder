@@ -7,6 +7,7 @@ import { LineNote, NOTE_KINDS, NOTE_LABEL, NoteKind, placeNotes, STANDING, tooCl
 import { chainage, pointOnLine, Profile } from '../network/profile';
 import { Modal } from './Modal';
 import { readStation } from './profile/at';
+import { Icon } from './Icons';
 
 // Add or edit a thing along the line: a tree, building, road or river at a station or
 // over a stretch, or a part of the circuit that goes on underground from one end.
@@ -126,7 +127,7 @@ export function NoteDialog({ profile, structures, at, onClose }: {
 
   return (
     <Modal label={title} className="zone-dlg" onClose={onClose}>
-      <div className="info-head"><b>{title}</b><button type="button" className="x" onClick={onClose} title="Close (Esc)" aria-label="Close">×</button></div>
+      <div className="info-head"><b>{title}</b><button type="button" className="x" onClick={onClose} title="Close (Esc)" aria-label="Close"><Icon name="close" /></button></div>
       <form onSubmit={save} noValidate>
         <div className="imp-grid">
           <label htmlFor={`${uid}-kind`}>What it is</label>

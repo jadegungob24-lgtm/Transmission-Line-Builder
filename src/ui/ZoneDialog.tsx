@@ -6,6 +6,7 @@ import { nearestOnSpan } from '../network/crossings';
 import { chainage, pointOnLine, Profile } from '../network/profile';
 import { Modal } from './Modal';
 import { pointAt, readStation } from './profile/at';
+import { Icon } from './Icons';
 
 // Add or edit a stretch of land use under the line: what it is, where it starts and
 // ends, and the clearance to keep there if it is not the usual one for that use.
@@ -81,7 +82,7 @@ export function ZoneDialog({ profile, structures, at, onClose }: {
 
   return (
     <Modal label={title} className="zone-dlg" onClose={onClose}>
-      <div className="info-head"><b>{title}</b><button type="button" className="x" onClick={onClose} title="Close (Esc)" aria-label="Close">×</button></div>
+      <div className="info-head"><b>{title}</b><button type="button" className="x" onClick={onClose} title="Close (Esc)" aria-label="Close"><Icon name="close" /></button></div>
       <form onSubmit={save} noValidate>
         <div className="imp-grid">
           <label htmlFor={`${uid}-use`}>Land use</label>

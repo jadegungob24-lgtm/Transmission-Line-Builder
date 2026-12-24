@@ -26,6 +26,7 @@ import { PropSection } from './PropSection';
 import { ShortcutList } from './Shortcuts';
 import { flyToBounds, openKmlImport } from './ImportDialog';
 import { elevText, readNum, StructureDetails } from './StructureDetails';
+import { Icon } from './Icons';
 
 // ------------------------------------------------------------------ info panel
 
@@ -61,7 +62,7 @@ export function InfoPanel() {
           <button
             className="x" onClick={() => (moving ? runtime.ctrl?.cancel() : set({ selected: null }))}
             title={moving ? 'Cancel move' : dirty ? 'Close without saving the changes' : 'Close'}
-          >×</button>
+          ><Icon name="close" /></button>
         </div>
         {moving && <p className="moving-note small">Moving · click the map to drop · right-click to cancel</p>}
         {dirty && !moving && (
@@ -100,7 +101,7 @@ export function InfoPanel() {
         <Row k="Connections" v={`${nb.length}`} />
         <SpanRows st={st} />
         {ang != null && <Row k="Line angle" v={<span className={remark ? 'bad' : ''}>{ang.toFixed(1)}°</span>} />}
-        {remark && <Row k="Remarks" v={<span className="bad">⚠ {remark}</span>} />}
+        {remark && <Row k="Remarks" v={<span className="bad"><Icon name="warning" /> {remark}</span>} />}
         {def.role === 'line' && <LoadRows st={st} />}
         </PropSection>
         <PropSection id="place" title="Position" hold={moving}>
@@ -194,7 +195,7 @@ function SpanInfo({ id }: { id: string }) {
     <div className="info panel">
       <div className="info-head">
         <b>{V.label} Span</b>
-        <button className="x" onClick={() => set({ selected: null })}>×</button>
+        <button className="x" onClick={() => set({ selected: null })} title="Close" aria-label="Close"><Icon name="close" /></button>
       </div>
       <Row k="Status" v={net.energizedSpans.has(sp.id) ? <span className="ok">● Energised</span> : <span className="muted">○ De-energised</span>} />
       <Row k="From → to" v={`${DEF_BY_ID[A.defId].short} → ${DEF_BY_ID[B.defId].short}`} />
@@ -382,7 +383,7 @@ function LoadRows({ st }: { st: Structure }) {
         </table>)}
       </details>}
       {level && noHot && <p className="muted small">No hot constant is entered, so hot uses the everyday one.</p>}
-      {issues.map((q) => <p key={q.text} className="bad small">⚠ {q.text}</p>)}
+      {issues.map((q) => <p key={q.text} className="bad small"><Icon name="warning" /> {q.text}</p>)}
     </>
   );
 }
@@ -416,7 +417,7 @@ function AlignSection({ sel }: { sel: { kind: 'structure' | 'span'; id: string }
       <div className="info-actions">
         {chain && chain.length >= 3 && (
           <button onClick={run} disabled={busy} title={`Line up the ${chain.length - 2} intermediate structures between ${ends} on a straight line, evenly spaced`}>
-            {busy ? 'Aligning…' : '⇹ Straighten section'}
+            {busy ? 'Aligning…' : <><Icon name="straighten" /> Straighten section</>}
           </button>
         )}
         {canUndo && <button onClick={() => { runtime.ctrl?.undoStraighten(); setMsg(null); }}>Undo straighten</button>}
@@ -536,7 +537,7 @@ export function RowOverlapWarning() {
   if (!hits.length) return null;
   return (
     <div className="row-warn">
-      <b>⚠ Tower too close to another line{hits.length > 1 ? ` (${hits.length}${hits.length >= 50 ? '+' : ''})` : ''}</b>
+      <b><Icon name="warning" /> Tower too close to another line{hits.length > 1 ? ` (${hits.length}${hits.length >= 50 ? '+' : ''})` : ''}</b>
       <span className="small">
         {minM > 0
           ? `Move the tower so its centre is at least ${minM} m from the other line's centerline.`
@@ -604,7 +605,7 @@ function NameRow({ st }: { st: Structure }) {
           <span className="name-val">
             <b>{structureTag(st)}</b>
             {st.name && <span className="muted"> ({auto})</span>}
-            <button className="proj-icon" onClick={() => { setErr(null); setEdit(st.name ?? ''); }} title="Rename this structure">✎</button>
+            <button className="proj-icon" onClick={() => { setErr(null); setEdit(st.name ?? ''); }} title="Rename this structure"><Icon name="edit" /></button>
           </span>
         ) : (
           <span className="ins-ctl">
@@ -613,7 +614,7 @@ function NameRow({ st }: { st: Structure }) {
               onChange={(e) => setEdit(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') apply(); if (e.key === 'Escape') { setEdit(null); setErr(null); } }}
             />
-            <button className="ins-ok" onClick={apply} title="Apply">✓</button>
+            <button className="ins-ok" onClick={apply} title="Apply"><Icon name="check" /></button>
           </span>
         )}
       </div>
@@ -677,12 +678,12 @@ function MultiPanel() {
     <div className="info panel">
       <div className="info-head">
         <b>{sts.length} structures selected</b>
-        <button className="x" onClick={close} title="Clear selection (Esc)">×</button>
+        <button className="x" onClick={close} title="Clear selection (Esc)"><Icon name="close" /></button>
       </div>
       <div className="multi-tags">
         {sts.map((st) => (
           <button key={st.id} onClick={() => useStore.getState().toggleMulti(st.id)} title="Remove from the selection">
-            {structureTag(st)} <span className="muted">×</span>
+            {structureTag(st)} <span className="muted"><Icon name="close" /></span>
           </button>
         ))}
       </div>
@@ -692,7 +693,7 @@ function MultiPanel() {
           <span className="muted">Insulator length</span>
           <span className="ins-ctl">
             <input type="number" step={0.1} placeholder="m" value={ins} onChange={(e) => setIns(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') applyIns(false); }} />
-            <button className="ins-ok" onClick={() => applyIns(false)} title={`Apply to all ${lineSts.length} towers/poles`}>✓</button>
+            <button className="ins-ok" onClick={() => applyIns(false)} title={`Apply to all ${lineSts.length} towers/poles`}><Icon name="check" /></button>
           </span>
         </div>
       )}
@@ -758,7 +759,7 @@ function InsulatorRow({ st }: { st: Structure }) {
               onKeyDown={(e) => { if (e.key === 'Enter') apply(parseFloat(edit)); if (e.key === 'Escape') { setEdit(null); setErr(null); } }}
             />
             <span className="muted">m</span>
-            <button className="ins-ok" onClick={() => apply(parseFloat(edit))} title="Apply">✓</button>
+            <button className="ins-ok" onClick={() => apply(parseFloat(edit))} title="Apply"><Icon name="check" /></button>
           </span>
         )}
       </div>
@@ -842,7 +843,7 @@ function Coordinates({ id, lng, lat, editable }: { id: string; lng: number; lat:
     <div className="row coords-row">
       <span className="muted">
         Coordinates
-        <button className="coord-copy" onClick={copy} title="Copy coordinates">{copied ? '✓' : '⧉'}</button>
+        <button className="coord-copy" onClick={copy} title="Copy coordinates"><Icon key={copied ? 'done' : 'copy'} name={copied ? 'check' : 'copy'} className={copied ? 'drawn' : ''} /></button>
       </span>
       <button className={`coord${editable ? ' editable' : ''}`} onClick={open} title={editable ? 'Click to type new coordinates' : 'Updating live while moving'}>
         <span className="coord-zone">{c.zone}</span>
@@ -874,7 +875,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal label="Settings" onClose={onClose}>
-        <div className="info-head"><b>Settings</b><button className="x" onClick={onClose} title="Close (Esc)" aria-label="Close">×</button></div>
+        <div className="info-head"><b>Settings</b><button className="x" onClick={onClose} title="Close (Esc)" aria-label="Close"><Icon name="close" /></button></div>
         <h4>Appearance</h4>
         <div className="seg">
           {(['light', 'dark', 'system'] as Theme[]).map((m) => (

@@ -15,6 +15,7 @@ import { flyToBounds } from './ImportDialog';
 import { Modal } from './Modal';
 import { readDetails } from './StructureDetails';
 import './surveyImport.css';
+import { Icon } from './Icons';
 
 // Import of survey tables (.xlsx, .csv, .txt): ground points, or structures in line
 // order. The file is read in the browser, shown as read, and nothing reaches the project
@@ -286,7 +287,7 @@ function SurveyImport({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal label="Import survey" className="survey-import" onClose={leave}>
-      <div className="info-head"><b>Import survey</b><button className="x" onClick={leave} title="Close (Esc)" aria-label="Close">×</button></div>
+      <div className="info-head"><b>Import survey</b><button className="x" onClick={leave} title="Close (Esc)" aria-label="Close"><Icon name="close" /></button></div>
       <input ref={input} type="file" accept=".xlsx,.xlsm,.csv,.txt,.xls" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
 
       <div className="svi-body">

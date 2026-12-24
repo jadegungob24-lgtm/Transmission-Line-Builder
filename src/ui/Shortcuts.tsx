@@ -1,5 +1,6 @@
 import { setLayout } from './layout';
 import { Modal } from './Modal';
+import { Icon } from './Icons';
 
 // Every key and mouse control in one list: opened with ? and shown in Help.
 
@@ -56,7 +57,7 @@ export function Shortcuts() {
   const close = () => setLayout({ shortcuts: false });
   return (
     <Modal label="Keyboard and mouse" className="keys-dlg" onClose={close}>
-      <div className="info-head"><b>Keyboard and mouse</b><button className="x" onClick={close} title="Close (Esc)" aria-label="Close">×</button></div>
+      <div className="info-head"><b>Keyboard and mouse</b><button className="x" onClick={close} title="Close (Esc)" aria-label="Close"><Icon name="close" /></button></div>
       <ShortcutList />
     </Modal>
   );

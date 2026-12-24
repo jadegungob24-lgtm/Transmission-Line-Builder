@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { clampSide, setLayout, useLayout } from './layout';
 import { moveTime } from './motion';
+import { Icon } from './Icons';
 
 // A side panel: a heading with a hide button, a scrolling body, and an edge to drag
 // (or arrow keys) to change its width. Hidden, it leaves a slim bar that brings it back.
@@ -28,7 +29,7 @@ export function Side({ side, title, children }: { side: 'left' | 'right'; title:
   if (!there) {
     return (
       <button className={`side-rail ${side}-rail`} onClick={() => show(true)} title={`Show ${title}`} aria-label={`Show ${title}`} aria-expanded={false}>
-        <span aria-hidden>{side === 'left' ? '▸' : '◂'}</span>
+        <Icon name="chevron" turn={side === 'left' ? undefined : 'left'} />
         <span className="side-rail-name" aria-hidden>{title}</span>
       </button>
     );
@@ -55,7 +56,7 @@ export function Side({ side, title, children }: { side: 'left' | 'right'; title:
     <aside ref={box} className={`${side}${!open ? ' going' : slid ? ' coming' : ''}`} aria-label={title} style={width ? ({ '--side-w': `${width}px` } as React.CSSProperties) : undefined}>
       <div className="side-head">
         <b>{title}</b>
-        <button className="side-hide" onClick={() => show(false)} title={`Hide ${title}`} aria-label={`Hide ${title}`}>{side === 'left' ? '◂' : '▸'}</button>
+        <button className="side-hide" onClick={() => show(false)} title={`Hide ${title}`} aria-label={`Hide ${title}`}><Icon name="hidePanel" className={side === 'left' ? '' : 'flip'} /></button>
       </div>
       <div className="side-body">{children}</div>
       <div

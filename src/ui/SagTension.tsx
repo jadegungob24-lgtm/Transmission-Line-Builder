@@ -9,6 +9,7 @@ import { Modal } from './Modal';
 import { sagDraft, CaseKey, readExpansion, readSag, SagDraft, whyImpossible, WireDraft, WireId, WireKey } from './sagDraft';
 import './lineSettings.css';
 import './sagTension.css';
+import { Icon } from './Icons';
 
 // Works the catenary constants out from wire data and one known tension. What is typed
 // is kept by the Line settings window, which also saves the result: this window only
@@ -209,7 +210,7 @@ export function SagTension({ v, profile, draft, onDraft, onUse, onBack }: {
 
   return (
     <Modal label={`Sag from tension, ${label}`} className="line-settings sag-tension" onClose={onBack}>
-      <div className="info-head"><b>Sag from tension, {label}</b><button className="x" onClick={onBack} title="Back to Line settings (Esc)" aria-label="Back to Line settings">×</button></div>
+      <div className="info-head"><b>Sag from tension, {label}</b><button className="x" onClick={onBack} title="Back to Line settings (Esc)" aria-label="Back to Line settings"><Icon name="close" /></button></div>
       <div className="ls-body" ref={box}>
         <h4>Wire data</h4>
         <p className="muted small">Take these from the maker's data sheet. The known tension is without wind, at the basic span.</p>

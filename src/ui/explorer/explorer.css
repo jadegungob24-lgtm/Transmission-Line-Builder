@@ -29,7 +29,7 @@
 .xt-row.off .xt-name, .xt-row.off > .xt-icon { opacity: 0.5; }
 .xt-fold { flex: none; width: 20px; height: 100%; padding: 0; background: none; border: 0; color: var(--muted); font-size: var(--fs-s); line-height: 1; }
 button.xt-fold:hover { color: var(--text); }
-.xt-icon { flex: none; color: var(--muted); }
+.xt-icon { flex: none; display: grid; color: var(--muted); }
 .xt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .xt-name mark { background: #7a5200; color: #fff; border-radius: var(--r-s); }
 .xt-name mark.now { background: #ffc400; color: #1b1300; }
@@ -44,10 +44,12 @@ button.xt-fold:hover { color: var(--text); }
 .xt-rename[aria-invalid='true'] { border-color: var(--bad); outline-color: var(--bad); }
 
 .xt-menu { position: fixed; z-index: 45; min-width: 190px; padding: 4px; display: flex; flex-direction: column; }
-.xt-menu button { display: flex; justify-content: space-between; gap: 18px; padding: 5px 9px; background: none; border: 0; border-radius: var(--r); text-align: left; }
+.xt-menu button { display: flex; align-items: center; gap: 9px; padding: 5px 9px; background: none; border: 0; border-radius: var(--r); text-align: left; }
 .xt-menu button:hover, .xt-menu button:focus-visible { background: var(--sel); outline: none; }
 .xt-menu button.danger { color: var(--bad); }
-.xt-menu kbd { color: var(--muted); font: inherit; font-size: var(--fs-s); background: none; border: 0; padding: 0; }
+.xt-menu .icon { color: var(--muted); }
+.xt-menu .danger .icon { color: inherit; }
+.xt-menu kbd { margin-left: auto; padding-left: 18px; color: var(--muted); font: inherit; font-size: var(--fs-s); background: none; border: 0; }
 .xt-menu hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
 
 .xt-dlg { width: min(430px, calc(100vw - 24px)); }
@@ -77,7 +79,6 @@ button.xt-fold:hover { color: var(--text); }
 .xt-sel { flex: none; height: 32px; display: flex; align-items: center; gap: 1px; padding: 0 4px 0 10px; border-top: 1px solid var(--line); background: var(--sel); }
 .xt-sel > span { flex: 1; min-width: 0; font-weight: 600; font-size: var(--fs-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .xt-sel button { flex: none; width: 28px; height: 26px; display: grid; place-items: center; padding: 0; background: none; border: 0; border-radius: var(--r); color: var(--text); font-size: var(--fs-l); }
-.xt-sel button .xt-icon { color: inherit; }
 .xt-sel button:hover:not(:disabled) { background: var(--wash); }
 .xt-sel button:disabled { opacity: 0.35; }
 

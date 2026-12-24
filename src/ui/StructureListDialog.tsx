@@ -7,6 +7,7 @@ import { Modal } from './Modal';
 import { readNum } from './StructureDetails';
 import './lineSettings.css';
 import './structureList.css';
+import { Icon } from './Icons';
 
 // What the Structure List says about each structure that the drawing does not show:
 // extensions, soil, remarks and hardware counts. Nothing is changed until Save.
@@ -167,7 +168,7 @@ export function StructureListDialog({ onClose }: { onClose: () => void }) {
   const nameOf = (id: string) => (structures[id] ? structureTag(structures[id]) : '');
   return (
     <Modal label="Structure list details" className="line-settings" onClose={leave}>
-      <div className="info-head"><b>Structure list details</b><button className="x" onClick={leave} title="Close (Esc)" aria-label="Close">×</button></div>
+      <div className="info-head"><b>Structure list details</b><button className="x" onClick={leave} title="Close (Esc)" aria-label="Close"><Icon name="close" /></button></div>
       <div className="ls-body" ref={box}>
         {lines.length > 1 && (
           <label className="sl-line">

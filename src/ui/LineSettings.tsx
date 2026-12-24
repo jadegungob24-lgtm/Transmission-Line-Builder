@@ -13,6 +13,7 @@ import { SagTension, SagUse } from './SagTension';
 import { DETAIL_FIELDS, detailsDraft, DetailsDraft, DetailsErrors, detailsHints, readDetails, readNum } from './StructureDetails';
 import { readTowers, rowKeys, TowerDraft, towerDrafts, TowerTypes } from './TowerTypes';
 import './lineSettings.css';
+import { Icon } from './Icons';
 
 // The values of a whole line in one window: how its wires hang, the clearances to keep,
 // and the design details of every structure. Nothing is changed until Save.
@@ -407,9 +408,9 @@ export function LineSettings({ profile, onClose }: { profile: Profile; onClose: 
   const shown = profile.stations.filter((s) => structures[s.id] && rows[s.id]);
   return (
     <Modal label="Line settings" className="line-settings" onClose={leave}>
-      <div className="info-head"><b>Line settings</b><button className="x" onClick={leave} title="Close (Esc)" aria-label="Close">×</button></div>
+      <div className="info-head"><b>Line settings</b><button className="x" onClick={leave} title="Close (Esc)" aria-label="Close"><Icon name="close" /></button></div>
       <div className="ls-body" ref={box}>
-        <h4>Clearance standard</h4>
+        <h4><Icon name="clearance" /> Clearance standard</h4>
         <label className="ls-line">
           <span>Clearances for this project</span>
           <select value={standard ?? 'own'} onChange={(e) => setStandard(e.target.value === 'own' ? undefined : (e.target.value as StandardId))}>
@@ -422,7 +423,7 @@ export function LineSettings({ profile, onClose }: { profile: Profile; onClose: 
             ? 'Used for every line in this project. Your own values are kept, and come back when you choose them again. The sources are in Project, Clearance tables.'
             : 'The values typed below are used. NGCP asks new lines to follow its own standard; PEC is the code minimum.'}
         </p>
-        <h4>Sag and clearance</h4>
+        <h4><Icon name="sag" /> Sag and clearance</h4>
         <p className="muted small">
           The constants come from the sag-tension design: H/w at each temperature. Ground clearance is checked hot.
           These values apply to every line of the same voltage in this project. Empty = the value shown; without a cold or wind constant, that condition is not checked.
@@ -449,14 +450,14 @@ export function LineSettings({ profile, onClose }: { profile: Profile; onClose: 
             </div>
           </WireFields>
         ))}
-        <h4>Trees and buildings</h4>
+        <h4><Icon name="landUse" /> Trees and buildings</h4>
         <label className="ls-line">
           <span>Smallest gap below the conductors</span>
           <input inputMode="decimal" maxLength={12} placeholder="None" value={objectGap} aria-invalid={!!error('objectGap')} onChange={(e) => setObjectGap(e.target.value)} />
           <span>m. Empty = not checked</span>
           {error('objectGap') && <span className="bad">{error('objectGap')}</span>}
         </label>
-        <h4>Surveyed ground</h4>
+        <h4><Icon name="survey" /> Surveyed ground</h4>
         <label className="ls-line">
           <span>Join surveyed ground levels up to</span>
           <input inputMode="decimal" maxLength={12} placeholder={String(DEFAULT_SURVEY_GAP)} value={gap} aria-invalid={!!error('surveyGap')} onChange={(e) => setGap(e.target.value)} />
@@ -464,7 +465,7 @@ export function LineSettings({ profile, onClose }: { profile: Profile; onClose: 
           {error('surveyGap') && <span className="bad">{error('surveyGap')}</span>}
         </label>
         <TowerTypes rows={towerRows} errors={tried ? towers.errors : {}} weightAt={weightAt} onRows={setTowerRows} onWeightAt={setWeightAt} />
-        <h4>Minimum gap to crossing lines</h4>
+        <h4><Icon name="crossing" /> Minimum gap to crossing lines</h4>
         {standard ? (
           <>
             <p className="muted small">
@@ -490,7 +491,7 @@ export function LineSettings({ profile, onClose }: { profile: Profile; onClose: 
         </div>
         </>
         )}
-        <h4>Structures</h4>
+        <h4><Icon name="suspension" /> Structures</h4>
         <p className="muted small">
           OPGW, top, middle and bottom are where the wires attach, above ground: fill in all four or none.
           Empty fields use the value shown in them. Up, down and Enter move between rows.

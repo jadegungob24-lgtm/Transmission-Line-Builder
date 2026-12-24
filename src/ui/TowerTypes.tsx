@@ -3,6 +3,7 @@ import { LineDesign, TOWER_LIMITS, TowerType } from '../core/lineDesign';
 import { plain } from '../network/loadSpans';
 import { readNum } from './StructureDetails';
 import './lineSettings.css';
+import { Icon } from './Icons';
 
 // The tower types of a project and what each may carry, as a table in the Line settings.
 
@@ -91,7 +92,7 @@ export function TowerTypes({ rows, errors, weightAt, onRows, onWeightAt }: {
   };
   return (
     <>
-      <h4>Tower types</h4>
+      <h4><Icon name="windSpan" /> Tower types</h4>
       <p className="muted small">
         A structure belongs to the longest code its type code starts with: SC-C-BT belongs to SC-C.
         Empty = no limit, except that any uplift is pointed out until an uplift limit is set.
@@ -154,7 +155,7 @@ function TowerRow({ r, i, errors, focus, onChange, onRemove }: {
             />
           </td>
         ))}
-        <td><button className="proj-icon danger" onClick={onRemove} title="Remove" aria-label={`Remove ${name}`}>×</button></td>
+        <td><button className="proj-icon danger" onClick={onRemove} title="Remove" aria-label={`Remove ${name}`}><Icon name="close" /></button></td>
       </tr>
       {errors && (
         <tr>

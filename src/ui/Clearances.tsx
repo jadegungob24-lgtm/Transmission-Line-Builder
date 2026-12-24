@@ -6,6 +6,7 @@ import { useStore } from '../core/store';
 import { setLayout } from './layout';
 import { Modal } from './Modal';
 import './clearances.css';
+import { Icon } from './Icons';
 
 // The printed clearances of NGCP and PEC side by side with what this project checks, each
 // with the document and page it comes from. Only for looking up: nothing is changed here.
@@ -48,7 +49,7 @@ export function Clearances() {
   const cols = ids.map((v) => VOLTAGES[v].label.replace(' kV', ''));
   return (
     <Modal label="Clearance tables" className="clearances" onClose={close}>
-      <div className="info-head"><b>Clearance tables</b><button className="x" onClick={close} title="Close (Esc)" aria-label="Close">×</button></div>
+      <div className="info-head"><b>Clearance tables</b><button className="x" onClick={close} title="Close (Esc)" aria-label="Close"><Icon name="close" /></button></div>
       <div className="cl-body">
         <p className="muted small">All values in metres, voltages in kV. For looking up: the checks use the values in Line settings. NGCP asks new lines to follow its own standard; PEC is the code minimum.</p>
         <div className="cl-pick" role="group" aria-label="Standard to show">

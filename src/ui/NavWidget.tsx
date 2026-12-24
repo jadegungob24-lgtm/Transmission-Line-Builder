@@ -3,6 +3,7 @@ import { useHud } from '../core/store';
 import { flyHome, northUp, resetView } from '../map/navigation';
 import { runtime } from '../map/runtime';
 import { toggleTilt } from '../map/views';
+import { Icon } from './Icons';
 
 // Google Earth–style camera control: a compass ring you can drag to rotate the
 // view (click to face north), a 2D/3D tilt toggle, zoom buttons and "home".
@@ -75,20 +76,14 @@ export function NavWidget() {
           <b>{is3D ? '3D' : '2D'}</b>
         </button>
         <button onClick={() => { runtime.nav?.forgetReturn(); if (runtime.map) resetView(runtime.map); }} title="Reset view: face north and look straight down here (R)">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M4.5 12 A7.5 7.5 0 1 0 7 6.4" />
-            <path d="M3.5 4.5 L7 6.4 L5.6 10" />
-            <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
-          </svg>
+          <Icon name="resetView" />
         </button>
         <span className="sep" />
-        <button onClick={() => zoom(1)} title="Zoom in (+ / Page Up)">＋</button>
-        <button onClick={() => zoom(-1)} title="Zoom out (− / Page Down)">－</button>
+        <button onClick={() => zoom(1)} title="Zoom in (+ / Page Up)"><Icon name="plus" /></button>
+        <button onClick={() => zoom(-1)} title="Zoom out (− / Page Down)"><Icon name="minus" /></button>
         <span className="sep" />
         <button onClick={() => { runtime.nav?.forgetReturn(); if (runtime.map) flyHome(runtime.map); }} title="Fit your whole network in view (or the whole country if it's empty)">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M3 11 L12 4 L21 11 M6 9.5 V20 H18 V9.5" />
-          </svg>
+          <Icon name="fit" />
         </button>
       </div>
     </div>

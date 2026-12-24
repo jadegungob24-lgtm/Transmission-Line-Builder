@@ -7,18 +7,20 @@ import { readNum } from './StructureDetails';
 import { rowKeys } from './TowerTypes';
 import './lineSettings.css';
 import './structureList.css';
+import type { IconName } from './iconData';
+import { Icon } from './Icons';
 
 // The rules the quantities of a project follow, in one window. Nothing is changed until Save.
 
 type NumKey = (typeof RULE_FIELDS)[number]['key'];
-const GROUPS: { title: string; note?: string; fields: [NumKey, string][] }[] = [
-  { title: 'Insulators in one string set', note: 'These, and the spacer dampers below, depend on the wires per phase. Check them when you change it. A line can have its own numbers, in the quantities.', fields: [['insSuspension', 'Suspension (pieces)'], ['insTension', 'Tension (pieces)'], ['insJumper', 'Jumper (pieces)']] },
-  { title: 'Spacers', note: 'Spacer dampers are rounded up in each span. The first and last structure take half the jumper spacers of the tower beside them.',
+const GROUPS: { icon: IconName; title: string; note?: string; fields: [NumKey, string][] }[] = [
+  { icon: 'insulator', title: 'Insulators in one string set', note: 'These, and the spacer dampers below, depend on the wires per phase. Check them when you change it. A line can have its own numbers, in the quantities.', fields: [['insSuspension', 'Suspension (pieces)'], ['insTension', 'Tension (pieces)'], ['insJumper', 'Jumper (pieces)']] },
+  { icon: 'span', title: 'Spacers', note: 'Spacer dampers are rounded up in each span. The first and last structure take half the jumper spacers of the tower beside them.',
     fields: [['damperSet', 'Spacer dampers'], ['damperEvery', 'For every (m)'], ['jumperSpacer', 'Jumper spacers per tower']] },
-  { title: 'Suspension towers', note: 'After this many in a row, a tower with tension strings has to follow. The quantities say where a line has more.', fields: [['maxSuspension', 'Most in a row']] },
-  { title: 'Conductor', note: 'Phase positions are three for each circuit. Each reel takes one joint, counted before the length for sag is added.',
+  { icon: 'suspension', title: 'Suspension towers', note: 'After this many in a row, a tower with tension strings has to follow. The quantities say where a line has more.', fields: [['maxSuspension', 'Most in a row']] },
+  { icon: 'line', title: 'Conductor', note: 'Phase positions are three for each circuit. Each reel takes one joint, counted before the length for sag is added.',
     fields: [['phases', 'Phase positions'], ['bundle', 'Wires per phase'], ['extraPct', 'Added for sag (%)'], ['jointEvery', 'Conductor per reel (m)'], ['boxEvery', 'Joint boxes at most apart (m)'], ['sleevesPerJoint', 'Repair sleeves per joint']] },
-  { title: 'OPGW', fields: [['gwWires', 'Wires'], ['gwExtraPct', 'Added for sag (%)']] },
+  { icon: 'opgw', title: 'OPGW', fields: [['gwWires', 'Wires'], ['gwExtraPct', 'Added for sag (%)']] },
 ];
 const label = (k: string) => QTY_COLUMNS.find((c) => c.key === k)!.label;
 const text = (v: number | undefined) => String(v ?? '');
@@ -80,10 +82,10 @@ export function RulesDialog({ onClose }: { onClose: () => void }) {
 
   return createPortal(
     <Modal label="Quantity rules" className="line-settings" onClose={leave}>
-      <div className="info-head"><b>Quantity rules</b><button className="x" onClick={leave} title="Close (Esc)" aria-label="Close">×</button></div>
+      <div className="info-head"><b>Quantity rules</b><button className="x" onClick={leave} title="Close (Esc)" aria-label="Close"><Icon name="close" /></button></div>
       <div className="ls-body" ref={box}>
         <p className="muted small">These apply to every line of this project.</p>
-        <h4>Tower types</h4>
+        <h4><Icon name="lineAngle" /> Tower types</h4>
         <p className="muted small">
           A tower takes the type with the highest angle it is above. The counts are what "Fill in from tower type" puts in; they change nothing by themselves.
           Types are added and renamed in the line settings, in the plan and profile.
@@ -120,7 +122,7 @@ export function RulesDialog({ onClose }: { onClose: () => void }) {
         </div>
         {GROUPS.map((g) => (
           <div key={g.title}>
-            <h4>{g.title}</h4>
+            <h4><Icon name={g.icon} /> {g.title}</h4>
             {g.note && <p className="muted small">{g.note}</p>}
             <div className="ls-fields">
               {g.fields.map(([k, name]) => (

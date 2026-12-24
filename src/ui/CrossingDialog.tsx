@@ -8,6 +8,7 @@ import { crossingName, gapSource, hasCondition } from '../core/lineDesign';
 import { Modal } from './Modal';
 import { pointAt, readStation } from './profile/at';
 import './crossings.css';
+import { Icon } from './Icons';
 
 // Add or edit another line that ours passes under or over: its voltage, where it is
 // along the line and how high its wire hangs. The gap to our wires shows as you type.
@@ -102,7 +103,7 @@ export function CrossingDialog({ profile, structures, at, onClose }: {
 
   return (
     <Modal label={title} className="cross-dlg" onClose={onClose}>
-      <div className="info-head"><b>{title}</b><button className="x" onClick={onClose} title="Close (Esc)" aria-label="Close">×</button></div>
+      <div className="info-head"><b>{title}</b><button className="x" onClick={onClose} title="Close (Esc)" aria-label="Close"><Icon name="close" /></button></div>
       <form onSubmit={save} noValidate>
         <div className="imp-grid">
           <label htmlFor={`${uid}-kv`}>Line crossed</label>

@@ -132,7 +132,7 @@ export function Search() {
       <input
         ref={ref}
         value={q}
-        placeholder="Search places or lat, lng   ( / )"
+        placeholder="Search places  ( / )" title="Search for a place, or type a latitude and longitude (/)"
         onChange={(e) => { setQ(e.target.value); setRemote(null); setStatus(''); setActive(0); setOpen(true); }}
         onFocus={() => setOpen(true)}
         onKeyDown={onKey}

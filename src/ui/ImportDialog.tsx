@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { itemsBounds, KmlDrawing, OverlayItem, readKmlDrawing } from '../core/kmlImport';
 import { useStore } from '../core/store';
 import { runtime } from '../map/runtime';
+import { withBusy } from './busy';
 import { showMap } from './layout';
 
 // Import a Google Earth .kmz / .kml as a drawing on the map: its pins, lines and
@@ -48,7 +49,7 @@ export function ImportDialog() {
     if (!f) return;
     setErr(null);
     try {
-      const drawing = await readKmlDrawing(f);
+      const drawing = await withBusy(`Reading ${f.name}`, () => readKmlDrawing(f), f.size > 300_000);
       setFile({ name: f.name.replace(/\.(kmz|kml)$/i, ''), drawing });
       setSel(drawing.items.map(() => true));
       useStore.getState().set({ showWelcome: false }); // never leave the import under the welcome window

@@ -4,6 +4,7 @@ import { useHud, useStore } from '../core/store';
 import { buildStructureListSheets, LIST_PRINT, SheetNos } from '../core/structureList';
 import { readRulers, useDraw } from '../map/drawTools';
 import { computeProfile } from '../network/profile';
+import { withBusy } from './busy';
 import { exportDwg, exportKmz, exportScheduleXlsx } from './Schedule';
 import { planSheets } from './sheets/plan';
 
@@ -94,14 +95,17 @@ async function exportStructureList() {
 export async function runExport(kind: 'xlsx' | 'kmz' | 'dwg' | 'list'): Promise<void> {
   if (!count()) return say('Nothing to export yet', false);
   if (kind === 'list' && !Object.keys(useStore.getState().spans).length) return say('Connect the structures into a line first', false);
-  if (missingElevations()) await fillElevations();
+  if (missingElevations()) await withBusy('Reading the ground elevations', fillElevations);
   const n = missingElevations();
   if (n && kind !== 'kmz' && !confirm(`The ground elevation of ${n} structure${n === 1 ? '' : 's'} could not be read, so ${n === 1 ? 'it' : 'they'} will be ${kind === 'list' ? 'left blank' : 'exported as 0 m'}.\n\nExport anyway?`)) return;
-  try {
+  const make = async () => {
     if (kind === 'xlsx') await exportScheduleXlsx();
     else if (kind === 'list') await exportStructureList();
     else if (kind === 'kmz') exportKmz();
     else await exportDwg();
+  };
+  try {
+    await withBusy(`Making the ${{ xlsx: 'Excel', list: 'structure list', kmz: 'Google Earth', dwg: 'AutoCAD' }[kind]} file`, make, count() > 200);
   } catch {
     say('Export failed. Please try again.', false);
   }

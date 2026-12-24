@@ -77,6 +77,7 @@ export class SceneLayer implements CustomLayerInterface {
   private hemi = new THREE.HemisphereLight(0xdfeeff, 0x6b6250, 1.1);
   private matStruct = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.3, roughness: 0.62 });
   private matHover = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.3, roughness: 0.6, emissive: 0x6a5a00 });
+  private matSelect = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.3, roughness: 0.6, emissive: 0x7a3f82 });
   private matDelete = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.3, roughness: 0.6, emissive: 0x8a1408 });
   private matGhostOk = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.62, emissive: 0x1d7a3a, depthWrite: false });
   private matGhostBad = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.62, emissive: 0x9a1a10, depthWrite: false });
@@ -409,7 +410,7 @@ export class SceneLayer implements CustomLayerInterface {
       s.mesh.userData.hidden = !!hidden[keyOf('s', st.id)];
       this.placeMesh(s.mesh, st, s.glow);
       const mode = hlFor('structure', st.id);
-      s.mesh.material = mode === 'delete' ? this.matDelete : mode ? this.matHover : this.matStruct;
+      s.mesh.material = mode === 'delete' ? this.matDelete : mode === 'select' ? this.matSelect : mode ? this.matHover : this.matStruct;
       if (s.glow) s.glow.material = network.energizedStructures.has(st.id) ? this.matGlowOn : this.matGlowOff;
     }
 
@@ -454,7 +455,7 @@ export class SceneLayer implements CustomLayerInterface {
       w.A = A;
       this.placeWire(w.mesh, A);
       const mode = hlFor('span', sp.id);
-      w.mesh.material.uniforms.uSel.value = mode === 'delete' ? 2 : mode ? 1 : 0;
+      w.mesh.material.uniforms.uSel.value = mode === 'delete' ? 2 : mode === 'select' ? 3 : mode ? 1 : 0;
       w.mesh.userData.energized = network.energizedSpans.has(sp.id);
     }
   }

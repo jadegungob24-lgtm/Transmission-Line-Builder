@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { openMapView } from '../map/views';
 import { ToolIcon } from './Icons';
 import { DockTab, MapViewId, setLayout, useLayout } from './layout';
@@ -23,6 +23,16 @@ export function ViewTabs() {
   // on a small screen the row scrolls: keep the open tab in sight
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => { list.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active]);
+  // the line under the open tab: one mark that slides from tab to tab
+  const [mark, setMark] = useState<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    const see = () => { const b = list.current?.querySelector<HTMLElement>('.on'); if (b) setMark({ left: b.offsetLeft, width: b.offsetWidth }); };
+    see();
+    // the names change width when the font arrives
+    const ro = new ResizeObserver(see);
+    list.current?.querySelectorAll('.vtab').forEach((b) => ro.observe(b));
+    return () => ro.disconnect();
+  }, [active]);
   return (
     <nav className="vtabs" aria-label="Views">
       <div ref={list} className="vtabs-list" role="tablist" aria-label="Views">
@@ -34,6 +44,7 @@ export function ViewTabs() {
             <span className="vtab-icon" aria-hidden><ToolIcon name={v.icon} /></span>{v.label}
           </button>
         ))}
+        {mark && <i className="vmark" aria-hidden style={mark} />}
       </div>
       {full && <button className="vtabs-with" onClick={() => setLayout({ full: null, dock: true, dockTab: full })} title="Show this below the map instead">Show with map</button>}
     </nav>

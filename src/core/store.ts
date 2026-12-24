@@ -1299,6 +1299,9 @@ function silently(fn: () => void) {
   }
 }
 
+/** Whether the change under way is the app's own (undo, redo, terrain, another project), not a new step of the user's. */
+export const isBackground = () => quiet || switching;
+
 function publishHistory() {
   const h = useStore.getState().history;
   if (h.undo !== past.length || h.redo !== future.length) silently(() => useStore.setState({ history: { undo: past.length, redo: future.length } }));

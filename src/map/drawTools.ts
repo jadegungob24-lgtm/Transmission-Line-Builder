@@ -4,6 +4,7 @@ import { bearingDeg, enuOffset, LL, offsetLL } from '../core/geo';
 import { itemsBounds, OverlayItem } from '../core/kmlImport';
 import { newId, useStore } from '../core/store';
 import type { Overlay } from '../core/types';
+import { SELECTED } from './selected';
 
 // Ruler and Draw tools.
 //  Ruler: click points to measure; each segment shows its length and bearing, the
@@ -182,11 +183,11 @@ export class DrawTools {
     map.addLayer({
       id: 'rulers-line', type: 'line', source: 'rulers', filter: ['==', ['geometry-type'], 'LineString'],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': ['case', ['get', 'sel'], '#3dd6ff', '#ffd23d'], 'line-width': ['case', ['get', 'sel'], 5, 3] },
+      paint: { 'line-color': ['case', ['get', 'sel'], SELECTED, '#ffd23d'], 'line-width': ['case', ['get', 'sel'], 5, 3] },
     }, before);
     map.addLayer({
       id: 'rulers-pt', type: 'circle', source: 'rulers', filter: ['==', ['geometry-type'], 'Point'],
-      paint: { 'circle-radius': 4, 'circle-color': '#ffffff', 'circle-stroke-color': ['case', ['get', 'sel'], '#3dd6ff', '#ffd23d'], 'circle-stroke-width': 2 },
+      paint: { 'circle-radius': 4, 'circle-color': '#ffffff', 'circle-stroke-color': ['case', ['get', 'sel'], SELECTED, '#ffd23d'], 'circle-stroke-width': 2 },
     }, before);
     map.on('click', this.onClick);
     map.on('dblclick', this.onDbl);

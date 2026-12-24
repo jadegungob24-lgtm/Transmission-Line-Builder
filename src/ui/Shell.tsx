@@ -10,6 +10,7 @@ import { ToolIcon } from './Icons';
 import { isDark, openPanel, setLayout, useLayout } from './layout';
 import { Row, RowOverlapWarning, RowTriggerInput, Toggle } from './Panels';
 import { ProjectMenu } from './Projects';
+import { RibbonTabs } from './Ribbon';
 import { Search } from './Search';
 import { Side } from './Side';
 
@@ -26,14 +27,14 @@ export function TitleBar() {
   return (
     <header className="titlebar">
       <button className="tb-btn only-narrow" aria-pressed={left} onClick={() => setLayout({ left: !left, ...(left ? {} : { right: false }) })} title="Project Explorer" aria-label="Project Explorer"><ToolIcon name="layers" /></button>
-      <img className="tb-logo" src={logo} alt="Hansei" width={30} height={30} />
-      <b className="tb-name">Transmission Line Builder</b>
+      <img className="tb-logo" src={logo} alt="Hansei" title="Transmission Line Builder" width={30} height={30} />
       <ProjectMenu />
       <span className={`tb-saved${saveFailed || held ? ' failed' : ''}`} role="status" title={saveFailed ? 'This browser refused to store the project (storage full or blocked). Save a backup file from the Project tab.' : 'Saved in this browser as you work'}>
         {held ? 'Paused' : saveFailed ? 'Not saved' : 'Saved'}
       </span>
       <button className="tb-btn" disabled={!hist.undo} onClick={() => { if (undo()) runtime.ctrl?.refresh(); }} title={`Undo (Ctrl+Z)${steps(hist.undo)}`} aria-label="Undo"><ToolIcon name="undo" /></button>
       <button className="tb-btn" disabled={!hist.redo} onClick={() => { if (redo()) runtime.ctrl?.refresh(); }} title={`Redo (Ctrl+Y)${steps(hist.redo)}`} aria-label="Redo"><ToolIcon name="redo" /></button>
+      <RibbonTabs />
       <span className="tb-gap" />
       <Search />
       <button className="tb-btn" onClick={() => setLayout({ theme: dark ? 'light' : 'dark' })} title={dark ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}><ToolIcon name={dark ? 'sun' : 'moon'} /></button>

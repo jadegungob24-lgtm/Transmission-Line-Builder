@@ -6,6 +6,7 @@ import { keyOf } from '../core/explorer';
 import { roadPath, roadTag, structureTag, useHud, useStore } from '../core/store';
 import type { Road, RoadClass, RoadPt } from '../core/types';
 import { runtime } from './runtime';
+import { SELECTED, SELECTED_EDGE } from './selected';
 
 // Access Road tool (G).
 //  Draw:  click points on the map; a click on a structure attaches the vertex to it
@@ -57,9 +58,14 @@ export class RoadTools {
     map.addSource('roads', { type: 'geojson', data: empty });
     map.addSource('road-edit', { type: 'geojson', data: empty });
     map.addLayer({
+      id: 'roads-sel-edge', type: 'line', source: 'roads', filter: ['==', ['get', 'sel'], true],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': SELECTED_EDGE, 'line-width': widthExpr(10), 'line-opacity': 0.6 },
+    }, before);
+    map.addLayer({
       id: 'roads-sel', type: 'line', source: 'roads', filter: ['==', ['get', 'sel'], true],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': '#3dd6ff', 'line-width': widthExpr(7), 'line-opacity': 0.9 },
+      paint: { 'line-color': SELECTED, 'line-width': widthExpr(7), 'line-opacity': 0.9 },
     }, before);
     map.addLayer({
       id: 'roads-casing', type: 'line', source: 'roads',
@@ -444,7 +450,7 @@ export class RoadTools {
       const r = s.roads[s.roadSel];
       const pts = this.drag && this.drag.roadId === r.id ? this.drag.pts : r.pts;
       const path = pts; // attached vertices are kept on their structure by the store
-      if (this.drag) feats.push({ type: 'Feature', properties: { c: '#3dd6ff' }, geometry: { type: 'LineString', coordinates: path.map(ll) } });
+      if (this.drag) feats.push({ type: 'Feature', properties: { c: SELECTED }, geometry: { type: 'LineString', coordinates: path.map(ll) } });
       path.forEach((p) => feats.push({ type: 'Feature', properties: { att: !!p.st, mid: false }, geometry: { type: 'Point', coordinates: ll(p) } }));
       if (!this.drag) {
         for (let i = 1; i < path.length; i++) {

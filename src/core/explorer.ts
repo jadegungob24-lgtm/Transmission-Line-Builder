@@ -5,6 +5,8 @@
 //   s: structure · c: span · r: access road · x: crossing · z: land use · n: note
 //   o: drawing (imported file, or the shapes drawn here) · i: one item of a drawing · f: folder
 
+import { LineInsulators, readInsulators } from './takeoff';
+
 export interface Folder {
   id: string;
   name: string;
@@ -12,8 +14,13 @@ export interface Folder {
   parent?: string;
 }
 
-/** Name and folder of a whole line, kept under one of its spans: lines have no record of their own. */
-export interface LineMeta { name?: string; folder?: string }
+/**
+ * Name and folder of a whole line, the length its wires are ordered for (m) and its own insulator
+ * numbers, kept under one of its spans: lines have no record of their own.
+ */
+export interface LineMeta { name?: string; folder?: string; length?: number; insulators?: LineInsulators }
+export const MAX_LINE_M = 1e6;
+const lengthOk = (v: unknown): v is number => typeof v === 'number' && isFinite(v) && v > 0 && v <= MAX_LINE_M;
 
 export interface ExplorerData {
   folders: Record<string, Folder>;
@@ -53,7 +60,9 @@ export function readExplorer(d: any, has: (key: string) => boolean): ExplorerDat
     if (!has(keyOf('c', id)) || !l) continue;
     const name = text(l.name);
     const folder = typeof l.folder === 'string' && out.folders[l.folder] ? l.folder : undefined;
-    if (name || folder) out.lines[id] = { ...(name ? { name } : {}), ...(folder ? { folder } : {}) };
+    const length = lengthOk(l.length) ? l.length : undefined;
+    const insulators = readInsulators(l.insulators);
+    if (name || folder || length || insulators) out.lines[id] = { ...(name ? { name } : {}), ...(folder ? { folder } : {}), ...(length ? { length } : {}), ...(insulators ? { insulators } : {}) };
   }
   for (const [k, v] of Object.entries(d.hidden ?? {})) if (v === true && has(k)) out.hidden[k] = true;
   return out;
@@ -63,19 +72,23 @@ export function readExplorer(d: any, has: (key: string) => boolean): ExplorerDat
  * What is kept for a line. Joined lines may each have brought their own: the name and the folder
  * are then the first found along the line. `at` = the span the line goes by.
  */
-export function lineMeta(own: string[], first: string, lines: Record<string, LineMeta>): LineMeta & { at: string; nameAt?: string; folderAt?: string } {
+export function lineMeta(own: string[], first: string, lines: Record<string, LineMeta>): LineMeta & { at: string; nameAt?: string; folderAt?: string; lengthAt?: string; insulatorsAt?: string } {
   const nameAt = own.find((id) => lines[id]?.name);
   const folderAt = own.find((id) => lines[id]?.folder);
-  return { name: nameAt && lines[nameAt].name, folder: folderAt && lines[folderAt].folder, nameAt, folderAt, at: nameAt ?? folderAt ?? first };
+  const lengthAt = own.find((id) => lines[id]?.length);
+  const insulatorsAt = own.find((id) => lines[id]?.insulators);
+  return { insulators: insulatorsAt ? lines[insulatorsAt].insulators : undefined, insulatorsAt, length: lengthAt ? lines[lengthAt].length : undefined, lengthAt, name: nameAt && lines[nameAt].name, folder: folderAt && lines[folderAt].folder, nameAt, folderAt, at: nameAt ?? folderAt ?? lengthAt ?? insulatorsAt ?? first };
 }
 
-/** `lines` with the name or folder of one line changed; what its other spans had of it goes. */
+/** `lines` with the name, folder, length or insulators of one line changed; what its other spans had of it goes. */
 export function setLineMeta(lines: Record<string, LineMeta>, own: string[], at: string, p: LineMeta): Record<string, LineMeta> {
   const out = { ...lines };
   for (const id of new Set([...own, at])) {
     const l = { ...out[id] };
     for (const k of ['name', 'folder'] as const) if (k in p) { delete l[k]; if (id === at && p[k]) l[k] = p[k]; }
-    if (l.name || l.folder) out[id] = l; else delete out[id];
+    if ('length' in p) { delete l.length; if (id === at && p.length) l.length = p.length; }
+    if ('insulators' in p) { delete l.insulators; if (id === at && p.insulators) l.insulators = p.insulators; }
+    if (l.name || l.folder || l.length || l.insulators) out[id] = l; else delete out[id];
   }
   return out;
 }

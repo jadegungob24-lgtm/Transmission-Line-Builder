@@ -66,7 +66,7 @@ function readRows(structures: Record<string, Structure>, rows: Record<string, Ro
 }
 
 /** Apply at once. An open info-panel edit takes the same values as saved (see LineSettings). */
-function applyNow(patches: Record<string, Partial<Structure>>) {
+export function applyNow(patches: Record<string, Partial<Structure>>) {
   const before = useStore.getState().structures;
   useStore.getState().patchStructures(patches);
   const { edit, structures } = useStore.getState();

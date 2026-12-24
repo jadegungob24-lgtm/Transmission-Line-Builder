@@ -161,6 +161,8 @@ const count = (v: number | null | undefined) => (v == null ? words(undefined) : 
 
 /** The numbers of the drawing sheets each structure of a line is on. */
 export type SheetNos = (route: string[]) => number[][];
+/** Tower types chosen by the line angle, where the project has rules for them. */
+export type AngleTypes = (lines: string[][], k: number) => (string | null)[] | null;
 
 /** Conductor uplift on one side of a tension structure that its total hides. */
 export const oneSideUplift = (l: LoadSpan): string[] => (!bySide(l) ? [] : WEIGHT_CASES.flatMap((when) => (['back', 'ahead'] as const).flatMap((side) => {
@@ -168,7 +170,7 @@ export const oneSideUplift = (l: LoadSpan): string[] => (!bySide(l) ? [] : WEIGH
   return v != null && v < -0.5 && (l[when].cond ?? 0) >= -0.5 ? [`${side} ${v.toFixed(0)} m ${WEIGHT_CASE_TEXT[when]}`] : [];
 })));
 
-function lineSheet(project: string, name: string, lines: string[][], k: number, structures: Structures, spans: Spans, sheetNos: SheetNos, below: Record<string, LineNote>): Sheet<unknown> {
+function lineSheet(project: string, name: string, lines: string[][], k: number, structures: Structures, spans: Spans, sheetNos: SheetNos, below: Record<string, LineNote>, types: (string | null)[] | null): Sheet<unknown> {
   const route = lines[k];
   const sts = route.map((id) => structures[id]);
   const loads = loadSpans(route, structures, spans);
@@ -231,7 +233,7 @@ function lineSheet(project: string, name: string, lines: string[][], k: number, 
     const km = Math.floor(at[i] / 100000);
     const zone = systems.length > 1 ? `" (${p.zone})"` : '';
     const known = levels(i);
-    const type = st.typeCode ?? DEF_BY_ID[st.defId].short;
+    const type = st.typeCode ?? types?.[i] ?? DEF_BY_ID[st.defId].short;
     const ends = ownsNextSpan(lines, k, i);
     const cells: (Cell | null)[] = [
       strCell(structureTag(st), { ...SMALL, fontWeight: 'bold' }),
@@ -303,12 +305,12 @@ function lineSheet(project: string, name: string, lines: string[][], k: number, 
 }
 
 /** The worksheets of the Structure List, one per line. */
-export function buildStructureListSheets(project: string, structures: Structures, spans: Spans, sheetNos: SheetNos, notes: Record<string, LineNote> = useStore.getState().notes): Sheet<unknown>[] {
+export function buildStructureListSheets(project: string, structures: Structures, spans: Spans, sheetNos: SheetNos, notes: Record<string, LineNote> = useStore.getState().notes, angleTypes: AngleTypes = () => null): Sheet<unknown>[] {
   const lines = structureLines(structures, spans);
   const used = new Set<string>();
   return lines.map((route, k) => {
     const [a, b] = [route[0], route[route.length - 1]].map((id) => structureTag(structures[id]));
-    return lineSheet(project, sheetName(lines.length === 1 ? 'Structure List' : `${a} to ${b}`, used), lines, k, structures, spans, sheetNos, notes);
+    return lineSheet(project, sheetName(lines.length === 1 ? 'Structure List' : `${a} to ${b}`, used), lines, k, structures, spans, sheetNos, notes, angleTypes(lines, k));
   });
 }
 

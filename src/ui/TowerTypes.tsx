@@ -17,6 +17,7 @@ const COLS: { key: TowerKey; label: string; title: string; max?: number }[] = [
   { key: 'code', label: 'Code', title: 'Start of the type codes it covers', max: 20 },
   { key: 'config', label: 'Configuration', title: 'Configuration', max: 30 },
   { key: 'use', label: 'Use', title: 'Use', max: 30 },
+  { key: 'over', label: 'Chosen above (°)', title: 'For the line quantities: chosen by itself where the line angle is above this (°)' },
   { key: 'angleMin', label: 'Angle min (°)', title: 'Smallest line angle (°)' },
   { key: 'angleMax', label: 'Angle max (°)', title: 'Largest line angle (°)' },
   { key: 'wind', label: 'Wind span (m)', title: 'Largest wind span (m)' },

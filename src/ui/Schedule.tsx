@@ -10,6 +10,7 @@ import { hasElev } from '../core/terrain';
 import { roadId, roadsByStructure } from '../core/roads';
 import type { Road, Span, Structure } from '../core/types';
 import { angleRemark, lineAngle, neighbours } from '../network/connectivity';
+import { lineTakeoff, spansOf, typedFor } from '../network/lineTakeoff';
 import { runtime } from '../map/runtime';
 import { runExport } from './actions';
 import { CrsSelect } from './Ribbon';
@@ -91,7 +92,12 @@ const safeName = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Proj
 export async function exportScheduleXlsx() {
   const s = useStore.getState();
   const project = s.projects.find((p) => p.id === s.projectId)?.name ?? 'Project';
-  const sheets = buildNgcpWorkbookSheets(project, s.structures, s.spans, s.roads);
+  const sheets = buildNgcpWorkbookSheets(project, s.structures, s.spans, s.roads, (routes, k) => {
+    const { takeoff: rules, towers } = s.design;
+    const own = typedFor(spansOf(routes[k], s.spans), s.explorer.lines);
+    const take = lineTakeoff(routes, k, s.structures, s.spans, s.design, own);
+    return take && rules ? { take, rules, towers, typedLength: own?.length != null } : null;
+  });
   await writeXlsxFile(sheets as Parameters<typeof writeXlsxFile>[0], {
     fontFamily: 'Calibri',
     fontSize: 10,

@@ -6,6 +6,8 @@ import { crsTitle, projectSt, gridLine } from './crs';
 import { traceAlignmentChains } from './row';
 import { pathLengthM, roadConnections, roadId, ROAD_STYLE } from './roads';
 import { roadPath, structureTag } from './store';
+import type { TowerType } from './lineDesign';
+import type { InsulatorKey, Takeoff, TakeoffRules } from './takeoff';
 import type { Road, Span, Structure } from './types';
 import { angleRemark, lineAngle, neighbours } from '../network/connectivity';
 
@@ -150,6 +152,15 @@ function sanitizeSheetName(name: string, used: Set<string>): string {
   return base;
 }
 
+/** The quantities of a line under the project's own rules; the sheet then follows those instead of the standard ones. */
+export interface LineQuantities { take: Takeoff; rules: TakeoffRules; towers: TowerType[]; /** The wire length was typed. */ typedLength: boolean }
+
+/** The tower type at the angle in cell `g`, as a live formula. */
+function typeFormula(g: string, towers: TowerType[]): string {
+  const list = towers.filter((t) => t.over != null).sort((a, b) => b.over! - a.over!);
+  return list.reduceRight((rest, t) => (t.over === 0 ? `"${t.code}"` : `IF(${g}>${t.over},"${t.code}",${rest})`), '""');
+}
+
 /**
  * Build one NGCP-format Tower Schedule sheet for a single ordered line alignment.
  */
@@ -159,6 +170,7 @@ function buildNgcpLineSheet(
   sts: Structure[],
   voltageId: VoltageId | null,
   isConnectedLine: boolean,
+  own: LineQuantities | null = null,
 ): Sheet<unknown> {
   const data: SheetData = [];
 
@@ -167,9 +179,11 @@ function buildNgcpLineSheet(
   const vId: VoltageId = voltageId ?? sampleLineSt?.voltage ?? sts[0]?.voltage ?? 'v230';
   const vSpec = VOLTAGES[vId];
   const circuits = sampleLineSt ? Math.max(1, DEF_BY_ID[sampleLineSt.defId].circuits) : 2;
-  const phases = circuits * 3; // 6 for double-circuit, 3 for single-circuit
-  const groundWires = Math.max(1, vSpec.groundWires);
-  const bundle = vSpec.bundle; // wires per phase
+  const phases = own ? own.rules.phases : circuits * 3; // 6 for double-circuit, 3 for single-circuit
+  const groundWires = own ? own.rules.gwWires : Math.max(1, vSpec.groundWires);
+  /** Insulators in a set, and what is added to the total: "42" or "42+20". */
+  const pieces = (k: InsulatorKey) => own && `${own.take.insulators[k].per}${own.take.insulators[k].plus ? `+${own.take.insulators[k].plus}` : ''}`;
+  const bundle = own ? own.rules.bundle : vSpec.bundle; // wires per phase
   const jumperPerTower = phases * 2; // 12 for DC, 6 for SC
   const jumperSpacerPerTower = circuits >= 2 ? 78 : 39;
   const opgwTensionPerStruct = groundWires * 2; // 4 for 2 OPGWs, 2 for 1 OPGW
@@ -297,6 +311,10 @@ function buildNgcpLineSheet(
     let typeCell: Cell;
     if (st.typeCode) {
       typeCell = strCell(st.typeCode, { fontWeight: 'bold' });
+    } else if (own && !(isConnectedLine && isInterior)) {
+      typeCell = strCell(isStation ? 'GANTRY' : null, { fontWeight: 'bold' });
+    } else if (own) {
+      typeCell = fmlCell(typeFormula(`G${r}`, own.towers), undefined, { align: 'center', fontWeight: 'bold' });
     } else if (isStation) {
       typeCell = strCell('GANTRY', { fontWeight: 'bold' });
     } else if (isConnectedLine && isInterior) {
@@ -317,11 +335,16 @@ function buildNgcpLineSheet(
     const hangs = def.category === 'tower' && !isStation && !strain;
     const through = strain && !(isConnectedLine && (isFirst || isLast));
     const qty = (v: number | null | undefined): Cell => (v == null ? strCell('-') : numCell(v, '#,##0', { align: 'center' }));
-    const byHand = !isStation && !strain && !hangs && hw.tension == null;
+    const mine = own?.take.rows[i].qty;
+    const aboveMax = own?.take.rows[i].aboveMax ?? null;
+    /** Stands out on the sheet: the angle is more than the tower type is made for. */
+    const marked = (cell: Cell): Cell => (aboveMax == null ? cell : { ...(cell as object), backgroundColor: '#FECACA', textColor: '#991B1B', fontWeight: 'bold' } as Cell);
+    const byHand = !own && !isStation && !strain && !hangs && hw.tension == null;
 
     const baseRemark = `${def.short} · ${vSpec.label} · ${c.label}${c.outside ? ' (outside zone)' : ''}${byHand ? ' · insulators not counted' : ''}`;
-    const remarkCell: Cell =
-      isConnectedLine && isInterior && !isStation && def.maxAngle != null
+    const remarkCell: Cell = aboveMax != null
+      ? marked(strCell(`Line angle above the ${aboveMax}° limit of ${own!.take.rows[i].type} · ${baseRemark}`, { align: 'left' }))
+      : isConnectedLine && isInterior && !isStation && def.maxAngle != null
         ? fmlCell(
             `IF(G${r}>90.5,"Exceeds ${def.maxAngle}° limit (above 90° max)",IF(G${r}>${def.maxAngle + 0.5},"Exceeds ${def.maxAngle}° limit — use "&IF(G${r}>30,"Dead-End","Angle or Dead-End")&" tower","${baseRemark}"))`,
             undefined,
@@ -337,26 +360,26 @@ function buildNgcpLineSheet(
           3: mCell,
           4: strCell(null),
           5: windCell,
-          6: angleDecCell,
-          7: angleDmsCell,
-          8: typeCell,
+          6: marked(angleDecCell),
+          7: marked(angleDmsCell),
+          8: marked(typeCell),
           9: numCell(heightFt, '0.0', { align: 'center' }),
           10: numCell(c.easting, '#,##0.000'),
           11: numCell(c.northing, '#,##0.000'),
           12: numCell(elevM, '0.0'),
-          13: qty(hangs ? phases : isStation || strain ? 0 : null),
-          14: qty(hw.tension ?? (isStation ? phases : strain ? (through ? phases * 2 : phases) : hangs ? 0 : null)),
-          15: qty(hw.jumperString ?? (through ? jumperPerTower : hangs ? 0 : null)),
-          16: qty(through ? jumperSpacerPerTower : hangs ? 0 : null),
+          13: qty(mine ? mine.suspension : hangs ? phases : isStation || strain ? 0 : null),
+          14: qty(mine ? mine.tension : hw.tension ?? (isStation ? phases : strain ? (through ? phases * 2 : phases) : hangs ? 0 : null)),
+          15: qty(mine ? mine.jumperString : hw.jumperString ?? (through ? jumperPerTower : hangs ? 0 : null)),
+          16: qty(mine ? mine.jumperSpacer : through ? jumperSpacerPerTower : hangs ? 0 : null),
           17: strCell(null),
-          18: qty(hw.gwSuspension ?? (hangs ? groundWires : isStation || strain ? 0 : null)),
-          19: qty(hw.gwTension ?? (isStation || strain ? opgwTensionPerStruct : hangs ? 0 : null)),
-          20: numCell(2, '#,##0', { align: 'center' }),
+          18: qty(mine ? mine.gwSuspension : hw.gwSuspension ?? (hangs ? groundWires : isStation || strain ? 0 : null)),
+          19: qty(mine ? mine.gwTension : hw.gwTension ?? (isStation || strain ? opgwTensionPerStruct : hangs ? 0 : null)),
+          20: qty(mine ? mine.jointBox : 2),
           21: strCell(null),
-          22: numCell(2, '#,##0', { align: 'center' }),
-          23: numCell(2, '#,##0', { align: 'center' }),
-          24: numCell(2, '#,##0', { align: 'center' }),
-          25: numCell(2, '#,##0', { align: 'center' }),
+          22: qty(mine ? mine.g1 : 2),
+          23: qty(mine ? mine.g2 : 2),
+          24: qty(mine ? mine.danger : 2),
+          25: qty(mine ? mine.groundPatrol : 2),
           26: strCell(null),
           27: remarkCell,
         },
@@ -374,11 +397,12 @@ function buildNgcpLineSheet(
           '#,##0.000',
           { backgroundColor: '#F8FAFC' },
         );
-        spanEntries[17] = fmlCell(`ROUNDUP(E${sr}/${spacerDivisor},0)`, '#,##0', {
-          align: 'center',
-          backgroundColor: '#F8FAFC',
-        });
-        spanEntries[21] = numCell(2, '#,##0', { align: 'center', backgroundColor: '#F8FAFC' });
+        const spanCell = { align: 'center' as const, backgroundColor: '#F8FAFC' };
+        const typedDampers = own && mine!.spacerDamper !== own.take.rows[i].auto.spacerDamper;
+        spanEntries[17] = typedDampers
+          ? numCell(mine!.spacerDamper ?? 0, '#,##0', spanCell)
+          : fmlCell(own ? `ROUNDUP((E${sr}/${own.rules.damperEvery})*${own.rules.damperSet},0)` : `ROUNDUP(E${sr}/${spacerDivisor},0)`, '#,##0', spanCell);
+        spanEntries[21] = !own ? numCell(2, '#,##0', spanCell) : mine!.gwDamper == null ? strCell('-', spanCell) : numCell(mine!.gwDamper, '#,##0', spanCell);
       }
       data.push(makeRow(spanEntries, { from: 1, to: 27, bg: '#F8FAFC' }));
     }
@@ -424,7 +448,9 @@ function buildNgcpLineSheet(
     data.push(
       makeRow({
         3: fmlCell(`E${sumSpanRow}`, '#,##0.000', { fontWeight: 'bold' }),
-        4: fmlCell(`E${sumSpanRow}`, '#,##0.000', { fontWeight: 'bold', backgroundColor: '#FEF9C3' }),
+        4: own?.typedLength
+          ? numCell(own.take.used, '#,##0.000', { fontWeight: 'bold', backgroundColor: '#FEF9C3' })
+          : fmlCell(`E${sumSpanRow}`, '#,##0.000', { fontWeight: 'bold', backgroundColor: '#FEF9C3' }),
         8: strCell('assembly', { fontWeight: 'bold', backgroundColor: '#DCE6F1' }),
         13: sumCol('N'),
         14: sumCol('O'),
@@ -448,18 +474,18 @@ function buildNgcpLineSheet(
       makeRow({
         2: strCell(bundle > 1 ? `conductor length (${bundle} wires per phase)` : 'conductor length', { align: 'left', columnSpan: 2, fontWeight: 'bold' }),
         4: fmlCell(`E${asmRow}*${phases}${bundle > 1 ? `*${bundle}` : ''}`, '#,##0.000'),
-        5: numCell(0.05, '0%', { align: 'center', backgroundColor: '#FEF9C3' }),
+        5: numCell(own ? own.rules.extraPct / 100 : 0.05, own ? '0.##%' : '0%', { align: 'center', backgroundColor: '#FEF9C3' }),
         8: strCell('insulators', { fontWeight: 'bold', backgroundColor: '#E2E8F0' }),
-        13: fmlCell(`N${asmRow}*44`, '#,##0', { align: 'center', fontWeight: 'bold' }),
-        14: fmlCell(`O${asmRow}*88`, '#,##0', { align: 'center', fontWeight: 'bold' }),
-        15: fmlCell(`P${asmRow}*21`, '#,##0', { align: 'center', fontWeight: 'bold' }),
+        13: fmlCell(`N${asmRow}*${pieces('suspension') ?? 44}`, '#,##0', { align: 'center', fontWeight: 'bold' }),
+        14: fmlCell(`O${asmRow}*${pieces('tension') ?? 88}`, '#,##0', { align: 'center', fontWeight: 'bold' }),
+        15: fmlCell(`P${asmRow}*${pieces('jumper') ?? 21}`, '#,##0', { align: 'center', fontWeight: 'bold' }),
       }),
     );
 
     // Row sagRow: Conductor length with 5% sag
     data.push(
       makeRow({
-        2: strCell('conductor length with 5% sag', { align: 'left', columnSpan: 2, fontWeight: 'bold' }),
+        2: strCell(own ? `conductor length with ${own.rules.extraPct}% sag` : 'conductor length with 5% sag', { align: 'left', columnSpan: 2, fontWeight: 'bold' }),
         4: fmlCell(`E${condRow}*(1+F${condRow})`, '#,##0.000', { fontWeight: 'bold' }),
         5: fmlCell(`E${condRow}*F${condRow}`, '#,##0.000'),
       }),
@@ -469,7 +495,10 @@ function buildNgcpLineSheet(
     data.push(
       makeRow({
         2: strCell('joint & repair assembly', { align: 'left', columnSpan: 2, fontWeight: 'bold' }),
-        4: fmlCell(`ROUNDUP(E${condRow}/2000,0)`, '#,##0', { align: 'center', fontWeight: 'bold' }),
+        4: own
+          ? fmlCell(`E${condRow}/${own.rules.jointEvery}`, '#,##0.00', { align: 'center', fontWeight: 'bold' })
+          : fmlCell(`ROUNDUP(E${condRow}/2000,0)`, '#,##0', { align: 'center', fontWeight: 'bold' }),
+        ...(own ? { 5: fmlCell(`E${condRow + 2}*${own.rules.sleevesPerJoint}`, '#,##0.00', { align: 'center' as const, fontWeight: 'bold' as const }) } : {}),
       }),
     );
 
@@ -487,13 +516,14 @@ function buildNgcpLineSheet(
     const opgwSagRow = asmRow + 5;
     data.push(
       makeRow({
-        5: numCell(0.05, '0%', { align: 'center', backgroundColor: '#FEF9C3' }),
+        5: numCell(own ? own.rules.gwExtraPct / 100 : 0.05, own ? '0.##%' : '0%', { align: 'center', backgroundColor: '#FEF9C3' }),
       }),
     );
 
     // Rows ttStart..ttStart+5: OPGW length + DQ4–DV4 COUNTIF summary table
     const ttStart = opgwSagRow + 1;
-    const towerTypes: { range: string; code: string; symbol: string }[] = [
+    const range = (t: TowerType) => (t.angleMin == null && t.angleMax == null ? '-' : `${t.angleMin ?? 0}°-${t.angleMax ?? 180}°`);
+    const towerTypes: { range: string; code: string; symbol: string }[] = own ? own.towers.map((t) => ({ range: range(t), code: t.code, symbol: t.config ?? '-' })) : [
       { range: '0°-1°', code: 'DQ4', symbol: 'Triangle' },
       { range: '0°-5°', code: 'DR4', symbol: 'Triangle' },
       { range: '0°-10°', code: 'DS4', symbol: 'Triangle' },
@@ -507,7 +537,10 @@ function buildNgcpLineSheet(
       const entries: Record<number, Cell> = {
         9: strCell(tt.range),
         10: strCell(tt.code, { fontWeight: 'bold' }),
-        11: fmlCell(`COUNTIF(I${firstRow}:I${lastRow},K${rr})`, '#,##0', { align: 'center' }),
+        // a longer code (DT4+3BE) belongs to its type too, which COUNTIF would miss
+        11: own && sts.some((s) => s.typeCode && !own.towers.some((t) => t.code.toUpperCase() === s.typeCode!.toUpperCase()))
+          ? numCell(own.take.types[idx].count, '#,##0', { align: 'center' })
+          : fmlCell(`COUNTIF(I${firstRow}:I${lastRow},K${rr})`, '#,##0', { align: 'center' }),
         12: strCell(tt.symbol),
       };
       if (idx === 0) {
@@ -666,12 +699,15 @@ export function buildNgcpWorkbookSheets(
   structures: Record<string, Structure>,
   spans: Record<string, Span>,
   roads: Record<string, Road> = {},
+  /** Quantities of line `k` of these, where the project has its own rules. */
+  quantities: (routes: string[][], k: number) => LineQuantities | null = () => null,
 ): Sheet<unknown>[] {
   const chains = traceAlignmentChains(structures, spans);
   const usedNames = new Set<string>();
   const sheets: Sheet<unknown>[] = [];
 
   if (chains.length > 0) {
+    const routes = chains.map((c) => c.structureIds.filter((id) => structures[id]));
     chains.forEach((ch, idx) => {
       const sts = ch.structureIds.map((id) => structures[id]).filter(Boolean);
       const vLabel = VOLTAGES[ch.voltage].label;
@@ -683,7 +719,7 @@ export function buildNgcpWorkbookSheets(
         chains.length === 1 ? 'Tower Schedule' : `Line ${idx + 1} (${vLabel})`,
         usedNames,
       );
-      sheets.push(buildNgcpLineSheet(lineTitle, sheetName, sts, ch.voltage, true));
+      sheets.push(buildNgcpLineSheet(lineTitle, sheetName, sts, ch.voltage, true, quantities(routes, idx)));
     });
   } else {
     // Fallback when structures exist without spans yet

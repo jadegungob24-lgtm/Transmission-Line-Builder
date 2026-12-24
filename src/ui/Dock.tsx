@@ -15,9 +15,10 @@ import { ZoneMap, zonesOnSpans } from '../network/zones';
 import { runtime } from '../map/runtime';
 import { clampDock, DockTab, setLayout, showMap, useLayout } from './layout';
 import { ProfilePanel } from './Profile';
+import { QuantitiesPanel } from './Quantities';
 import { SchedulePanel } from './Schedule';
 
-// The bottom dock: tower schedule, plan and profile, and the design checks. The same
+// The bottom dock: tower schedule, line quantities, plan and profile, and the design checks. The same
 // panel fills the workspace when it is opened from the view tabs.
 
 export function Dock() {
@@ -29,6 +30,7 @@ export function Dock() {
   const checks = useChecks();
   const tabs: { id: DockTab; label: string }[] = [
     { id: 'schedule', label: 'Tower schedule' },
+    { id: 'quantities', label: 'Quantities' },
     { id: 'profile', label: 'Plan and profile' },
     { id: 'checks', label: 'Checks' },
   ];
@@ -67,6 +69,7 @@ export function Dock() {
       {tabs.map((t) => opened.current.has(t.id) && (
         <div key={t.id} className="dock-body" hidden={showing !== t.id}>
           {t.id === 'schedule' && <SchedulePanel />}
+          {t.id === 'quantities' && <QuantitiesPanel />}
           {t.id === 'profile' && <ProfilePanel />}
           {t.id === 'checks' && <ChecksPanel checks={checks} />}
         </div>

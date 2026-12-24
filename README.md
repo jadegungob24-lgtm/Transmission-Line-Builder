@@ -195,7 +195,7 @@ totals and the Layers switches.
 
 **Tower names & ROW overlaps:** each structure's name floats above it (toggle "Tower
 names" under Layers in the left panel). A tower can't be placed, routed or moved so that its
-centre stands inside another line's right-of-way (NGCP half widths per voltage);
+centre stands inside another line's right-of-way (half the NGCP total width per voltage);
 overlapping or crossing ROW corridors are allowed. Towers whose centre is inside
 another line's ROW are listed as a warning under Lines in the left panel.
 

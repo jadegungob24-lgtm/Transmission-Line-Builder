@@ -30,7 +30,12 @@ export interface VoltageSpec {
   catenaryC: number;
   conductor: string;
   groundWires: number;
-  /** Right-of-Way (ROW) corridor half-width in metres from centerline (NGCP Circular No. 2010-17). */
+  /**
+   * Right-of-Way (ROW) corridor width on EACH side of the centerline (m). NGCP Circular
+   * No. 2010-17 gives the TOTAL width (69 kV 15, 115 and 138 kV 30, 230 kV 40,
+   * 350 kV DC 50, 500 kV 60), so this is half of it. The 13.8 and 34.5 kV values
+   * are not from the circular.
+   */
   rowHalfWidthM: number;
   /** Official NGCP centerline color code (hex) for map alignment, DWG, and KMZ exports. */
   centerlineColor: string;
@@ -50,32 +55,32 @@ export const VOLTAGES: Record<VoltageId, VoltageSpec> = {
   v69: {
     id: 'v69', kv: 69, label: '69 kV', color: '#00FFFF', textColor: '#071018', vSpacing: 2.4, armLen: 2.3, insLen: 1.0,
     bundle: 1, baseHeight: 15, baseWidth: 4.2, maxSpan: 350, minSpan: 40, catenaryC: 1200,
-    conductor: '1 × 336.4 MCM ACSR', groundWires: 1, rowHalfWidthM: 15, centerlineColor: '#00FFFF',
+    conductor: '1 × 336.4 MCM ACSR', groundWires: 1, rowHalfWidthM: 7.5, centerlineColor: '#00FFFF',
   },
   v115: {
     id: 'v115', kv: 115, label: '115 kV', color: '#FFBF00', textColor: '#071018', vSpacing: 3.2, armLen: 3.0, insLen: 1.4,
     bundle: 1, baseHeight: 18, baseWidth: 5.2, maxSpan: 400, minSpan: 50, catenaryC: 1400,
-    conductor: '1 × 795 MCM ACSR', groundWires: 1, rowHalfWidthM: 30, centerlineColor: '#FFBF00',
+    conductor: '1 × 795 MCM ACSR', groundWires: 1, rowHalfWidthM: 15, centerlineColor: '#FFBF00',
   },
   v138: {
     id: 'v138', kv: 138, label: '138 kV', color: '#FF7F50', textColor: '#071018', vSpacing: 3.8, armLen: 3.5, insLen: 1.7,
     bundle: 1, baseHeight: 20, baseWidth: 5.8, maxSpan: 450, minSpan: 50, catenaryC: 1500,
-    conductor: '1 × 795 MCM ACSR', groundWires: 1, rowHalfWidthM: 30, centerlineColor: '#FF7F50',
+    conductor: '1 × 795 MCM ACSR', groundWires: 1, rowHalfWidthM: 15, centerlineColor: '#FF7F50',
   },
   v230: {
     id: 'v230', kv: 230, label: '230 kV', color: '#FF0000', textColor: '#ffffff', vSpacing: 5.5, armLen: 5.0, insLen: 2.6,
     bundle: 2, baseHeight: 24, baseWidth: 7.6, maxSpan: 550, minSpan: 60, catenaryC: 1700,
-    conductor: '2 × 795 MCM ACSR', groundWires: 2, rowHalfWidthM: 40, centerlineColor: '#FF0000',
+    conductor: '2 × 795 MCM ACSR', groundWires: 2, rowHalfWidthM: 20, centerlineColor: '#FF0000',
   },
   v350: {
     id: 'v350', kv: 350, label: '350 kV DC', color: '#4C0000', textColor: '#ffffff', vSpacing: 7.5, armLen: 7.2, insLen: 3.7,
     bundle: 2, baseHeight: 28, baseWidth: 9.8, maxSpan: 620, minSpan: 70, catenaryC: 1850,
-    conductor: '2 × 795 MCM ACSR (HVDC)', groundWires: 2, rowHalfWidthM: 50, centerlineColor: '#4C0000',
+    conductor: '2 × 795 MCM ACSR (HVDC)', groundWires: 2, rowHalfWidthM: 25, centerlineColor: '#4C0000',
   },
   v500: {
     id: 'v500', kv: 500, label: '500 kV', color: '#0000FF', textColor: '#ffffff', vSpacing: 10, armLen: 9.5, insLen: 4.8,
     bundle: 4, baseHeight: 32, baseWidth: 12, maxSpan: 700, minSpan: 80, catenaryC: 2000,
-    conductor: '4 × 795 MCM ACSR', groundWires: 2, rowHalfWidthM: 60, centerlineColor: '#0000FF',
+    conductor: '4 × 795 MCM ACSR', groundWires: 2, rowHalfWidthM: 30, centerlineColor: '#0000FF',
   },
 };
 

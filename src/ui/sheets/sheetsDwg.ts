@@ -1,3 +1,4 @@
+import { isoWidth } from '../../core/isocpeur';
 import type { Prim, SvgTree } from '../../core/svgToDwg';
 import { CAD } from '../profile/draw';
 import { DRAW } from './plan';
@@ -19,7 +20,8 @@ const treeOf = (el: Element): SvgTree => ({
 });
 
 let ruler: CanvasRenderingContext2D | null = null;
-function measure(s: string, size: number, bold: boolean) {
+function measure(s: string, size: number, bold: boolean, iso = false) {
+  if (iso) return isoWidth(s, size);
   ruler ??= document.createElement('canvas').getContext('2d');
   if (!ruler) return s.length * size * 0.55;
   ruler.font = `${bold ? 'bold ' : ''}100px Arial, Helvetica, sans-serif`;

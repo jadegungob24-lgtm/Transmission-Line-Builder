@@ -25,6 +25,7 @@ import {
   XY,
   XYZ,
 } from '@node-projects/acad-ts';
+import { ISO_CAPS, ISO_FONT } from './isocpeur';
 
 // A drawing made as SVG in millimetres, turned into CAD entities: what is printed is what
 // the DWG holds. Every part goes on the layer named by the nearest data-layer, its text on
@@ -46,13 +47,13 @@ export type Prim =
   | ({ k: 'line'; pts: P[]; closed: boolean } & Stroke)
   | ({ k: 'circle'; c: P; r: number } & Stroke)
   | ({ k: 'fill'; rings: P[][]; rect: boolean } & Pen)
-  | ({ k: 'text'; at: P; s: string; size: number; width: number; angle: number; anchor: string; bold: boolean } & Pen);
+  | ({ k: 'text'; at: P; s: string; size: number; width: number; angle: number; anchor: string; bold: boolean; iso?: boolean } & Pen);
 
 export interface SheetOptions {
   /** Layer of parts that name none. */
   layer: string;
   /** Width of a text, in the units of its size. */
-  measure: (s: string, size: number, bold: boolean) => number;
+  measure: (s: string, size: number, bold: boolean, iso: boolean) => number;
 }
 
 /** How far a curve may be off once it is made of straight pieces (mm). */
@@ -226,7 +227,7 @@ const onPaper = (c: number, opacity: number) => channels(c).reduce((n, v) => (n 
 
 // ------------------------------------------------------------------ reading the drawing
 
-const INHERITED = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'fill-opacity', 'stroke-opacity', 'font-size', 'font-weight', 'text-anchor', 'paint-order', 'visibility'];
+const INHERITED = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'fill-opacity', 'stroke-opacity', 'font-size', 'font-weight', 'font-family', 'text-anchor', 'paint-order', 'visibility'];
 interface State { m: Matrix; css: Record<string, string>; opacity: number; layer: string; clip: Box | null }
 
 const urlOf = (s = '') => /url\(\s*["']?#([^"')]+)/.exec(s)?.[1];
@@ -365,7 +366,8 @@ export function sheetPrims(root: SvgTree, o: SheetOptions): Prim[] {
       if (!str || fill === 'none' || fill === 'transparent' || css.visibility === 'hidden' || (clip && !holds(clip, p))) continue;
       const size = parseFloat(css['font-size'] ?? '16') * scaleOf(m);
       const bold = css['font-weight'] === 'bold' || Number(css['font-weight']) >= 600;
-      out.push({ k: 'text', at: p, s: str, size, width: o.measure(str, size, bold), angle: Math.atan2(m[1], m[0]), anchor: css['text-anchor'] ?? 'start', bold, layer: `${c.st.layer} Text`, ink: inkOf(rgbOf(fill)) });
+      const iso = (css['font-family'] ?? '').includes(ISO_FONT);
+      out.push({ k: 'text', at: p, s: str, size, iso, width: o.measure(str, size, bold, iso), angle: Math.atan2(m[1], m[0]), anchor: css['text-anchor'] ?? 'start', bold, layer: `${c.st.layer} Text`, ink: inkOf(rgbOf(fill)) });
     }
   };
 
@@ -452,7 +454,7 @@ export function buildSheetsDwg(sheets: Prim[][], paper: { w: number; h: number; 
     if (!l) { l = new Layer(name); l.color = new Color(7); doc.layers?.add(l); layers.set(name, l); }
     return l;
   };
-  const styles = [['ARIAL', 'arial.ttf'], ['ARIAL BOLD', 'arialbd.ttf']].map(([name, file]) => {
+  const styles = [['ARIAL', 'arial.ttf'], ['ARIAL BOLD', 'arialbd.ttf'], [ISO_FONT, 'isocpeur.ttf']].map(([name, file]) => {
     const s = new TextStyle(name);
     s.filename = file;
     doc.textStyles?.add(s);
@@ -480,9 +482,9 @@ export function buildSheetsDwg(sheets: Prim[][], paper: { w: number; h: number; 
       let e: Entity;
       if (q.k === 'text') {
         const t = new TextEntity(q.s);
-        t.height = q.size * CAPS;
+        t.height = q.size * (q.iso ? ISO_CAPS : CAPS);
         t.rotation = q.angle ? -q.angle : 0;
-        t.style = styles[q.bold ? 1 : 0];
+        t.style = styles[q.iso ? 2 : q.bold ? 1 : 0];
         const back = q.anchor === 'middle' ? q.width / 2 : q.anchor === 'end' ? q.width : 0;
         // the insertion point is always the left end; centred and right-hand text hangs on the other one
         t.insertPoint = xyz([q.at[0] - back * Math.cos(q.angle), q.at[1] - back * Math.sin(q.angle)]);

@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import logo from '../../assets/logo.png';
 import type { CrsId } from '../../core/crs';
+import { ISO_CAPS, ISO_DROP, ISO_FONT, isoWidth } from '../../core/isocpeur';
 import { LAND_USE_LABEL, LAND_USES, LineDesign, LandUse } from '../../core/lineDesign';
 import { MAX_REVISIONS, SheetInfo, tableRows } from '../../core/sheetInfo';
 import type { Span, Structure } from '../../core/types';
@@ -84,10 +85,10 @@ export const SheetSvg = memo(function SheetSvg({ i, plan, info, crs, design, hot
 // ------------------------------------------------------------------ text
 
 /** Width on paper. Arial's capitals and bold are wider than the font textW measures. */
-const wide = (s: string, u: number, bold = false) => textW(s, u) * (bold ? 1.16 : 1.08);
+const arialW = (s: string, u: number, bold = false) => textW(s, u) * (bold ? 1.16 : 1.08);
 
 /** Break a text into lines no wider than `w`; a word is only cut when it can't fit alone. */
-function wrap(s: string, w: number, u: number, bold = false): string[] {
+function wrap(s: string, w: number, u: number, bold = false, wide = arialW): string[] {
   const out: string[] = [];
   for (const para of s.trim().split('\n')) {
     let line = '';
@@ -105,21 +106,6 @@ function wrap(s: string, w: number, u: number, bold = false): string[] {
     out.push(line);
   }
   return out;
-}
-
-/** A text inside a box: wrapped, and made smaller until it fits. */
-function Fit({ t, x, y, w, h, u, bold, mid }: { t: string; x: number; y: number; w: number; h: number; u: number; bold?: boolean; mid?: boolean }) {
-  if (!t.trim()) return null;
-  let lines = wrap(t, w, u, bold);
-  // smaller rather than cutting a word in two
-  const cut = () => u > 1.4 && Math.max(...t.split(/\s+/).map((s) => wide(s, u, bold))) > w;
-  while ((lines.length * u * 1.2 > h || cut()) && u > 0.3) { u *= 0.93; lines = wrap(t, w, u, bold); }
-  const top = y + (h - lines.length * u * 1.2) / 2;
-  return (
-    <text fontSize={u} fontWeight={bold ? 700 : undefined} textAnchor={mid ? 'middle' : undefined}>
-      {lines.map((l, i) => <tspan key={i} x={mid ? x + w / 2 : x} y={top + (i * 1.2 + 0.95) * u}>{l}</tspan>)}
-    </text>
-  );
 }
 
 // ------------------------------------------------------------------ side panel
@@ -142,10 +128,10 @@ function layTable(s: Section, u: number): Laid {
   // a lone cell in a wider table is a sub-heading across all columns
   const full = s.rows.filter((r) => r.length > 1 || n === 1);
   const width = (size: (c: string, bold: boolean) => number) => Array.from({ length: n }, (_, j) => Math.max(...full.map((r) => size(r[j] ?? '', isHead(r)))) + pad);
-  const min = width((c, bold) => Math.min(20, Math.max(...c.split(/\s+/).map((q) => wide(q, 1, bold)))));
+  const min = width((c, bold) => Math.min(20, Math.max(...c.split(/\s+/).map((q) => arialW(q, 1, bold)))));
   u = Math.min(u, P.w / sum(min));
   const least = min.map((c) => c * u);
-  const want = width((c, bold) => wide(c, 1, bold)).map((c) => c * u);
+  const want = width((c, bold) => arialW(c, 1, bold)).map((c) => c * u);
   let cols = want;
   if (sum(want) > P.w) {
     // too wide: only the widest columns give way, and none below its longest word
@@ -285,8 +271,33 @@ const T = { y: 267.5, h: 23.5 };
 /** Left edges of the cells, and the right edge of the last one. */
 const CELLS = [62, 84, 70, 74, 66, 52].reduce((a, w) => [...a, a[a.length - 1] + w], [6]);
 
+/** Height of the capitals of the small titles and the revisions (mm). */
+const CAP = 1.79;
+/** From one line to the next, in heights of the capitals. */
+const LEAD = 1.6;
+const isoSize = (cap: number) => cap / ISO_CAPS;
+
+/** One line in ISOCPEUR. Its width is set, so another font in its place still keeps to the box. */
+function IsoLine({ t, x, y, cap, mid }: { t: string; x: number; y: number; cap: number; mid?: boolean }) {
+  const u = isoSize(cap);
+  return <text x={x} y={y} fontSize={u} textAnchor={mid ? 'middle' : undefined} textLength={isoWidth(t, u)} lengthAdjust="spacingAndGlyphs">{t}</text>;
+}
+
+/** A text inside a box: capitals `cap` mm high, wrapped, and made smaller until it fits. */
+function Fit({ t, x, y, w, h, cap, mid }: { t: string; x: number; y: number; w: number; h: number; cap: number; mid?: boolean }) {
+  if (!t.trim()) return null;
+  const lay = () => wrap(t, w, isoSize(cap), false, isoWidth);
+  const high = () => ((lines.length - 1) * LEAD + 1 + ISO_DROP / ISO_CAPS) * cap;
+  // smaller rather than cutting a word in two
+  const cut = () => cap > 1 && Math.max(...t.split(/\s+/).map((s) => isoWidth(s, isoSize(cap)))) > w;
+  let lines = lay();
+  while ((high() > h || cut()) && cap > 0.2) { cap *= 0.97; lines = lay(); }
+  const top = y + (h - high()) / 2 + cap;
+  return <>{lines.map((l, i) => l && <IsoLine key={i} t={l} x={mid ? x + w / 2 : x} y={top + i * LEAD * cap} cap={cap} mid={mid} />)}</>;
+}
+
 function Caption({ x, y, t }: { x: number; y: number; t: string }) {
-  return <text x={x + 1} y={y + 2} fontSize={1.5} fill="#333">{t}</text>;
+  return <IsoLine t={t} x={x + 1} y={y + 0.8 + CAP} cap={CAP} />;
 }
 
 function TitleBlock({ info, no, of }: { info: SheetInfo; no: number; of: number }) {
@@ -298,29 +309,29 @@ function TitleBlock({ info, no, of }: { info: SheetInfo; no: number; of: number 
   const named = info.client.trim() || info.clientAddress.trim();
   const logoW = info.clientLogo ? (named ? 17 : 50) : 0;
   return (
-    <g data-layer={CAD.title}>
+    <g data-layer={CAD.title} fontFamily={`${ISO_FONT}, Arial, sans-serif`}>
       <line x1={6} x2={414} y1={y} y2={y} {...INK} strokeWidth={0.4} />
       {CELLS.slice(1, -1).map((x) => <line key={x} x1={x} x2={x} y1={y} y2={y + h} {...INK} />)}
 
       <image href={logo} x={company + 2} y={y + 4} width={15.5} height={15.5} />
-      <Fit t={info.company} x={company + 19.5} y={y + 2} w={41} h={info.companyAddress.trim() ? 9 : 19.5} u={3.2} bold />
-      <Fit t={info.companyAddress} x={company + 19.5} y={y + 12} w={41} h={9.5} u={1.9} />
+      <Fit t={info.company} x={company + 19.5} y={y + 2} w={41} h={info.companyAddress.trim() ? 9 : 19.5} cap={2.8} />
+      <Fit t={info.companyAddress} x={company + 19.5} y={y + 12} w={41} h={9.5} cap={CAP} />
 
       <Caption x={project} y={y} t="PROJECT TITLE" />
-      <Fit t={info.projectTitle} x={project + 2} y={y + 2.6} w={80} h={10.8} u={3} bold mid />
+      <Fit t={info.projectTitle} x={project + 2} y={y + 3.4} w={80} h={10} cap={2.8} mid />
       <Caption x={project} y={split} t="PROJECT ID" />
-      <Fit t={info.projectId} x={project + 1.5} y={split + 2.4} w={29} h={6.6} u={2.3} mid />
+      <Fit t={info.projectId} x={project + 1.5} y={split + 3.2} w={29} h={5.8} cap={2.2} mid />
       <line x1={project + 32} x2={project + 32} y1={split} y2={y + h} {...THIN} />
       <Caption x={project + 32} y={split} t="LOCATION" />
-      <Fit t={info.location} x={project + 33.5} y={split + 2.4} w={49} h={6.6} u={2.3} mid />
+      <Fit t={info.location} x={project + 33.5} y={split + 3.2} w={49} h={5.8} cap={2.2} mid />
 
       <Caption x={drawing} y={y} t="DRAWING TITLE" />
-      <Fit t={info.drawingTitle.trim() || 'PLAN & PROFILE'} x={drawing + 2} y={y + 2.6} w={66} h={10.8} u={3} bold mid />
+      <Fit t={info.drawingTitle.trim() || 'PLAN & PROFILE'} x={drawing + 2} y={y + 3.4} w={66} h={10} cap={2.8} mid />
       <Caption x={drawing} y={split} t="DRAWING NO." />
-      <Fit t={info.drawingNo} x={drawing + 1.5} y={split + 2.4} w={45} h={6.6} u={2.5} bold mid />
+      <Fit t={info.drawingNo} x={drawing + 1.5} y={split + 3.2} w={45} h={5.8} cap={2.2} mid />
       <line x1={drawing + 48} x2={drawing + 48} y1={split} y2={y + h} {...THIN} />
       <Caption x={drawing + 48} y={split} t="SHEET" />
-      <Fit t={`${no}/${of}`} x={drawing + 49} y={split + 2.4} w={20} h={6.6} u={2.8} bold mid />
+      <Fit t={`${no}/${of}`} x={drawing + 49} y={split + 3.2} w={20} h={5.8} cap={2.2} mid />
       <line x1={project} x2={revs} y1={split} y2={split} {...THIN} />
 
       {/* the oldest revision sits on the heading, newer ones stack on top */}
@@ -330,9 +341,9 @@ function TitleBlock({ info, no, of }: { info: SheetInfo; no: number; of: number 
         const top = y + h - (i + 1) * rh;
         return (
           <g key={i}>
-            <Fit t={r.rev} x={revCols[0] + 0.7} y={top + 0.3} w={8.6} h={rh - 0.6} u={1.9} bold={!i} mid />
-            <Fit t={r.text} x={revCols[1] + 1} y={top + 0.3} w={43} h={rh - 0.6} u={1.9} bold={!i} mid={!i} />
-            <Fit t={r.date} x={revCols[2] + 0.7} y={top + 0.3} w={17.6} h={rh - 0.6} u={1.9} bold={!i} mid />
+            <Fit t={r.rev} x={revCols[0] + 0.7} y={top + 0.3} w={8.6} h={rh - 0.6} cap={CAP} mid />
+            <Fit t={r.text} x={revCols[1] + 1} y={top + 0.3} w={43} h={rh - 0.6} cap={CAP} mid={!i} />
+            <Fit t={r.date} x={revCols[2] + 0.7} y={top + 0.3} w={17.6} h={rh - 0.6} cap={CAP} mid />
           </g>
         );
       })}
@@ -341,17 +352,17 @@ function TitleBlock({ info, no, of }: { info: SheetInfo; no: number; of: number 
       {([['PREPARED', info.prepared], ['CHECKED', info.checked], ['APPROVED', info.approved]] as const).map(([t, who], i) => (
         <g key={t}>
           {i > 0 && <line x1={sign + i * 22} x2={sign + i * 22} y1={y} y2={y + h} {...THIN} />}
-          <Fit t={t} x={sign + i * 22 + 1} y={y + 0.5} w={20} h={3} u={1.9} bold mid />
+          <Fit t={t} x={sign + i * 22 + 1} y={y + 0.5} w={20} h={3} cap={CAP} mid />
           <line x1={sign + i * 22} x2={sign + (i + 1) * 22} y1={y + 4} y2={y + 4} {...THIN} />
           <line x1={sign + i * 22} x2={sign + (i + 1) * 22} y1={y + 18.5} y2={y + 18.5} {...THIN} />
-          <Fit t={who} x={sign + i * 22 + 1} y={y + 18.9} w={20} h={4.2} u={2.2} mid />
+          <Fit t={who} x={sign + i * 22 + 1} y={y + 18.9} w={20} h={4.2} cap={2.2} mid />
         </g>
       ))}
 
       <Caption x={client} y={y} t="CLIENT" />
       {info.clientLogo && <image href={info.clientLogo} x={client + 1} y={y + 3.5} width={logoW} height={18.5} />}
-      <Fit t={info.client} x={client + logoW + 2} y={y + 3} w={48.5 - logoW} h={info.clientAddress.trim() ? 9.5 : 19} u={2.6} bold />
-      <Fit t={info.clientAddress} x={client + logoW + 2} y={y + 13} w={48.5 - logoW} h={9.5} u={1.8} />
+      <Fit t={info.client} x={client + logoW + 2} y={y + 3.4} w={48.5 - logoW} h={info.clientAddress.trim() ? 9 : 19} cap={2.4} />
+      <Fit t={info.clientAddress} x={client + logoW + 2} y={y + 13} w={48.5 - logoW} h={9.5} cap={CAP} />
     </g>
   );
 }

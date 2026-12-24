@@ -36,7 +36,7 @@ export function usableConstants(d: SagDesign, S = d.span): WireConstants | null 
   return c && Object.values(c).every((n) => n >= 50 && n <= 20000) ? c : null;
 }
 
-const COND = ['C', 'hotC', 'coldC'] as const;
-const GW = ['gwC', 'hotGwC', 'coldGwC'] as const;
+const COND = ['C', 'hotC', 'coldC', 'windC'] as const;
+const GW = ['gwC', 'hotGwC', 'coldGwC', 'windGwC'] as const;
 /** Whether a span has constants of its own among those a sag design sets. */
 export const hasOwn = (sp: Span | undefined, withGw: boolean) => !!sp && [...COND, ...(withGw ? GW : [])].some((k) => sp[k] != null);

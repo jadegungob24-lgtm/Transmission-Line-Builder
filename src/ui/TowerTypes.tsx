@@ -94,6 +94,7 @@ export function TowerTypes({ rows, errors, weightAt, onRows, onWeightAt }: {
       <p className="muted small">
         A structure belongs to the longest code its type code starts with: SC-C-BT belongs to SC-C.
         Empty = no limit, except that any uplift is pointed out until an uplift limit is set.
+        Uplift is looked for hot, cold and with wind, and on each side of a tension structure.
       </p>
       {rows.length > 0 && (
         <div className="ls-scroll">
@@ -125,6 +126,7 @@ export function TowerTypes({ rows, errors, weightAt, onRows, onWeightAt }: {
           <span className="muted">Weight span limits apply to</span>
           <select value={weightAt} onChange={(e) => onWeightAt(e.target.value as LineDesign['weightAt'])}>
             <option value="both">Hot and cold</option>
+            <option value="all">Hot, cold and with wind</option>
             <option value="hot">Hot only</option>
             <option value="cold">Cold only</option>
           </select>

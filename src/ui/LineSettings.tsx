@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { groundClearance, VoltageId, VOLTAGES } from '../catalog/voltages';
-import { Condition, CONDITION_LABEL, LAND_USE_LABEL, LAND_USES, LandUse, LineDesign, WIRE_KEYS, WireConstants, WireDesign } from '../core/lineDesign';
+import { LoadCase, CONDITION_LABEL, LAND_USE_LABEL, LAND_USES, LandUse, LineDesign, WIRE_KEYS, WireConstants, WireDesign } from '../core/lineDesign';
 import { autoTag, MAX_NAME, structureTag, useStore } from '../core/store';
 import { DEFAULT_SURVEY_GAP } from '../core/surveyGround';
 import type { Structure } from '../core/types';
@@ -21,11 +21,12 @@ type RowErrors = DetailsErrors & { name?: string };
 type WireText = Record<keyof WireConstants | 'clearance' | LandUse, string>;
 
 const COLS: { key: keyof RowDraft; label: string; title: string }[] = [{ key: 'name', label: 'Name', title: 'Name' }, ...DETAIL_FIELDS];
-const CONDITIONS: Condition[] = ['everyday', 'hot', 'cold'];
+const CONDITIONS: LoadCase[] = ['everyday', 'hot', 'cold', 'wind'];
+const LOAD_LABEL: Record<LoadCase, string> = { ...CONDITION_LABEL, wind: 'With wind' };
 /** The constants of each wire, in the order of CONDITIONS. */
 const WIRE_ROWS: { label: string; keys: (keyof WireConstants)[] }[] = [
-  { label: 'Conductor', keys: ['C', 'hotC', 'coldC'] },
-  { label: 'OPGW', keys: ['gwC', 'hotGwC', 'coldGwC'] },
+  { label: 'Conductor', keys: ['C', 'hotC', 'coldC', 'windC'] },
+  { label: 'OPGW', keys: ['gwC', 'hotGwC', 'coldGwC', 'windGwC'] },
 ];
 const CLEARANCES: { key: 'clearance' | LandUse; label: string; title: string }[] = [
   { key: 'clearance', label: 'Clearance line (m)', title: 'Distance of the clearance line below the bottom conductor' },
@@ -50,7 +51,7 @@ function wireHints(v: VoltageId, t: WireText): WireText {
   const clearance = show(readClearance(t.clearance) ?? groundClearance(VOLTAGES[v].kv));
   return {
     C: show(VOLTAGES[v].catenaryC), gwC: show(VOLTAGES[v].catenaryC * 1.2), hotC: C, hotGwC: gwC,
-    coldC: 'Not set', coldGwC: 'Not set',
+    coldC: 'Not set', coldGwC: 'Not set', windC: 'Not set', windGwC: 'Not set',
     clearance: show(groundClearance(VOLTAGES[v].kv)), rail: clearance, road: clearance, farm: clearance, pedestrian: clearance, other: clearance,
   };
 }
@@ -59,8 +60,8 @@ function wireWarnings(v: VoltageId, t: WireText): string[] {
   const num = (k: keyof WireConstants) => readC(t[k]) ?? undefined;
   const C = num('C') ?? VOLTAGES[v].catenaryC;
   return [
-    ...constantWarnings('Conductor', C, num('hotC'), num('coldC')),
-    ...constantWarnings('OPGW', num('gwC') ?? VOLTAGES[v].catenaryC * 1.2, num('hotGwC'), num('coldGwC')),
+    ...constantWarnings('Conductor', C, num('hotC'), num('coldC'), num('windC')),
+    ...constantWarnings('OPGW', num('gwC') ?? VOLTAGES[v].catenaryC * 1.2, num('hotGwC'), num('coldGwC'), num('windGwC')),
     ...(num('coldGwC') && !t.coldC.trim() ? [COLD_NEEDS_CONDUCTOR] : []),
   ];
 }
@@ -71,7 +72,7 @@ interface Waiting extends SagUse { draft: SagDraft; before: Partial<WireText> }
 /** The text without the worked-out constants; one changed by hand since then is kept. */
 function takeBack(t: WireText, w: Waiting | undefined): WireText {
   const out = { ...t };
-  for (const k of WIRE_KEYS) if (w?.before[k] != null && t[k] === String(w.line?.[k])) out[k] = w.before[k]!;
+  for (const k of WIRE_KEYS) if (w?.before[k] != null && t[k] === String(w.line?.[k] ?? '')) out[k] = w.before[k]!;
   return out;
 }
 
@@ -221,7 +222,7 @@ function WireFields({ v, t, error, onChange, children }: {
   );
   const wrong = WIRE_ROWS.flatMap((r) => r.keys.flatMap((k, i) => {
     const err = error(`${v}.${k}`);
-    return err ? [`${r.label}, ${CONDITION_LABEL[CONDITIONS[i]].toLowerCase()}: ${err}`] : [];
+    return err ? [`${r.label}, ${LOAD_LABEL[CONDITIONS[i]].toLowerCase()}: ${err}`] : [];
   }));
   return (
     <fieldset className="ls-volt">
@@ -230,14 +231,14 @@ function WireFields({ v, t, error, onChange, children }: {
         <thead>
           <tr>
             <th scope="col">Constant (m)</th>
-            {CONDITIONS.map((c) => <th key={c} scope="col">{CONDITION_LABEL[c]}</th>)}
+            {CONDITIONS.map((c) => <th key={c} scope="col">{LOAD_LABEL[c]}</th>)}
           </tr>
         </thead>
         <tbody>
           {WIRE_ROWS.map((r) => (
             <tr key={r.label}>
               <th scope="row">{r.label}</th>
-              {r.keys.map((k, i) => <td key={k}>{input(k, `${VOLTAGES[v].label}, ${r.label}, ${CONDITION_LABEL[CONDITIONS[i]].toLowerCase()} constant (m)`)}</td>)}
+              {r.keys.map((k, i) => <td key={k}>{input(k, `${VOLTAGES[v].label}, ${r.label}, ${LOAD_LABEL[CONDITIONS[i]].toLowerCase()} constant (m)`)}</td>)}
             </tr>
           ))}
         </tbody>
@@ -326,6 +327,8 @@ export function LineSettings({ profile, onClose }: { profile: Profile; onClose: 
         onUse={(u) => {
           const text = takeBack(wires[v], waiting[v]);
           const set = Object.fromEntries(Object.entries(u.line ?? {}).map(([k, n]) => [k, String(n)])) as Partial<WireText>;
+          // worked out without wind: a wind constant from before belongs to another tension
+          if (u.line) for (const [k, of] of [['windC', 'C'], ['windGwC', 'gwC']] as const) if (set[of] != null) set[k] ??= '';
           const before = Object.fromEntries(Object.keys(set).map((k) => [k, text[k as keyof WireText]])) as Partial<WireText>;
           setWires({ ...wires, [v]: { ...text, ...set } });
           setWaiting({ ...waiting, [v]: { ...u, draft, before } });
@@ -344,7 +347,8 @@ export function LineSettings({ profile, onClose }: { profile: Profile; onClose: 
         <h4>Sag and clearance</h4>
         <p className="muted small">
           The constants come from the sag-tension design: H/w at each temperature. Ground clearance is checked hot.
-          These values apply to every line of the same voltage in this project. Empty = the value shown; without a cold constant, cold is not checked.
+          These values apply to every line of the same voltage in this project. Empty = the value shown; without a cold or wind constant, that condition is not checked.
+          The wind constant is the horizontal tension with wind divided by the bare weight of the wire. It is used for weight spans only.
         </p>
         {(Object.keys(wires) as VoltageId[]).map((v) => (
           <WireFields key={v} v={v} t={wires[v]} error={error} onChange={(t) => setWires({ ...wires, [v]: t })}>

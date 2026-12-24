@@ -144,9 +144,14 @@ export function sagConstants(d: SagDesign, S = d.span): WireConstants | null {
   const g = d.gw ? sagTable(d, d.gw, S) : null;
   if (d.gw && !g) return null;
   const of = (t: SagResult[], at: SagCase) => +t.find((r) => r.at === at)!.C.toFixed(1);
+  // a weight span is an upright length of bare wire, so the tension is divided by the bare weight:
+  // the table's own C, by weight and wind together, would make uplift look smaller than it is
+  const windy = (t: SagResult[], wire: SagWire) => +(t.find((r) => r.at === 'wind')!.H / wire.weight).toFixed(1);
   return {
     C: of(c, 'everyday'), hotC: of(c, 'hot'), coldC: of(c, 'cold'),
+    ...(d.wind > 0 ? { windC: windy(c, d.cond) } : {}),
     ...(g ? { gwC: of(g, 'everyday'), hotGwC: of(g, 'hot'), coldGwC: of(g, 'cold') } : {}),
+    ...(g && d.wind > 0 ? { windGwC: windy(g, d.gw!) } : {}),
   };
 }
 

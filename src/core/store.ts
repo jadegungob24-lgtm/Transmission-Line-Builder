@@ -418,7 +418,7 @@ function sanitize(d: any): Saved {
   for (const st of Object.values(structures)) if (!(st.no! > 0)) st.no = next++;
   for (const s of Object.values<any>(d.spans)) {
     if (s && structures[s.a] && structures[s.b] && VOLTAGES[s.voltage as VoltageId])
-      spans[s.id] = { ...s, slotsA: s.slotsA ?? [], slotsB: s.slotsB ?? [], builtAt: 0, C: undefined, gwC: undefined, hotC: undefined, hotGwC: undefined, coldC: undefined, coldGwC: undefined, ...readConstants(s) };
+      spans[s.id] = { ...s, slotsA: s.slotsA ?? [], slotsB: s.slotsB ?? [], builtAt: 0, C: undefined, gwC: undefined, hotC: undefined, hotGwC: undefined, coldC: undefined, coldGwC: undefined, windC: undefined, windGwC: undefined, ...readConstants(s) };
   }
   // access roads and the coordinate system came later: older saves have neither
   const roads: Record<string, Road> = {};

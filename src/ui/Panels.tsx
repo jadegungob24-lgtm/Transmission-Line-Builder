@@ -10,7 +10,7 @@ import { autoTag, editDirty, MAX_NAME, nameProblem, structureTag, useHud, useSto
 import { hasElev, loadTerrain, pointsBetween, sampleTerrain } from '../core/terrain';
 import type { Span, Structure } from '../core/types';
 import { angleRemark, lineAngle, neighbours } from '../network/connectivity';
-import { checkLimits, loadSpans, towerTypeOf } from '../network/loadSpans';
+import { bySide, checkLimits, loadSpans, towerTypeOf, WEIGHT_CASES, WeightCase, withoutWeights } from '../network/loadSpans';
 import { computeProfile, lineRoute } from '../network/profile';
 import { findTowersInRow } from '../network/rowOverlap';
 import { zonesOnSpans } from '../network/zones';
@@ -178,10 +178,13 @@ function SpanInfo({ id }: { id: string }) {
     const line = used(layoutSpan({ ...sp, C: undefined, gwC: undefined }, A, B));
     const hot = used(layoutSpan({ ...sp, hotC: undefined, hotGwC: undefined }, A, B, 'hot'));
     const cold = used(layoutSpan({ ...sp, coldC: undefined, coldGwC: undefined }, A, B, 'cold'));
+    const wind = used(layoutSpan({ ...sp, windC: undefined, windGwC: undefined }, A, B, 'wind'));
     const hints: SpanHints = {
       C: line.C, gwC: line.gwC, hotC: hot.C, hotGwC: hot.gwC,
       coldC: hasCondition({ ...sp, coldC: undefined }, 'cold') ? cold.C : undefined,
       coldGwC: hasCondition({ ...sp, coldGwC: undefined }, 'cold', 'gw') ? cold.gwC : undefined,
+      windC: hasCondition({ ...sp, windC: undefined }, 'wind') ? wind.C : undefined,
+      windGwC: hasCondition({ ...sp, windGwC: undefined }, 'wind', 'gw') ? wind.gwC : undefined,
     };
     return { lay, clearance, minClear, length, wl, hints, everyday: used(lay) };
   }, [sp, A, B, ground, zones, design, survey]);
@@ -232,22 +235,22 @@ function SpanInfo({ id }: { id: string }) {
 /** The constants a span takes while its own fields are empty; undefined = none, so not checked. */
 type SpanHints = Record<keyof WireConstants, number | undefined>;
 
-/** The span's own hot and cold constants, out of the way until one is entered. */
+/** The span's own hot, cold and wind constants, out of the way until one is entered. */
 function HotColdConstants({ sp, hints, everyday }: { sp: Span; hints: SpanHints; everyday: { C?: number; gwC?: number } }) {
-  const isSet = [sp.hotC, sp.hotGwC, sp.coldC, sp.coldGwC].some((v) => v != null);
+  const isSet = [sp.hotC, sp.hotGwC, sp.coldC, sp.coldGwC, sp.windC, sp.windGwC].some((v) => v != null);
   const [open, setOpen] = useState(isSet);
   if (hints.C == null) return null;
   const shown = open || isSet;
   const warnings = [
-    ...constantWarnings('Conductor', everyday.C, sp.hotC, sp.coldC),
-    ...constantWarnings('OPGW', everyday.gwC, sp.hotGwC, sp.coldGwC),
+    ...constantWarnings('Conductor', everyday.C, sp.hotC, sp.coldC, sp.windC),
+    ...constantWarnings('OPGW', everyday.gwC, sp.hotGwC, sp.coldGwC, sp.windGwC),
     ...(sp.coldGwC != null && !hasCondition(sp, 'cold') ? [COLD_NEEDS_CONDUCTOR] : []),
   ];
   return (
     <>
       {!isSet && (
         <div className="span-more">
-          <button className="link" aria-expanded={shown} onClick={() => setOpen(!open)}>{shown ? 'Hide hot and cold constants' : 'Hot and cold constants'}</button>
+          <button className="link" aria-expanded={shown} onClick={() => setOpen(!open)}>{shown ? 'Hide hot, cold and wind constants' : 'Hot, cold and wind constants'}</button>
         </div>
       )}
       {shown && (
@@ -256,11 +259,13 @@ function HotColdConstants({ sp, hints, everyday }: { sp: Span; hints: SpanHints;
           {hints.gwC != null && <SpanConstant sp={sp} field="hotGwC" label="OPGW, hot" hint={hints.hotGwC} />}
           <SpanConstant sp={sp} field="coldC" label="Conductor, cold" hint={hints.coldC} />
           {hints.gwC != null && <SpanConstant sp={sp} field="coldGwC" label="OPGW, cold" hint={hints.coldGwC} />}
+          <SpanConstant sp={sp} field="windC" label="Conductor, with wind" hint={hints.windC} />
+          {hints.gwC != null && <SpanConstant sp={sp} field="windGwC" label="OPGW, with wind" hint={hints.windGwC} />}
           {warnings.map((w) => <p key={w} className="ls-warn small" role="status">{w}</p>)}
           <p className="muted small">
             {sp.C == null && sp.gwC == null
               ? "Empty = the line's value."
-              : "Where this span has its own everyday constant, empty hot = that constant, or the line's hot one if it sags more. Its cold is not checked until a conductor cold constant is entered here."}
+              : "Where this span has its own everyday constant, empty hot = that constant, or the line's hot one if it sags more. Cold and wind are not checked until its own constants for them are entered here."}
           </p>
         </>
       )}
@@ -282,7 +287,7 @@ function SpanConstant({ sp, field, label, hint }: { sp: Span; field: keyof WireC
   };
   return (
     <>
-      <label className="row span-c" title={`Catenary constant H/w of this span only. ${hint == null ? 'Empty = not checked.' : 'Empty = the value shown.'}`}>
+      <label className="row span-c" title={`Catenary constant H/w of this span only${field === 'windC' || field === 'windGwC' ? ': the tension with wind divided by the bare weight of the wire' : ''}. ${hint == null ? 'Empty = not checked.' : 'Empty = the value shown.'}`}>
         <span className="muted">{label}</span>
         <span>
           <input
@@ -297,6 +302,8 @@ function SpanConstant({ sp, field, label, hint }: { sp: Span; field: keyof WireC
   );
 }
 
+const WEIGHT_ROW: Record<WeightCase, string> = { hot: 'Hot', cold: 'Cold', windy: 'With wind' };
+const LIMIT_AT = { both: 'hot and cold', all: 'all', hot: 'hot only', cold: 'cold only' };
 /** Wind and weight spans of a line structure, against the limits of its tower type. */
 function LoadRows({ st }: { st: Structure }) {
   const structures = useStore((s) => s.structures);
@@ -312,22 +319,22 @@ function LoadRows({ st }: { st: Structure }) {
     if (!load) return null;
     // without the ground levels the low points would be wrong
     const level = near.every((id) => hasElev(structures[id]));
-    const none = { cond: null, gw: null };
     const noHot = neighbours(st.id, spans).some(({ span: q }) => q.hotC == null && !conditionSet(q.voltage, 'hot'));
-    return { load: level ? load : { ...load, hot: none, cold: none }, level, noHot };
+    return { load: level ? load : withoutWeights(load), level, noHot };
   }, [st.id, structures, spans, design]);
   if (!data) return null;
   const { load, level, noHot } = data;
   const type = towerTypeOf(st.typeCode, design.towers);
-  const issues = type ? checkLimits(load, type, design.weightAt) : [];
-  const over = (key: string) => (issues.some((q) => q.key === key) ? 'bad' : undefined);
+  const issues = checkLimits(load, type, design.weightAt);
+  const over = (key: string) => (issues.some((q) => q.keys.includes(key)) ? 'bad' : undefined);
   const limit = (v: number | undefined) => (v == null ? <span className="muted">None set</span> : `${v} m`);
-  const span = (when: 'hot' | 'cold', k: 'cond' | 'gw') => {
-    const v = load[when][k];
+  const span = (when: WeightCase, k: 'cond' | 'gw', side?: 'back' | 'ahead') => {
+    const from = side ? load.sides[when][side] : load[when];
+    const v = from?.[k];
     // the conductor has a value but the OPGW has none: there is no OPGW
-    if (v == null) return <span className="muted">{k === 'gw' && load[when].cond != null ? 'No OPGW' : 'Not set'}</span>;
+    if (v == null) return <span className="muted">{k === 'gw' && load.hot.gw == null ? 'No OPGW' : 'Not set'}</span>;
     const n = Math.round(v);
-    return <span className={over(`${when}-${k}`)}>{n < 0 ? `−${-n} m uplift` : `${n || 0} m`}</span>;
+    return <span className={over(`${when}-${k}${side ? `-${side}` : ''}`)}>{n < 0 ? `−${-n} m` : `${n || 0} m`}</span>;
   };
   return (
     <>
@@ -339,14 +346,20 @@ function LoadRows({ st }: { st: Structure }) {
       <Row k="Wind span" v={<><span className={over('wind')}>{load.wind.toFixed(0)} m</span>{type?.wind != null && <span className="muted"> (limit {type.wind} m)</span>}</>} />
       {level ? (
         <table className="load-t">
-          <caption>Weight span</caption>
+          <caption>Weight span (minus = uplift)</caption>
           <thead><tr><th /><th scope="col">Conductor</th><th scope="col">OPGW</th></tr></thead>
           <tbody>
-            <tr><th scope="row">Hot</th><td>{span('hot', 'cond')}</td><td>{span('hot', 'gw')}</td></tr>
-            <tr><th scope="row">Cold</th><td>{span('cold', 'cond')}</td><td>{span('cold', 'gw')}</td></tr>
+            {WEIGHT_CASES.map((when) => (
+              <Fragment key={when}>
+                <tr><th scope="row">{WEIGHT_ROW[when]}</th><td>{span(when, 'cond')}</td><td>{span(when, 'gw')}</td></tr>
+                {bySide(load) && (load[when].cond != null || load[when].gw != null) && (['back', 'ahead'] as const).map((side) => (
+                  <tr key={side} className="load-side"><th scope="row">{side === 'back' ? 'Back' : 'Ahead'}</th><td>{span(when, 'cond', side)}</td><td>{span(when, 'gw', side)}</td></tr>
+                ))}
+              </Fragment>
+            ))}
             {type && (
               <>
-                <tr><th scope="row">Limit{design.weightAt === 'both' ? '' : `, ${design.weightAt} only`}</th><td>{limit(type.weight)}</td><td>{limit(type.weightGw)}</td></tr>
+                <tr><th scope="row">Limit, {LIMIT_AT[design.weightAt]}</th><td>{limit(type.weight)}</td><td>{limit(type.weightGw)}</td></tr>
                 <tr><th scope="row">Uplift limit</th><td>{limit(type.uplift)}</td><td>{limit(type.upliftGw)}</td></tr>
               </>
             )}

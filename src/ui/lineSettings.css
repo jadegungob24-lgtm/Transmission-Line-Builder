@@ -57,6 +57,8 @@
 .load-t { width: 100%; border-collapse: collapse; margin: 4px 0; font-size: var(--fs-s); font-variant-numeric: tabular-nums; }
 .load-t caption { text-align: left; color: var(--muted); }
 .load-t th { padding: 2px 0; color: var(--muted); font-weight: 400; text-align: left; }
+.load-t .load-side th { padding-left: 10px; }
+.load-t th, .load-t td { white-space: nowrap; }
 .load-t thead th:not(:first-child), .load-t td { text-align: right; padding: 2px 0 2px 8px; }
 
 @media (max-width: 760px) {

@@ -83,6 +83,8 @@ export interface Span {
   hotGwC?: number;
   coldC?: number;
   coldGwC?: number;
+  windC?: number;
+  windGwC?: number;
 }
 
 export type Tool = 'select' | 'build' | 'connect' | 'route' | 'move' | 'bulldoze' | 'unstring' | 'ruler' | 'draw' | 'road';

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { heightScale, modelOf } from '../catalog/structures';
 import { VOLTAGES } from '../catalog/voltages';
 import { distanceM, enuOffset, LL } from '../core/geo';
-import { Condition, spanConstants } from '../core/lineDesign';
+import { LoadCase, spanConstants } from '../core/lineDesign';
 import type { Span, Structure } from '../core/types';
 import { catSag, catZ, makeCatenary, maxSag } from './catenary';
 
@@ -84,7 +84,7 @@ export function endAttachments(S: Structure, towards: LL, slots: number[]) {
 }
 
 /** `at` = the condition the wires are drawn at; everyday unless asked otherwise. */
-export function layoutSpan(span: Span, A: Structure, B: Structure, at: Condition = 'everyday'): SpanLayout {
+export function layoutSpan(span: Span, A: Structure, B: Structure, at: LoadCase = 'everyday'): SpanLayout {
   const v = VOLTAGES[span.voltage];
   const [dE, dN] = enuOffset(A, B);
   const dz = B.elev - A.elev;

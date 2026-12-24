@@ -3,7 +3,7 @@ import { DEF_BY_ID, modelOf, structureHeight } from '../catalog/structures';
 import { VOLTAGES } from '../catalog/voltages';
 import { layoutSpan } from '../conductors/spanWires';
 import { neighbours } from '../network/connectivity';
-import { loadSpans } from '../network/loadSpans';
+import { bySide, LoadSpan, loadSpans, WEIGHT_CASE_TEXT, WEIGHT_CASES } from '../network/loadSpans';
 import { LineNote, undergroundOf } from '../network/lineNotes';
 import { lineRoute } from '../network/profile';
 import { gridLine, projectSt } from './crs';
@@ -143,6 +143,10 @@ const COLS: Col[] = [
   { head: 'Sheet No.', width: 9 },
   { head: 'REMARKS', width: 30 },
 ];
+/** Shown only for a line with wind constants, so other lists keep the usual columns. */
+const WINDY: Col = { head: 'Weight\n(With Wind)', width: 10, group: SPAN };
+const HOT_AT = COLS.findIndex((c) => c.head.startsWith('Weight\nHot'));
+const COLS_WINDY = [...COLS.slice(0, HOT_AT + 1), WINDY, ...COLS.slice(HOT_AT + 1)];
 /** Title, notes and the two heading rows. */
 const TOP = 4;
 /** Height of one line of text (points). */
@@ -158,16 +162,27 @@ const count = (v: number | null | undefined) => (v == null ? words(undefined) : 
 /** The numbers of the drawing sheets each structure of a line is on. */
 export type SheetNos = (route: string[]) => number[][];
 
+/** Conductor uplift on one side of a tension structure that its total hides. */
+export const oneSideUplift = (l: LoadSpan): string[] => (!bySide(l) ? [] : WEIGHT_CASES.flatMap((when) => (['back', 'ahead'] as const).flatMap((side) => {
+  const v = l.sides[when][side]?.cond;
+  return v != null && v < -0.5 && (l[when].cond ?? 0) >= -0.5 ? [`${side} ${v.toFixed(0)} m ${WEIGHT_CASE_TEXT[when]}`] : [];
+})));
+
 function lineSheet(project: string, name: string, lines: string[][], k: number, structures: Structures, spans: Spans, sheetNos: SheetNos, below: Record<string, LineNote>): Sheet<unknown> {
   const route = lines[k];
   const sts = route.map((id) => structures[id]);
   const loads = loadSpans(route, structures, spans);
+  // the low points move with the ground on both sides, so all of it has to be known
+  const levels = (i: number) => [sts[i - 1], sts[i], sts[i + 1]].every((s) => !s || hasElev(s));
+  const windy = loads.some((l) => l.windy.cond != null);
+  const cols = windy ? COLS_WINDY : COLS;
   const at = stationsOf(route, structures).map((x) => Math.round(x * 100)); // whole cm, so km and m round together
   const nos = sheetNos(route);
   const places = sts.map((st) => projectSt(st));
   const systems = [...new Map(places.map((p) => [p.crs.id, p.crs])).values()];
   const own = Object.values(spans).filter((s) => route.some((id, i) => (id === s.a && route[i + 1] === s.b) || (id === s.b && route[i + 1] === s.a)));
 
+  const lifted = sts.flatMap((st, i) => (levels(i) ? oneSideUplift(loads[i]).map((s) => `${structureTag(st)} ${s}`) : []));
   const notes = [
     `Coordinates in ${systems.map((c) => c.name).join(' and ')}; stations, spans and angles are worked out from them.`,
     systems.length > 1 ? 'The zone is beside each easting and northing.' : '',
@@ -175,6 +190,8 @@ function lineSheet(project: string, name: string, lines: string[][], k: number, 
     own.some((s) => s.hotC == null && !conditionSet(s.voltage, 'hot')) ? 'Hot weight spans use the everyday wire constants where no hot ones are entered.' : '',
     loads.some((l) => l.cold.cond == null) ? 'Cold weight spans are blank where no cold wire constants are entered.' : '',
     sts.some((st) => !hasElev(st)) ? 'Elevations that could not be read, and the weight spans beside them, are blank.' : '',
+    windy && loads.some((l) => l.windy.cond == null) ? 'Weight spans with wind are blank where no wind constants are entered.' : '',
+    lifted.length ? `Uplift of the conductors on one side only, which the weight spans do not show: ${lifted.join('; ')}.` : '',
   ].filter(Boolean).join(' ');
 
   // a part that goes on underground takes a row of its own, like a structure at its far end
@@ -183,25 +200,25 @@ function lineSheet(project: string, name: string, lines: string[][], k: number, 
   const after = parts.filter((q) => q.end === 'end').map((q) => q.note);
   const start = TOP + 2 * before.length;
 
-  const blank = (): Row => COLS.map(() => null);
+  const blank = (): Row => cols.map(() => null);
   const data: Row[] = Array.from({ length: start + 2 * (sts.length + after.length) }, blank);
   const volts = [...new Set(own.map((s) => VOLTAGES[s.voltage].label))].join(' / ');
   data[0][0] = { value: `${project} - STRUCTURE LIST - ${structureTag(sts[0])} to ${structureTag(sts[sts.length - 1])} (${volts})`, type: String, fontWeight: 'bold', fontSize: 13, height: 22, alignVertical: 'center' };
   data[1][0] = { value: notes, type: String, fontSize: 9, height: 16, alignVertical: 'center' };
 
-  COLS.forEach((c, i) => {
+  cols.forEach((c, i) => {
     if (!c.group) {
       data[2][i] = headCell(c.head, { fontSize: 9, rowSpan: 2 });
       return;
     }
-    if (COLS[i - 1]?.group !== c.group) {
+    if (cols[i - 1]?.group !== c.group) {
       const title = c.group === COORD ? `${COORD}\n(${systems.map((s) => s.name.replace(/ \(EPSG:\d+\)$/, '')).join(', ')})` : c.group;
-      data[2][i] = headCell(title, { fontSize: 9, height: 28, columnSpan: COLS.filter((o) => o.group === c.group).length });
+      data[2][i] = headCell(title, { fontSize: 9, height: 28, columnSpan: cols.filter((o) => o.group === c.group).length });
     }
     data[3][i] = headCell(c.head, { fontSize: 9, height: 40 });
   });
 
-  const spanCols = COLS.flatMap((c, i) => (c.span ? [i] : []));
+  const spanCols = cols.flatMap((c, i) => (c.span ? [i] : []));
   // half a row is left over in the span columns above the first structure and below the last
   for (const c of spanCols) for (const r of [TOP, data.length - 1]) data[r][c] = words(undefined);
 
@@ -213,8 +230,7 @@ function lineSheet(project: string, name: string, lines: string[][], k: number, 
     const hw = list.hw ?? {};
     const km = Math.floor(at[i] / 100000);
     const zone = systems.length > 1 ? `" (${p.zone})"` : '';
-    // the low points move with the ground on both sides, so all of it has to be known
-    const known = [sts[i - 1], st, sts[i + 1]].every((s) => !s || hasElev(s));
+    const known = levels(i);
     const type = st.typeCode ?? DEF_BY_ID[st.defId].short;
     const ends = ownsNextSpan(lines, k, i);
     const cells: (Cell | null)[] = [
@@ -225,6 +241,7 @@ function lineSheet(project: string, name: string, lines: string[][], k: number, 
       num(load.wind, 2),
       num(known ? load.cold.cond : null, 1),
       num(known ? load.hot.cond : null, 1),
+      ...(windy ? [num(known ? load.windy.cond : null, 1)] : []),
       words(load.angle == null ? undefined : angleText(load.angle)),
       words(type),
       num(structureHeight(st), 2),
@@ -239,10 +256,10 @@ function lineSheet(project: string, name: string, lines: string[][], k: number, 
       strCell(list.remarks ?? null, { ...SMALL, align: 'left' }),
     ];
     // room for the longest wrapped text; a little under the column width, as words do not fill a line
-    const texts: [string | undefined, number][] = [[structureTag(st), 0], [type, 8], [list.body, 10], [list.remarks, COLS.length - 1]];
-    const rows = Math.max(2, ...texts.map(([t, c]) => Math.ceil((t?.length ?? 0) / (COLS[c].width * 0.9))));
+    const texts: [string | undefined, number][] = [[structureTag(st), 0], [type, windy ? 9 : 8], [list.body, windy ? 11 : 10], [list.remarks, cols.length - 1]];
+    const rows = Math.max(2, ...texts.map(([t, c]) => Math.ceil((t?.length ?? 0) / (cols[c].width * 0.9))));
     cells.forEach((cell, c) => {
-      if (COLS[c].span) {
+      if (cols[c].span) {
         if (i < sts.length - 1) data[r + 1][c] = { ...(cell as object), rowSpan: 2 };
       } else data[r][c] = { ...(cell as object), rowSpan: 2 };
     });
@@ -256,12 +273,12 @@ function lineSheet(project: string, name: string, lines: string[][], k: number, 
   /** Its name, the station of its far end and its length, between that end and the structure it goes on from. */
   const underground = (note: LineNote, r: number, spanRow: number, station: [number | null, number | null]) => {
     const label = note.text ?? 'UNDERGROUND PART';
-    COLS.forEach((c, j) => {
+    cols.forEach((c, j) => {
       const cell = j === 0 ? strCell(label, { ...SMALL, fontWeight: 'bold' }) : j === 1 ? num(station[0], 0) : j === 2 ? num(station[1], 2)
         : j === spanCols[0] ? num(note.length, 2) : words(undefined);
       data[c.span ? spanRow : r][j] = { ...(cell as object), rowSpan: 2 };
     });
-    const height = (Math.max(2, Math.ceil(label.length / (COLS[0].width * 0.9))) * LINE) / 2;
+    const height = (Math.max(2, Math.ceil(label.length / (cols[0].width * 0.9))) * LINE) / 2;
     (data[r][0] as { height?: number }).height = height;
     // the second of its rows only has the span columns to set a height on
     const low = data[r + 1][spanCols[0]] as { height?: number } | null;
@@ -281,7 +298,7 @@ function lineSheet(project: string, name: string, lines: string[][], k: number, 
 
   return {
     data, sheet: name, orientation: 'landscape', showGridLines: false,
-    stickyRowsCount: TOP, stickyColumnsCount: 1, columns: COLS.map(({ width }) => ({ width })),
+    stickyRowsCount: TOP, stickyColumnsCount: 1, columns: cols.map(({ width }) => ({ width })),
   };
 }
 

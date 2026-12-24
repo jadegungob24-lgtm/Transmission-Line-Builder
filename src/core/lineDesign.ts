@@ -11,6 +11,8 @@ import type { Span } from './types';
 /** Temperature the wires are drawn at. Hot has the most sag, cold the least. */
 export type Condition = 'hot' | 'everyday' | 'cold';
 export const CONDITION_LABEL: Record<Condition, string> = { hot: 'Hot', everyday: 'Everyday', cold: 'Cold' };
+/** A condition the wires can be worked out for. Wires are not drawn with wind: it only counts for the weight spans. */
+export type LoadCase = Condition | 'wind';
 
 /** Catenary constants H/w (m) of the phase conductors and of the earth wire / OPGW. */
 export interface WireConstants {
@@ -22,8 +24,11 @@ export interface WireConstants {
   /** At minimum temperature; omitted = cold is not checked. */
   coldC?: number;
   coldGwC?: number;
+  /** With wind: the horizontal tension with wind divided by the bare weight, not by weight and wind together. Omitted = wind is not checked. */
+  windC?: number;
+  windGwC?: number;
 }
-export const WIRE_KEYS = ['C', 'gwC', 'hotC', 'hotGwC', 'coldC', 'coldGwC'] as const;
+export const WIRE_KEYS = ['C', 'gwC', 'hotC', 'hotGwC', 'coldC', 'coldGwC', 'windC', 'windGwC'] as const;
 
 export const LAND_USES = ['rail', 'road', 'farm', 'pedestrian', 'other'] as const;
 /** Ground use under a line, which can set its own clearance. */
@@ -66,8 +71,8 @@ export interface WireDesign extends WireConstants {
 export interface LineDesign {
   wires: Partial<Record<VoltageId, WireDesign>>;
   towers: TowerType[];
-  /** The conditions the weight span limits of the tower types apply to. */
-  weightAt: 'both' | 'hot' | 'cold';
+  /** The conditions the weight span limits of the tower types apply to: hot and cold, those and wind, or one. Uplift is looked for in all. */
+  weightAt: 'both' | 'all' | 'hot' | 'cold';
   /** Surveyed ground levels up to this far apart are joined by a straight line (m). */
   surveyGap: number;
   /** Wire data and known tension the constants can be worked out from. They only count once applied. */
@@ -134,7 +139,7 @@ export function readDesign(d: any): LineDesign {
     if (Object.values(v).some((q) => q != null)) out.wires[id] = v;
   }
   if (Array.isArray(d?.towers)) out.towers = d.towers.slice(0, 40).flatMap((t: any) => readTower(t) ?? []);
-  if (d?.weightAt === 'hot' || d?.weightAt === 'cold') out.weightAt = d.weightAt;
+  if (d?.weightAt === 'all' || d?.weightAt === 'hot' || d?.weightAt === 'cold') out.weightAt = d.weightAt;
   if (pos(d?.surveyGap, 1000)) out.surveyGap = d.surveyGap;
   if (pos(d?.objectGap, 50)) out.objectGap = d.objectGap;
   for (const id of Object.keys(d?.sag ?? {}) as VoltageId[]) {
@@ -160,34 +165,36 @@ export function readCrossings(d: any): Record<string, Crossing> {
 let active: LineDesign = EMPTY_DESIGN();
 export const setActiveDesign = (d: LineDesign) => { active = d; };
 
-export const conductorC = (v: VoltageId, at: Condition = 'everyday') => {
+export const conductorC = (v: VoltageId, at: LoadCase = 'everyday') => {
   const w = active.wires[v];
-  return (at === 'hot' ? w?.hotC : at === 'cold' ? w?.coldC : undefined) ?? w?.C ?? VOLTAGES[v].catenaryC;
+  return (at === 'hot' ? w?.hotC : at === 'cold' ? w?.coldC : at === 'wind' ? w?.windC : undefined) ?? w?.C ?? VOLTAGES[v].catenaryC;
 };
-export const earthWireC = (v: VoltageId, at: Condition = 'everyday') => {
+export const earthWireC = (v: VoltageId, at: LoadCase = 'everyday') => {
   const w = active.wires[v];
-  return (at === 'hot' ? w?.hotGwC : at === 'cold' ? w?.coldGwC : undefined) ?? w?.gwC ?? VOLTAGES[v].catenaryC * 1.2;
+  return (at === 'hot' ? w?.hotGwC : at === 'cold' ? w?.coldGwC : at === 'wind' ? w?.windGwC : undefined) ?? w?.gwC ?? VOLTAGES[v].catenaryC * 1.2;
 };
 
 /**
  * The constants of one span. A span with constants of its own keeps them in every
- * condition, unless its hot or cold ones are entered too; the line's hot value still
+ * condition, unless its hot, cold or wind ones are entered too; the line's hot value still
  * counts when it gives more sag, so a clearance is never judged on the tighter wire.
  */
-export function spanConstants(sp: Span, at: Condition, slack = 1): { C: number; gwC: number } {
+export function spanConstants(sp: Span, at: LoadCase, slack = 1): { C: number; gwC: number } {
   const line = { C: conductorC(sp.voltage, at) * slack, gwC: earthWireC(sp.voltage, at) * slack };
   if (at === 'everyday') return { C: sp.C ?? line.C, gwC: sp.gwC ?? line.gwC };
   if (at === 'cold') return { C: sp.coldC ?? sp.C ?? line.C, gwC: sp.coldGwC ?? sp.gwC ?? line.gwC };
+  if (at === 'wind') return { C: sp.windC ?? sp.C ?? line.C, gwC: sp.windGwC ?? sp.gwC ?? line.gwC };
   const w = active.wires[sp.voltage];
   return {
     C: sp.hotC ?? (sp.C == null ? line.C : w?.hotC ? Math.min(sp.C, line.C) : sp.C),
     gwC: sp.hotGwC ?? (sp.gwC == null ? line.gwC : w?.hotGwC ? Math.min(sp.gwC, line.gwC) : sp.gwC),
   };
 }
-/** Whether a condition can be worked out for a span. Hot falls back to everyday; cold needs its own values. */
-export const hasCondition = (sp: Span, at: Condition, wire: 'cond' | 'gw' = 'cond') => {
-  if (at !== 'cold') return true;
+/** Whether a condition can be worked out for a span. Hot falls back to everyday; cold and wind need their own values. */
+export const hasCondition = (sp: Span, at: LoadCase, wire: 'cond' | 'gw' = 'cond') => {
   const w = active.wires[sp.voltage];
+  if (at === 'wind') return wire === 'gw' ? sp.windGwC != null || (sp.gwC == null && w?.windGwC != null) : sp.windC != null || (sp.C == null && w?.windC != null);
+  if (at !== 'cold') return true;
   return wire === 'gw' ? sp.coldGwC != null || (sp.gwC == null && w?.coldGwC != null) : sp.coldC != null || (sp.C == null && w?.coldC != null);
 };
 /** Whether hot or cold constants were entered for lines of this voltage. */

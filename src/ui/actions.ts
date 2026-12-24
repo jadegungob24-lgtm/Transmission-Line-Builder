@@ -2,6 +2,7 @@ import writeXlsxFile from 'write-excel-file/browser';
 import { fillElevations, missingElevations } from '../core/elevations';
 import { useHud, useStore } from '../core/store';
 import { buildStructureListSheets, LIST_PRINT, SheetNos } from '../core/structureList';
+import { readRulers, useDraw } from '../map/drawTools';
 import { computeProfile } from '../network/profile';
 import { exportDwg, exportKmz, exportScheduleXlsx } from './Schedule';
 import { planSheets } from './sheets/plan';
@@ -20,11 +21,33 @@ export function clearMap() {
   if (confirm('Remove every structure and line?')) useStore.getState().clearAll();
 }
 
+/** The whole project as one file: the network, its drawings and its ruler lines. */
+export const backupText = () => JSON.stringify({ ...JSON.parse(useStore.getState().exportSave()), rulers: useDraw.getState().rulers });
+
+const some = (n: number, one: string) => (n ? [`${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`] : []);
+
+/** Put a backup file in place of the open project. */
+export function loadBackup(text: string, name: string) {
+  let file: any;
+  try { file = JSON.parse(text); } catch { file = null; }
+  if (!file || typeof file !== 'object' || !file.structures || !file.spans) return say(`${name} is not a valid backup file`, false);
+  const s = useStore.getState();
+  const { rulers } = useDraw.getState();
+  // older backups have no drawings or ruler lines in them: the project keeps its own
+  const drawings = Array.isArray(file.overlays);
+  const lines = Array.isArray(file.rulers);
+  const here = [...some(count(), 'structure'), ...some(Object.keys(s.roads).length, 'access road'), ...(drawings ? some(s.overlays.length, 'drawing') : []), ...(lines ? some(rulers.length, 'ruler line') : [])];
+  if (here.length && !confirm(`Replace what is in this project (${here.join(', ')}) with "${name}"?${lines && rulers.length ? '\n\nUndo brings back the rest, but not the ruler lines.' : ''}`)) return;
+  if (!s.importSave(text)) return say(`${name} is not a valid backup file`, false);
+  if (lines) useDraw.setState({ rulers: readRulers(file.rulers), rulerSel: [] });
+  say(drawings ? `Loaded ${name}` : `Loaded ${name}. It is an older backup, without drawings or ruler lines.`);
+}
+
 export function backupJson() {
   const s = useStore.getState();
   const name = (s.projects.find((p) => p.id === s.projectId)?.name ?? 'network').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'network';
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([s.exportSave()], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([backupText()], { type: 'application/json' }));
   a.download = `${name}.json`;
   a.click();
   const url = a.href;
@@ -38,10 +61,7 @@ export function restoreJson() {
   input.onchange = async () => {
     const f = input.files?.[0];
     if (!f) return;
-    const n = count();
-    if (n && !confirm(`Replace the ${n} structure${n === 1 ? '' : 's'} in this project with "${f.name}"?`)) return;
-    const ok = useStore.getState().importSave(await f.text());
-    say(ok ? `Loaded ${f.name}` : `${f.name} is not a valid network file`, ok);
+    loadBackup(await f.text(), f.name);
   };
   input.click();
 }

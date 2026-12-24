@@ -41,6 +41,15 @@ interface DrawState {
   rulerSel: string[];
 }
 
+/** Ruler lines of a backup file, keeping only what can be drawn. */
+export function readRulers(d: unknown): RulerLine[] {
+  if (!Array.isArray(d)) return [];
+  return d.flatMap((r: any, i): RulerLine[] => {
+    const pts: LL[] = Array.isArray(r?.points) ? r.points.filter((q: any) => q && Number.isFinite(q.lng) && Number.isFinite(q.lat) && Math.abs(q.lng) <= 360 && Math.abs(q.lat) <= 90).map((q: any) => ({ lng: q.lng, lat: q.lat })) : [];
+    return pts.length < 2 ? [] : [{ id: `b${i}${Date.now().toString(36)}`, n: Number.isInteger(r.n) && r.n > 0 ? r.n : i + 1, points: pts, total: pathLength(pts) }];
+  });
+}
+
 const rulerKey = (projectId: string) => `phgrid.rulers.${projectId}`;
 function loadRulers(projectId: string): RulerLine[] {
   try {

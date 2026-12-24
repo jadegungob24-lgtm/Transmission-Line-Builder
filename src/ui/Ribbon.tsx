@@ -226,7 +226,7 @@ function ProjectTab() {
         <Tool icon={<ToolIcon name="trash" />} label="Clear map" danger title="Remove every structure and line" onClick={clearMap} />
       </Group>
       <Group label="Backup file">
-        <Tool icon={<ToolIcon name="save" />} label="Save backup" title="Download this project as a .json file" onClick={backupJson} />
+        <Tool icon={<ToolIcon name="save" />} label="Save backup" title="Download the whole project, with its drawings and ruler lines, as a .json file" onClick={backupJson} />
         <Tool icon={<ToolIcon name="open" />} label="Restore" title="Load a .json backup into this project" onClick={restoreJson} />
       </Group>
       <Group label="Import">
@@ -237,7 +237,7 @@ function ProjectTab() {
         <Tool icon={<ToolIcon name="settings" />} label="Settings" onClick={() => setLayout({ settings: true })} />
         <Tool icon={<ToolIcon name="help" />} label="Help" title="Keyboard and mouse controls" onClick={() => useStore.getState().set({ showWelcome: true })} />
       </Group>
-      <p className="rnote">This project saves itself in this browser. Save a backup file to keep a copy elsewhere or move it to another computer.</p>
+      <p className="rnote">This project saves itself in this browser. A backup file has everything in it, drawings and ruler lines too: keep a copy elsewhere, or open it on another computer with Restore.</p>
     </>
   );
 }

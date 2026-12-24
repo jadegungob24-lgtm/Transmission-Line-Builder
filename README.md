@@ -76,6 +76,7 @@ src/
   core/surveyImport.ts      survey import from Excel / CSV (files read by core/tableRead.ts)
   core/structureList.ts     Structure List workbook, one sheet per line
   core/tabs.ts              lets only one browser tab at a time change a project
+  core/drawings.ts          reads the drawings of a backup file, taking only valid values
   core/explorer.ts          what the Project Explorer saves: folders, line names, hidden objects
   core/explorerTree.ts      the Project Explorer's tree, worked out from the project
   map/MapView.tsx           map, terrain, sky/fog, weather styling, 2D overview layers
@@ -169,8 +170,9 @@ are not shown. Survey ground points and ruler lines are not in the tree.
   duplicated, and given another name, colour or width in Properties.
 
 Folders, names and what is hidden are saved with the project and can be undone. Which
-folders are open is saved too, but is not a step to undo. The backup file has all of this
-except the drawings themselves, which stay in this browser. Below the tree are the Lines
+folders are open is saved too, but is not a step to undo. The backup file has all of this,
+with the drawings and ruler lines. Backups made before 24 December 2026 have neither; restoring one
+keeps the drawings and ruler lines already in the project. Below the tree are the Lines
 totals and the Layers switches.
 
 **Tower names & ROW overlaps:** each structure's name floats above it (toggle "Tower

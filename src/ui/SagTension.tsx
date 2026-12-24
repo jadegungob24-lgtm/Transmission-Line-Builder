@@ -117,7 +117,8 @@ export function SagTension({ v, profile, draft, onDraft, onUse, onBack }: {
   const use = () => {
     if (stop || !d) return setTried((n) => n + 1);
     if (by === 'line') onUse({ design: d, line: line! });
-    else onUse({ design: d, spans: Object.fromEntries(sections.flatMap((s) => s.spans.map((id) => [id, s.set!]))) });
+    // worked out without wind: a wind constant from before belongs to another tension
+    else onUse({ design: d, spans: Object.fromEntries(sections.flatMap((s) => s.spans.map((id) => [id, { windC: undefined, ...(draft.withGw ? { windGwC: undefined } : {}), ...s.set! }]))) });
   };
 
   const error = (id: string, text: string) => (tried || (left[id] && text.trim()) ? read.errors[id] : undefined);
@@ -167,7 +168,7 @@ export function SagTension({ v, profile, draft, onDraft, onUse, onBack }: {
       </fieldset>
     );
   };
-  const three = (c: WireConstants, gw: boolean) => (gw ? [c.gwC, c.hotGwC, c.coldGwC] : [c.C, c.hotC, c.coldC]);
+  const three = (c: WireConstants, gw: boolean) => (gw ? [c.gwC, c.hotGwC, c.coldGwC, c.windGwC] : [c.C, c.hotC, c.coldC, c.windC]).filter((n) => n != null);
 
   return (
     <Modal label={`Sag from tension, ${label}`} className="line-settings sag-tension" onClose={onBack}>
@@ -187,7 +188,7 @@ export function SagTension({ v, profile, draft, onDraft, onUse, onBack }: {
         <Results id="cond" d={read.alone.cond} />
         {draft.withGw && <Results id="gw" d={read.alone.gw} />}
         <p className="muted small">
-          The wind case is in the leaning plane of the wire. Permanent stretch counts in the hot and everyday cases.
+          The wind case is in the leaning plane of the wire. For weight spans, its tension is divided by the bare weight instead, which gives a larger constant. Permanent stretch counts in the hot and everyday cases.
           Limits: one modulus and one expansion for the whole wire, a level ruling span and no creep curves. Check against PLS-CADD before use in a final design.
         </p>
         <h4>Where to use the constants</h4>
@@ -208,7 +209,7 @@ export function SagTension({ v, profile, draft, onDraft, onUse, onBack }: {
         )}
         {by === 'section' && (
           <>
-            <p className="muted small">The known tension is taken as the same in every section, at its own ruling span. Constants are everyday / hot / cold.</p>
+            <p className="muted small">The known tension is taken as the same in every section, at its own ruling span. Constants are everyday / hot / cold{d && d.wind > 0 ? ' / with wind' : ''}.</p>
             <div className="ls-scroll">
               <table className="st-table">
                 <thead>

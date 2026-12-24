@@ -8,7 +8,7 @@ import type { Selection, Span, Structure } from '../core/types';
 import { angleRemark } from '../network/connectivity';
 import { alongSpan, CrossPoint, findCrossings, nearestOnSpan, SNAP_M } from '../network/crossings';
 import { noteOnSpan, noteTitle, placeNotes } from '../network/lineNotes';
-import { checkLimits, loadSpans, towerTypeOf } from '../network/loadSpans';
+import { checkLimits, loadSpans, towerTypeOf, withoutWeights } from '../network/loadSpans';
 import { chainage, computeProfile, lineRoute } from '../network/profile';
 import { findTowersInRow } from '../network/rowOverlap';
 import { ZoneMap, zonesOnSpans } from '../network/zones';
@@ -267,24 +267,27 @@ function useChecks(): CheckItem[] {
         action: 'Remove', run: () => { if (confirm('Remove this land use zone?')) useStore.getState().removeZone(id); },
       });
     }
-    // wind, weight and angle limits of the tower types entered for this project
+    // uplift, and the wind, weight and angle limits of the tower types entered for this project
     const typed = new Set<string>();
-    if (design.towers.length) {
+    {
+      const done = new Set<string>();
       const seen = new Set<string>();
       for (const sp of Object.values(spans)) {
         if (seen.has(sp.id)) continue;
         const route = lineRoute({ kind: 'span', id: sp.id }, structures, spans);
         if (!route) continue;
         for (const q of Object.values(spans)) { const i = route.indexOf(q.a); if (i >= 0 && (route[i + 1] === q.b || route[i - 1] === q.b)) seen.add(q.id); }
-        for (const l of loadSpans(route, structures, spans)) {
+        for (const [i, load] of loadSpans(route, structures, spans).entries()) {
+          const l = route.slice(Math.max(0, i - 1), i + 2).every((id) => hasElev(structures[id])) ? load : withoutWeights(load);
           const st = structures[l.id];
           const type = towerTypeOf(st.typeCode, design.towers);
-          if (!type || typed.has(l.id)) continue;
-          typed.add(l.id);
+          if (done.has(l.id)) continue;
+          done.add(l.id);
+          if (type) typed.add(l.id);
           const over = checkLimits(l, type, design.weightAt);
           if (over.length) {
             out.push({
-              key: `load-${l.id}`, what: `${structureTag(st)}: past the limits of type ${type.code}`, detail: `${over.map((o) => o.text).join('. ')}.`,
+              key: `load-${l.id}`, what: `${structureTag(st)}: ${over.some((o) => o.keys.includes('suspension')) ? 'uplift on a suspension tower' : type ? `past the limits of type ${type.code}` : 'uplift'}`, detail: `${over.map((o) => o.text).join('. ')}.`,
               action: 'Show in profile', run: () => { const sel: Selection = { kind: 'structure', id: l.id }; showOnMap(sel); useStore.getState().set({ profileOf: sel }); },
             });
           }

@@ -29,6 +29,8 @@ interface Layout {
   settings: boolean;
   /** The list of keyboard shortcuts is open. */
   shortcuts: boolean;
+  /** The clearance tables are open. */
+  clearances: boolean;
   /** The row of tools under the title bar is showing. */
   tools: boolean;
 }
@@ -50,7 +52,7 @@ function load(): Layout {
   const wide = !isNarrow();
   const base: Layout = {
     theme: 'dark', tab: 'build', left: wide, right: wide, dock: false,
-    dockTab: 'schedule', mapView: 'plan', full: null, dockH: 250, leftW: null, rightW: null, settings: false, shortcuts: false, tools: true,
+    dockTab: 'schedule', mapView: 'plan', full: null, dockH: 250, leftW: null, rightW: null, settings: false, shortcuts: false, clearances: false, tools: true,
   };
   try {
     const d = JSON.parse(localStorage.getItem(KEY) ?? '{}');

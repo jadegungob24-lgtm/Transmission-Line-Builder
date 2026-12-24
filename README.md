@@ -199,6 +199,10 @@ centre stands inside another line's right-of-way (half the NGCP total width per 
 overlapping or crossing ROW corridors are allowed. Towers whose centre is inside
 another line's ROW are listed as a warning under Lines in the left panel.
 
+**Clearance tables:** Project > Clearance tables shows the NGCP and PEC 2020 clearances and the
+right-of-way widths, with the document and page each one comes from. For looking up only: the
+checks use the values in Line settings.
+
 **Stringing (Stringing tab, C):** the stringing tools: String Conductors (C), Unstring (K) and Auto Route (DC / SC lattice, steel
 poles, distribution), with the conductor spec of the current voltage.
 

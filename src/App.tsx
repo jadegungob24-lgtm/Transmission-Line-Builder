@@ -22,6 +22,7 @@ import { focusSearch } from './ui/Search';
 import { openCategory, Ribbon } from './ui/Ribbon';
 import { LeftPanel, StatusBar, TitleBar } from './ui/Shell';
 import { Side } from './ui/Side';
+import { Clearances } from './ui/Clearances';
 import { Shortcuts } from './ui/Shortcuts';
 import { Toast } from './ui/Toast';
 import { Tooltips } from './ui/Tooltip';
@@ -39,6 +40,7 @@ export default function App() {
   const right = useLayout((s) => s.right);
   const full = useLayout((s) => s.full);
   const shortcuts = useLayout((s) => s.shortcuts);
+  const clearances = useLayout((s) => s.clearances);
   const showWelcome = useStore((s) => s.showWelcome);
   const set = useStore((s) => s.set);
 
@@ -214,6 +216,7 @@ export default function App() {
       <SurveyImportHost />
       {settings && <Settings onClose={() => setLayout({ settings: false })} />}
       {shortcuts && <Shortcuts />}
+      {clearances && <Clearances />}
       <AccountDialogs />
       <OtherTab />
       {showWelcome && <Welcome onClose={() => set({ showWelcome: false })} />}

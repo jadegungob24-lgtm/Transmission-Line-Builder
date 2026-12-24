@@ -119,7 +119,7 @@ The camera works like the **Laguna Floating TL Map**, plus a few Google Earth ex
 
 **Views**
 
-The tabs under the toolbar switch the workspace between **Plan view**, **3D view**, **Plan and profile**, **Tower schedule** and **Checks**. Plan and 3D each remember their own camera. If you pan or zoom, the other one follows you to the same place. Picking a building tool brings the map back. **Show with map** puts a full-size panel below the map instead.
+The tabs under the toolbar switch the workspace between **Plan view**, **3D view**, **Plan and profile**, **Tower schedule**, **Quantities** and **Checks**. Plan and 3D each remember their own camera. If you pan or zoom, the other one follows you to the same place. Picking a building tool brings the map back. **Show with map** puts a full-size panel below the map instead.
 
 **Camera**
 
@@ -181,6 +181,22 @@ Select a tower, pole or span and open the **Plan and profile** tab to see the wh
 - **CAD sheets:** in **Sheets**, **Download DWG** gives the same sheets for AutoCAD, side by side, 1 unit = 1 mm on paper. The satellite picture is not included. Use **Zoom Extents** after opening.
 
 > Lengths and angles are now computed on the WGS 84 ellipsoid. Before, north-south distances read up to 0.7% long, so lengths in older projects may change slightly.
+
+---
+
+## Quantities
+
+Open the **Quantities** tab to see what a line needs: tower types, hardware, insulators, conductor and OPGW.
+
+- **Start:** choose the 230 kV double circuit rules the first time, then open **Rules** and change what is different in your project.
+- **Grey values** are worked out. Type over one to replace it, and clear it to go back.
+- **Fill in from tower type** fills the empty counts. Undo takes them out again.
+- **Length for wires:** type the length to order, or use **Round up**.
+- **Insulators:** each line can have its own pieces in a set, and pieces to add to the total.
+- **Red towers** have a line angle above the limit of their type.
+- **Excel** exports the tower schedule with the same numbers.
+
+> Quantities are for planning. Check them before ordering.
 
 ---
 

@@ -3,6 +3,7 @@ import { fillElevations, missingElevations } from '../core/elevations';
 import { useHud, useStore } from '../core/store';
 import { buildStructureListSheets, LIST_PRINT, SheetNos } from '../core/structureList';
 import { readRulers, useDraw } from '../map/drawTools';
+import { lineTakeoff } from '../network/lineTakeoff';
 import { computeProfile } from '../network/profile';
 import { withBusy } from './busy';
 import { exportDwg, exportKmz, exportScheduleXlsx } from './Schedule';
@@ -81,7 +82,8 @@ export const sheetNumbers: SheetNos = (route) => {
 async function exportStructureList() {
   const s = useStore.getState();
   const project = s.projects.find((p) => p.id === s.projectId)?.name ?? 'Project';
-  const sheets = buildStructureListSheets(project, s.structures, s.spans, sheetNumbers);
+  const sheets = buildStructureListSheets(project, s.structures, s.spans, sheetNumbers, s.notes,
+    (lines, k) => lineTakeoff(lines, k, s.structures, s.spans, s.design)?.rows.map((r) => r.byAngle) ?? null);
   await writeXlsxFile(
     sheets as Parameters<typeof writeXlsxFile>[0],
     { fontFamily: 'Calibri', fontSize: 10, features: [LIST_PRINT] } as Parameters<typeof writeXlsxFile>[1],

@@ -1,3 +1,4 @@
+import { LineInsulators, readInsulators } from './takeoff';
 import { create } from 'zustand';
 import { DEF_BY_ID, defSupports, getModel, insulatorRange } from '../catalog/structures';
 import { VOLTAGES, VoltageId } from '../catalog/voltages';
@@ -162,6 +163,10 @@ interface State {
   /** Delete objects from the project as one step. Spans go with their structures. */
   removeObjects: (keys: string[], folders?: string[]) => void;
   nameLine: (span: string, name: string) => void;
+  /** The length the wires of a line are ordered for (m); null = the length of the line. */
+  setLineLength: (span: string, m: number | null) => void;
+  /** Insulator numbers of a line that differ from the rules. */
+  setLineInsulators: (span: string, own: LineInsulators) => void;
   /**
    * Info-panel edit of one structure: changes show live but stay unsaved until
    * Save; Cancel, closing the panel or selecting something else puts back `base`.
@@ -816,7 +821,7 @@ export const useStore = create<State>()((set, get) => ({
     for (const [k, l] of Object.entries(ex.lines)) {
       const { folder, ...own } = l;
       const at = folder === id ? up : folder;
-      if (at || own.name) lines[k] = { ...own, ...(at ? { folder: at } : {}) };
+      if (at || own.name || own.length || own.insulators) lines[k] = { ...own, ...(at ? { folder: at } : {}) };
     }
     set({ explorer: { ...ex, folders, place, lines } });
   },
@@ -859,6 +864,17 @@ export const useStore = create<State>()((set, get) => ({
     const v = folderName(name);
     if (!line || (lineMeta(line.spans, line.first, ex.lines).name ?? '') === v) return;
     set({ explorer: { ...ex, lines: setLineMeta(ex.lines, line.spans, span, { name: v }) } });
+  },
+  setLineLength: (span, m) => {
+    const ex = get().explorer;
+    const line = traceLines(get().structures, get().spans).find((l) => l.spans.includes(span));
+    if (!line || (lineMeta(line.spans, line.first, ex.lines).length ?? null) === m) return;
+    set({ explorer: { ...ex, lines: setLineMeta(ex.lines, line.spans, lineMeta(line.spans, line.first, ex.lines).at, { length: m ?? undefined }) } });
+  },
+  setLineInsulators: (span, own) => {
+    const ex = get().explorer;
+    const line = traceLines(get().structures, get().spans).find((l) => l.spans.includes(span));
+    if (line) set({ explorer: { ...ex, lines: setLineMeta(ex.lines, line.spans, lineMeta(line.spans, line.first, ex.lines).at, { insulators: readInsulators(own) }) } });
   },
   removeOverlay: (id) => {
     putBack();
@@ -1519,6 +1535,8 @@ useStore.subscribe((s, p) => {
     const left = own.filter((q) => s.spans[q]).sort((a, b) => Math.abs(own.indexOf(a) - at) - Math.abs(own.indexOf(b) - at))[0];
     if (left && meta.nameAt === id) lines = setLineMeta(lines, own, left, { name: meta.name });
     if (left && meta.folderAt === id) lines = setLineMeta(lines, own, left, { folder: meta.folder });
+    if (left && meta.lengthAt === id) lines = setLineMeta(lines, own, left, { length: meta.length });
+    if (left && meta.insulatorsAt === id) lines = setLineMeta(lines, own, left, { insulators: meta.insulators });
     const { [id]: _gone, ...rest } = lines;
     lines = rest;
   }

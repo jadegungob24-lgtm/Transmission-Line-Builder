@@ -8,7 +8,7 @@ import { STRINGING_TOOL_IDS } from './stringingTools';
 
 export type Theme = 'system' | 'light' | 'dark';
 export type RibbonTab = 'project' | 'build' | 'stringing' | 'roads' | 'measure' | 'view' | 'export';
-export type DockTab = 'schedule' | 'profile' | 'checks';
+export type DockTab = 'schedule' | 'quantities' | 'profile' | 'checks';
 export type MapViewId = 'plan' | '3d';
 
 interface Layout {

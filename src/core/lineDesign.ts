@@ -2,6 +2,7 @@ import { groundClearance, VOLTAGES, VoltageId } from '../catalog/voltages';
 import type { LL } from './geo';
 import { readSagDesign, SagDesign } from './sagTension';
 import { DEFAULT_SURVEY_GAP } from './surveyGround';
+import { readRules, TakeoffRules } from './takeoff';
 import type { Span } from './types';
 
 // Design values of the lines in a project, as entered from the sag-tension design:
@@ -52,6 +53,8 @@ export interface TowerType {
   code: string;
   config?: string;
   use?: string;
+  /** Chosen by itself where the line angle is above this (°), unless a type with a higher one fits. */
+  over?: number;
   angleMin?: number;
   angleMax?: number;
   wind?: number;
@@ -60,7 +63,7 @@ export interface TowerType {
   uplift?: number;
   upliftGw?: number;
 }
-export const TOWER_LIMITS = ['angleMin', 'angleMax', 'wind', 'weight', 'weightGw', 'uplift', 'upliftGw'] as const;
+export const TOWER_LIMITS = ['over', 'angleMin', 'angleMax', 'wind', 'weight', 'weightGw', 'uplift', 'upliftGw'] as const;
 
 export interface WireDesign extends WireConstants {
   /** Ground clearance to keep below the lowest conductor (m). */
@@ -81,6 +84,8 @@ export interface LineDesign {
   objectGap?: number;
   /** Minimum vertical gap to a crossing line, by its kV; 0 = no minimum set. */
   crossMin: Record<string, number>;
+  /** Rules for the line quantities; omitted = they are not worked out. */
+  takeoff?: TakeoffRules;
 }
 
 /** Another line that ours passes under or over, at a surveyed height. */
@@ -142,6 +147,8 @@ export function readDesign(d: any): LineDesign {
   if (d?.weightAt === 'all' || d?.weightAt === 'hot' || d?.weightAt === 'cold') out.weightAt = d.weightAt;
   if (pos(d?.surveyGap, 1000)) out.surveyGap = d.surveyGap;
   if (pos(d?.objectGap, 50)) out.objectGap = d.objectGap;
+  const rules = readRules(d?.takeoff);
+  if (rules) out.takeoff = rules;
   for (const id of Object.keys(d?.sag ?? {}) as VoltageId[]) {
     const s = VOLTAGES[id] && readSagDesign(d.sag[id]);
     if (s) out.sag[id] = s;

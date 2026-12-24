@@ -11,6 +11,7 @@ const VIEWS: { id: MapViewId | DockTab; label: string; icon: string; title: stri
   { id: '3d', label: '3D view', icon: 'iso', title: 'The line, towers and terrain from any angle' },
   { id: 'profile', label: 'Plan and profile', icon: 'stringing', title: 'Ground profile, conductor sag and clearance along a line' },
   { id: 'schedule', label: 'Tower schedule', icon: 'table', title: 'Every structure with its coordinates' },
+  { id: 'quantities', label: 'Quantities', icon: 'list', title: 'Tower types, hardware, insulators and wire lengths of a line' },
   { id: 'checks', label: 'Checks', icon: 'check', title: 'Problems found in the design' },
 ];
 

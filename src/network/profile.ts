@@ -5,6 +5,7 @@ import { gridLine } from '../core/crs';
 import type { LL } from '../core/geo';
 import { Condition, LandUse, surveyGap } from '../core/lineDesign';
 import { structureTag } from '../core/store';
+import { hasElev } from '../core/terrain';
 import { groundOnSpan, surveyOnSpan } from '../core/surveyGround';
 import type { Selection, Span, Structure } from '../core/types';
 import { neighbours } from './connectivity';
@@ -60,6 +61,8 @@ export interface ProfilePoint {
   need: number;
   /** The ground level is from the survey, not the terrain model. */
   surveyed: boolean;
+  /** Ground and conductor elevations support a clearance check here. */
+  known: boolean;
 }
 export interface ProfileSpan {
   id: string;
@@ -74,9 +77,8 @@ export interface ProfileSpan {
   /** Every wire: its elevation at each of `pts`. kind 0 = conductor, 1 = earth wire. */
   wires: { kind: 0 | 1; z: number[] }[];
   /** Where the clearance has the least to spare. */
-  minClear: ProfilePoint;
-  /** Clearance to keep at `minClear`. */
-  target: number;
+  minClear: ProfilePoint | null;
+  incomplete: boolean;
   /** Stretches of land use on this span, by chainage. */
   zones: { id: string; use: LandUse; x0: number; x1: number; need: number }[];
   sag: number;
@@ -162,26 +164,55 @@ export function computeProfile(
     const wires = lay.wires.map((w) => ({ kind: w.kind, z: [] as number[] }));
     const pts: ProfilePoint[] = [];
     const gw: { x: number; z: number }[] = [];
+    const ready = !!low && hasElev(P) && hasElev(Q);
     for (const t of ts) {
       const tt = rev ? 1 - t : t;
-      const { z: g, surveyed } = level(t);
+      const levelAt = level(t);
+      const end = t === 0 ? P : t === 1 ? Q : null;
+      const g = end ? end.elev : levelAt.z;
+      const known = ready && (!!end || levelAt.known);
       const cond = low ? A.elev + wireHeightAt(low, tt) : g;
-      pts.push({ x: x + len * t, ground: g, cond, clear: cond - g, need: clearanceAt(sp.voltage, zones, t).need, surveyed });
+      pts.push({ x: x + len * t, ground: g, cond, clear: cond - g, need: clearanceAt(sp.voltage, zones, t).need, surveyed: levelAt.surveyed, known: known && Number.isFinite(cond - g) });
       lay.wires.forEach((w, j) => wires[j].z.push(A.elev + wireHeightAt(w, tt)));
       if (gwWire) gw.push({ x: x + len * t, z: A.elev + wireHeightAt(gwWire, tt) });
     }
-    // the ends of the profile ground should sit on the footings
-    pts[0].ground = P.elev;
-    pts[pts.length - 1].ground = Q.elev;
+    // Keep estimates for drawing only. Compare margins because the target varies by land use.
     const inner = pts.slice(1, -1);
-    const minClear = (inner.length ? inner : pts).reduce((a, b) => (b.clear - b.need < a.clear - a.need ? b : a));
-    out.push({ id: sp.id, wires, from: P.id, to: Q.id, voltage: sp.voltage, x0: x, length: len, pts, gw, minClear, target: minClear.need, sag: lay.sag,
+    const incomplete = inner.some((p) => !p.known);
+    const minClear = inner.reduce<ProfilePoint | null>((best, p) =>
+      p.known && (!best || p.clear - p.need < best.clear - best.need) ? p : best, null);
+    out.push({ id: sp.id, wires, from: P.id, to: Q.id, voltage: sp.voltage, x0: x, length: len, pts, gw, minClear, incomplete, sag: lay.sag,
       zones: zones.map((z) => ({ id: z.id, use: z.use, x0: x + len * z.t0, x1: x + len * z.t1, need: clearanceAt(sp.voltage, [z], z.t0).need })) });
     x += len;
   }
   let minClear: Profile['minClear'] = null;
-  out.forEach((s, i) => { if (!minClear || s.minClear.clear - s.target < minClear.pt.clear - minClear.pt.need) minClear = { span: i, pt: s.minClear }; });
-  return { stations, spans: out, length: x, minClear, below: out.filter((s) => s.minClear.clear < s.target).length };
+  let below = 0;
+  for (const [span, s] of out.entries()) {
+    const pt = s.minClear;
+    if (!pt) continue;
+    if (pt.clear < pt.need) below++;
+    if (!minClear || pt.clear - pt.need < minClear.pt.clear - minClear.pt.need) minClear = { span, pt };
+  }
+  return { stations, spans: out, length: x, minClear, below };
+}
+
+export type Low = { span: string; label: string } & (
+  | { incomplete: true }
+  | { incomplete: false; clear: number; target: number; at: string }
+);
+
+/** Missing samples and known shortfalls are independent findings. */
+export function lowSpan(sp: Span, structures: Record<string, Structure>, zones: ZoneMap, ground: Ground): Low[] {
+  const A = structures[sp.a];
+  const B = structures[sp.b];
+  const label = A && B ? structureTag(A) + ' – ' + structureTag(B) : sp.id;
+  const rows: Low[] = [];
+  const s = A && B && computeProfile([sp.a, sp.b], structures, { [sp.id]: sp },
+    ground, new Map(), { zones })?.spans[0];
+  if (!s || s.incomplete) rows.push({ span: sp.id, label, incomplete: true });
+  const pt = s?.minClear;
+  if (pt && pt.clear < pt.need) rows.push({ span: sp.id, label, incomplete: false, clear: pt.clear, target: pt.need, at: chainage(pt.x) });
+  return rows;
 }
 
 /** The place at a distance along the line. */

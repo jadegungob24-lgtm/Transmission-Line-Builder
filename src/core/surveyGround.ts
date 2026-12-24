@@ -77,6 +77,8 @@ export function groundOnSpan(A: Structure, B: Structure, length: number, gap: nu
     const b = pts[i + 1];
     const f = Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t || 1)));
     const straight = a.z + (b.z - a.z) * f;
+    if (a.real && t === a.t) return { z: a.z, surveyed: true, known: true };
+    if (b.real && t === b.t) return { z: b.z, surveyed: true, known: true };
     if (inner.length && a.real && b.real && (b.t - a.t) * length <= gap) return { z: straight, surveyed: true, known: true };
     const d = dem(t);
     if (d == null) return { z: straight, surveyed: false, known: false }; // no terrain loaded: a straight line

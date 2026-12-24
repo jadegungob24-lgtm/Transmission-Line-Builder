@@ -1,12 +1,12 @@
-import { CASE_FIELDS, RefBy, refTension, SagDesign, SagWire, WIRE_FIELDS } from '../core/sagTension';
-import { readNum } from './StructureDetails';
+import { validCore, InvarCore, CASE_FIELDS, RefBy, refTension, SagDesign, SagWire, WIRE_FIELDS } from '../core/sagTension';
+import { readNum } from './readNum';
 
 // What is typed in the "sag from tension" window, and how it is read.
 
 export type WireKey = (typeof WIRE_FIELDS)[number]['key'];
 export type CaseKey = (typeof CASE_FIELDS)[number]['key'];
 export type WireId = 'cond' | 'gw';
-export type WireDraft = Record<WireKey | 'name' | 'ref', string> & { refBy: RefBy };
+export type WireDraft = Record<WireKey | 'name' | 'ref', string> & { refBy: RefBy; core?: Record<keyof InvarCore, string> };
 export interface SagDraft {
   cond: WireDraft;
   gw: WireDraft;
@@ -17,6 +17,7 @@ export interface SagDraft {
 
 const wireDraft = (w?: SagWire): WireDraft => ({
   ...(Object.fromEntries(WIRE_FIELDS.map(({ key }) => [key, w ? (key === 'expansion' ? w[key].toExponential() : String(w[key])) : ''])) as Record<WireKey, string>),
+  core: w?.core && { area: String(w.core.area), modulus: String(w.core.modulus), expansion: String(w.core.expansion), coreN: String(w.core.coreN) },
   name: w?.name ?? '', ref: String(w?.ref ?? ''), refBy: w?.refBy ?? 'kg',
 });
 export const sagDraft = (d?: SagDesign): SagDraft => ({
@@ -30,7 +31,7 @@ export function readExpansion(s: string): number | null | undefined {
   return n == null ? n : n >= 1 ? Number(`${n}e-6`) : n <= 1e-4 ? n : null;
 }
 
-const REF_RANGE: Record<RefBy, [number, number]> = { kg: [0.1, 200000], pct: [0.1, 100], C: [0.1, 200000] };
+const REF_RANGE: Record<RefBy, [number, number]> = { N: [0.1, 200000], kg: [0.1, 200000], pct: [0.1, 100], C: [0.1, 200000] };
 const EMPTY = 'Enter a value';
 
 export interface SagRead {
@@ -58,6 +59,15 @@ export function readSag(d: SagDraft): SagRead {
     }
     const [min, max] = REF_RANGE[w.refBy];
     out.ref = take(`${id}.ref`, readNum(w.ref, min, max), `Enter ${min} to ${max}`);
+    if (w.core) {
+      out.core = {
+        area: take('cond.core.area', readNum(w.core.area, 1, 5000), 'Check core area'),
+        modulus: take('cond.core.modulus', readNum(w.core.modulus, 1000, 30000), 'Enter 1000 to 30000'),
+        expansion: take('cond.core.expansion', readExpansion(w.core.expansion), 'Check core expansion'),
+        coreN: take('cond.core.coreN', readNum(w.core.coreN, 0.001, 2000000), 'Check core tension'),
+      };
+      if (!validCore(out)) errors['cond.core.coreN'] = 'Core area, stiffness (EA), expansion and force must each be below the corresponding whole-wire value.';
+    }
     if (w.name.trim()) out.name = w.name.trim();
     return Object.keys(errors).some((k) => k.startsWith(`${id}.`)) ? null : out;
   };
@@ -68,6 +78,11 @@ export function readSag(d: SagDraft): SagRead {
   for (const { key, min, max } of CASE_FIELDS) cases[key] = take(key, readNum(d.cases[key], min, max), `Enter ${min} to ${max}`);
   if (cases.hotT < cases.everydayT) errors.hotT = 'Must not be below the everyday temperature';
   if (cases.coldT > cases.everydayT) errors.coldT = 'Must not be above the everyday temperature';
+  if (d.cond.core) {
+    if (cases.creep !== 0) errors.creep = 'Use 0 with a state-specific reference';
+    for (const key of ['refT','hotT','everydayT','coldT','windT'] as const)
+      if (cases[key] < 15 || cases[key] > 230) errors[key] = 'Enter 15 to 230 for STACIR';
+  }
   const casesOk = !CASE_FIELDS.some(({ key }) => errors[key]);
   return {
     errors,
@@ -82,5 +97,6 @@ export function whyImpossible(w: SagWire, S: number): string {
   const kg = Math.round(H).toLocaleString('en-US');
   if (H > w.strength) return `Not possible: the known tension (${kg} kg) is more than the rated strength.`;
   if (H / w.weight < S / 4) return `Not possible: the known tension (${kg} kg) is too small to hold this wire in a span of ${+S.toFixed(1)} m.`;
+  if (w.core) return 'Check the core load split, ruling span and case loads. No usable two-layer solution.';
   return 'Not possible: the constants come out below 50 m or above 20000 m. Check the wire data and the known tension.';
 }

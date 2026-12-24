@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEF_BY_ID } from '../catalog/structures';
-import { fillElevations, useTerrain } from '../core/elevations';
+import { fillElevations, retryClearance, useClearanceRefresh, useTerrain } from '../core/elevations';
 import { structureTag, useStore } from '../core/store';
 import { Condition, CONDITION_LABEL, conditionSet, crossingName, gapSource, LAND_USE_LABEL, Zone } from '../core/lineDesign';
 import { hasElev, loadTerrain, pointsBetween, sampleTerrain } from '../core/terrain';
-import type { Selection, Span, Structure } from '../core/types';
+import type { Selection } from '../core/types';
 import { angleRemark } from '../network/connectivity';
 import { alongSpan, CrossPoint, findCrossings, nearestOnSpan, SNAP_M, spare } from '../network/crossings';
 import { noteOnSpan, noteTitle, placeNotes } from '../network/lineNotes';
 import { checkLimits, loadSpans, towerTypeOf, withoutWeights } from '../network/loadSpans';
-import { chainage, computeProfile, lineRoute } from '../network/profile';
+import { chainage, computeProfile, lineRoute, Low, lowSpan } from '../network/profile';
 import { findTowersInRow } from '../network/rowOverlap';
-import { ZoneMap, zonesOnSpans } from '../network/zones';
+import { zonesOnSpans } from '../network/zones';
 import { runtime } from '../map/runtime';
 import { clampDock, DockTab, setLayout, showMap, useLayout } from './layout';
 import { ProfilePanel } from './Profile';
@@ -27,7 +27,8 @@ export function Dock() {
   // a panel stays loaded once opened, so its place and unsaved entries survive a change of view
   const opened = useRef(new Set<DockTab>());
   if (showing) opened.current.add(showing);
-  const checks = useChecks();
+  const low = useLowSpans();
+  const checks = useChecks(low);
   const tabs: { id: DockTab; label: string }[] = [
     { id: 'schedule', label: 'Tower schedule' },
     { id: 'quantities', label: 'Quantities' },
@@ -59,7 +60,7 @@ export function Dock() {
             return (
               <button key={t.id} role="tab" aria-selected={on} className={`dock-tab ${on ? 'on' : ''}`} onClick={() => setLayout({ dock: true, dockTab: t.id })}>
                 {t.label}
-                {t.id === 'checks' && <span className={`count ${checks.length ? 'warn' : ''}`}>{checks.length}</span>}
+                {t.id === 'checks' && <span className={`count ${checks.length ? 'warn' : ''}`}>{low ? checks.length : '…'}</span>}
               </button>
             );
           })}
@@ -71,7 +72,7 @@ export function Dock() {
           {t.id === 'schedule' && <SchedulePanel />}
           {t.id === 'quantities' && <QuantitiesPanel />}
           {t.id === 'profile' && <ProfilePanel />}
-          {t.id === 'checks' && <ChecksPanel checks={checks} />}
+          {t.id === 'checks' && <ChecksPanel pending={!low} checks={checks} />}
         </div>
       ))}
     </section>
@@ -100,27 +101,33 @@ export function showOnMap(sel: Selection) {
   runtime.map?.easeTo({ center: [(a.lng + b.lng) / 2, (a.lat + b.lat) / 2], zoom: Math.max(runtime.map.getZoom(), 15.5), duration: 800 });
 }
 
-interface Low { span: string; label: string; clear: number; target: number; at: string }
-
-/** Spans whose lowest conductor comes closer to the ground than its voltage's target. */
-function useLowSpans(): Low[] {
+/** Null while a changed project is waiting for terrain or being checked. */
+function useLowSpans(): Low[] | null {
   const structures = useStore((s) => s.structures);
   const spans = useStore((s) => s.spans);
   const moving = useStore((s) => s.movingId != null);
-  const zones: Record<string, Zone> = useStore((s) => s.zones);
-  const [low, setLow] = useState<Low[]>([]);
+  const zones = useStore((s) => s.zones);
+  const survey = useStore((s) => s.ground);
+  const request = useClearanceRefresh((s) => s.request);
+  const input = useMemo(() => ({ structures, spans, zones, survey, moving, request }), [structures, spans, zones, survey, moving, request]);
+  const [result, setResult] = useState<{ input: typeof input; rows: Low[] }>();
   useEffect(() => {
-    if (moving) return;
+    if (input.moving) return;
+    const { spans, structures, zones } = input;
+    const list = Object.values(spans);
+    if (!list.length) return;
     let live = true;
     const t = window.setTimeout(async () => {
-      const list = Object.values(spans).filter((sp) => structures[sp.a] && structures[sp.b]);
-      await loadTerrain(list.flatMap((sp) => pointsBetween(structures[sp.a], structures[sp.b])));
+      await loadTerrain(list.flatMap((sp) => structures[sp.a] && structures[sp.b] ? pointsBetween(structures[sp.a], structures[sp.b]) : []));
+      if (!live) return;
       const map = zonesOnSpans(structures, spans, zones);
-      if (live) setLow(list.flatMap((sp) => lowSpan(sp, structures, map)));
+      setResult({ input, rows: list.flatMap((sp) => lowSpan(sp, structures, map, (lng, lat) => sampleTerrain({ lng, lat }))) });
+      useClearanceRefresh.setState((s) => ({ completed: s.completed + 1 }));
     }, 500);
     return () => { live = false; window.clearTimeout(t); };
-  }, [structures, spans, zones, moving]);
-  return low;
+  }, [input]);
+  if (result?.input === input) return result.rows;
+  return Object.keys(spans).length ? null : [];
 }
 
 interface LowNote { id: string; label: string; gap: number; at: string; span: string }
@@ -163,22 +170,7 @@ function useLowNotes(): LowNote[] {
   return low;
 }
 
-function lowSpan(sp: Span, structures: Record<string, Structure>, zones: ZoneMap): Low[] {
-  const A = structures[sp.a];
-  const B = structures[sp.b];
-  if (!hasElev(A) || !hasElev(B)) return [];
-  let known = true;
-  const p = computeProfile([sp.a, sp.b], structures, { [sp.id]: sp }, (lng, lat) => {
-    const z = sampleTerrain({ lng, lat });
-    if (z == null) known = false;
-    return z;
-  }, new Map(), { zones });
-  const s = p?.spans[0];
-  if (!known || !s || s.minClear.clear >= s.target) return [];
-  return [{ span: sp.id, label: `${structureTag(A)} – ${structureTag(B)}`, clear: s.minClear.clear, target: s.target, at: chainage(s.minClear.x) }];
-}
-
-function useChecks(): CheckItem[] {
+function useChecks(low: Low[] | null): CheckItem[] {
   const structures = useStore((s) => s.structures);
   const spans = useStore((s) => s.spans);
   const net = useStore((s) => s.network);
@@ -188,7 +180,6 @@ function useChecks(): CheckItem[] {
   const design = useStore((s) => s.design); // holds the smallest gaps and the tower limits
   const zones = useStore((s) => s.zones);
   const notes = useStore((s) => s.notes);
-  const low = useLowSpans();
   const lowNotes = useLowNotes();
   return useMemo(() => {
     const out: CheckItem[] = [];
@@ -200,7 +191,15 @@ function useChecks(): CheckItem[] {
         action: 'Load terrain', run: () => void fillElevations(),
       });
     }
-    for (const l of low) {
+    for (const l of low ?? []) {
+      if (l.incomplete) {
+        out.push({
+          key: 'incomplete-' + l.span, what: l.label + ' · Ground clearance incomplete',
+          detail: 'Missing ground or wire data. Any warnings for this span cover known points only.',
+          action: 'Retry terrain', run: () => { void fillElevations(); retryClearance(); },
+        });
+        continue;
+      }
       if (!spans[l.span]) continue;
       const sel: Selection = { kind: 'span', id: l.span };
       out.push({
@@ -316,13 +315,14 @@ function useChecks(): CheckItem[] {
   }, [structures, spans, crossings, zones, design, net, minM, low, lowNotes, notes, failed, busy]);
 }
 
-function ChecksPanel({ checks }: { checks: CheckItem[] }) {
+function ChecksPanel({ checks, pending }: { checks: CheckItem[]; pending: boolean }) {
   const empty = useStore((s) => !Object.keys(s.structures).length);
-  if (!checks.length) {
+  if (!pending && !checks.length) {
     return <p className="dock-empty">{empty ? 'Nothing to check yet. Structures and spans are checked as you build.' : 'No problems found. Elevations, ground clearance, line crossings, line angles and right-of-way are checked as you build.'}</p>;
   }
   return (
     <div className="checks">
+      {pending && <p role="status">Calculating ground clearance…</p>}
       {checks.map((c) => (
         <div key={c.key} className="check">
           <span className="check-mark" aria-hidden>!</span>

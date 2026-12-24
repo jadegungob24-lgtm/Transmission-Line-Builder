@@ -17,7 +17,22 @@ export const WEIGHT_CASE_TEXT: Record<WeightCase, string> = { hot: 'hot', cold: 
 const LOAD_CASE: Record<WeightCase, LoadCase> = { hot: 'hot', cold: 'cold', windy: 'wind' };
 /** The part of each side of a structure; null where the line ends. */
 export interface Sides { back: WeightSpan | null; ahead: WeightSpan | null }
+type End = { wind: number; hot: number | null; cold: number | null; windy: number | null };
+export interface AttachmentSpan {
+  name: string;
+  back?: End;
+  ahead?: End;
+}
+export function attachmentTotal(row: AttachmentSpan, key: WeightCase | 'wind'): number | null {
+  if ((row.back && row.back[key] == null) || (row.ahead && row.ahead[key] == null)) return null;
+  return (row.back?.[key] ?? 0) + (row.ahead?.[key] ?? 0);
+}
+export const windHalf = (length: number) => length / 2;
+export const negativeSpan = (v?: number | null): v is number => v != null && v < -1e-8;
+export const spanText = (v: number) => Math.abs(v) < 0.005 && Math.abs(v) > 1e-8 ? v.toExponential(1) : v.toFixed(2);
+
 export interface LoadSpan {
+  attachments: AttachmentSpan[];
   id: string;
   /** Span to the next structure (m); null at the last. */
   ahead: number | null;
@@ -47,40 +62,63 @@ function lowPoint(w: Wire): [fromA: number, fromB: number] {
 export function loadSpans(route: string[], structures: Record<string, Structure>, spans: Record<string, Span>): LoadSpan[] {
   const sts = route.map((id) => structures[id]);
   const list = Object.values(spans);
+  const sets = sts.map(() => new Map<string, AttachmentSpan>());
+  const heights = sts.map(() => new Map<string, number>());
   const sections = sts.slice(1).map((Q, i) => {
     const P = sts[i];
     const sp = list.find((s) => (s.a === P.id && s.b === Q.id) || (s.a === Q.id && s.b === P.id));
-    const part = (when: WeightCase): [WeightSpan, WeightSpan] => {
+    const part = (when: WeightCase) => {
       const cond = LOAD_CASE[when];
       const has = sp && { cond: hasCondition(sp, cond), gw: hasCondition(sp, cond, 'gw') };
-      if (!sp || !has || (!has.cond && !has.gw)) return [NONE, NONE];
+      if (!sp || !has || (!has.cond && !has.gw)) return;
       const lay = layoutSpan(sp, structures[sp.a], structures[sp.b], cond);
-      const gw = lay.wires.filter((w) => w.kind === 1).sort((p, q) => q.a.z + q.b.z - (p.a.z + p.b.z))[0];
-      const c = lay.lowest && has.cond ? lowPoint(lay.lowest) : null;
-      const g = gw && has.gw ? lowPoint(gw) : null;
-      const at = (end: 0 | 1): WeightSpan => ({ cond: c ? c[end] : null, gw: g ? g[end] : null });
-      return sp.a === P.id ? [at(0), at(1)] : [at(1), at(0)];
+      // Subconductors share the same end offsets and catenary. Keep one entry per set.
+      for (const w of lay.wires) {
+        const weights = has[w.kind ? 'gw' : 'cond'] ? lowPoint(w) : null;
+        for (const end of [0, 1] as const) {
+          const left = (sp.a === P.id) === (end === 0);
+          const map = sets[left ? i : i + 1];
+          const name = end ? w.setB : w.setA;
+          const z = end ? w.b.z - lay.dz : w.a.z;
+          const levels = heights[left ? i : i + 1];
+          levels.set(name, Math.min(z, levels.get(name) ?? Infinity));
+          const row: AttachmentSpan = map.get(name) ?? { name };
+          const side = left ? 'ahead' : 'back';
+          const part = row[side] ??= { wind: windHalf(w.len), hot: null, cold: null, windy: null };
+          part[when] = weights?.[end] ?? null;
+          map.set(name, row);
+        }
+      }
     };
-    return { ...gridLine(P, Q), hot: part('hot'), cold: part('cold'), windy: part('windy') };
+    WEIGHT_CASES.forEach(part);
+    return gridLine(P, Q);
   });
-  const add = (a: WeightSpan | null, b: WeightSpan | null): WeightSpan => {
-    const one = (k: keyof WeightSpan) => {
-      const v = [a, b].filter((s): s is WeightSpan => !!s).map((s) => s[k]);
-      return v.length && v.every((n) => n != null) ? v.reduce((p: number, q) => p + q!, 0) : null;
-    };
-    return { cond: one('cond'), gw: one('gw') };
-  };
   return sts.map((st, i) => {
     const back = sections[i - 1] ?? null;
     const next = sections[i] ?? null;
-    const side = (when: WeightCase): Sides => ({ back: back && back[when][1], ahead: next && next[when][0] });
+    // Select one local attachment per summary column. Never combine different
+    // phases just because each happens to be lowest on its own span.
+    const attachments = [...sets[i].values()].sort((a,b) =>
+      heights[i].get(a.name)! - heights[i].get(b.name)! || a.name.localeCompare(b.name));
+    const phase = attachments.find(r => r.name.startsWith('C'));
+    const ground = [...attachments].reverse().find(r => r.name.startsWith('OPGW'));
+    const side = (when: WeightCase): Sides => {
+      const at = (dir: 'back' | 'ahead') => ({
+        cond: phase?.[dir]?.[when] ?? null, gw: ground?.[dir]?.[when] ?? null,
+      });
+      return { back: back && at('back'), ahead: next && at('ahead') };
+    };
     const sides = { hot: side('hot'), cold: side('cold'), windy: side('windy') };
-    const total = (when: WeightCase) => add(sides[when].back, sides[when].ahead);
+    const total = (when: WeightCase) => ({
+      cond: phase ? attachmentTotal(phase, when) : null,
+      gw: ground ? attachmentTotal(ground, when) : null,
+    });
     const { strain } = modelOf(st);
     return {
       id: st.id,
+      attachments,
       ahead: next ? next.length : null,
-      wind: ((back?.length ?? 0) + (next?.length ?? 0)) / 2,
+      wind: windHalf(back?.length ?? 0) + windHalf(next?.length ?? 0),
       angle: back && next ? ((next.bearing - back.bearing + 540) % 360) - 180 : null,
       hot: total('hot'), cold: total('cold'), windy: total('windy'), sides,
       strain, suspension: DEF_BY_ID[st.defId].category === 'tower' && !strain,
@@ -91,7 +129,9 @@ export function loadSpans(route: string[], structures: Record<string, Structure>
 /** The same without weight spans, for where the ground levels they depend on are not known. */
 export const withoutWeights = (l: LoadSpan): LoadSpan => {
   const none: Sides = { back: null, ahead: null };
-  return { ...l, hot: NONE, cold: NONE, windy: NONE, sides: { hot: none, cold: none, windy: none } };
+  const mask = (end?: End) => end && { wind: end.wind, hot: null, cold: null, windy: null };
+  const attachments = l.attachments.map(r => ({ name: r.name, back: mask(r.back), ahead: mask(r.ahead) }));
+  return { ...l, attachments, hot: NONE, cold: NONE, windy: NONE, sides: { hot: none, cold: none, windy: none } };
 };
 /** Whether to look at the two sides apart: a tension structure in the line. */
 export const bySide = (l: LoadSpan) => l.strain && l.ahead != null && l.angle != null;
@@ -126,28 +166,33 @@ export function checkLimits(load: LoadSpan, type: TowerType | null, weightAt: Li
     if (type.angleMax != null && a > type.angleMax + 0.05) out.push({ keys: ['angle'], text: `Line angle ${a.toFixed(1)}°, limit ${type.angleMax}°` });
     else if (type.angleMin != null && a < type.angleMin - 0.05) out.push({ keys: ['angle'], text: `Line angle ${a.toFixed(1)}°, meant for ${type.angleMin}° or more` });
   }
-  for (const when of LIMITS_IN[weightAt]) {
-    for (const [k, wire, max] of [['cond', 'Conductor', type?.weight], ['gw', 'OPGW', type?.weightGw]] as const) {
-      const v = load[when][k];
-      if (v != null && max != null && over(v, max)) out.push({ keys: [`${when}-${k}`], text: `${wire} weight span ${m(v)} ${WEIGHT_CASE_TEXT[when]}, limit ${m(max)}` });
-    }
-  }
   let lifted = false;
-  for (const [k, wire, up] of [['cond', 'Conductor', type?.uplift], ['gw', 'OPGW', type?.upliftGw]] as const) {
-    for (const side of bySide(load) ? (['', 'back', 'ahead'] as const) : ([''] as const)) {
-      const found = WEIGHT_CASES.flatMap((when) => {
-        const both = load[when][k];
-        const v = side ? load.sides[when][side]?.[k] : both;
-        if (v == null || v >= -0.5 || (up != null && !over(-v, up))) return [];
-        // a side says more only when it is worse than the two together
-        return side && v >= Math.min(both ?? 0, 0) - 0.5 ? [] : [{ when, v }];
-      });
-      if (!found.length) continue;
-      lifted = true;
-      out.push({
-        keys: found.map(({ when }) => `${when}-${k}${side && `-${side}`}`),
-        text: `${wire} uplift${side && ` on the ${side} side`}: ${found.map(({ when, v }) => `${m(-v)} ${WEIGHT_CASE_TEXT[when]}`).join(', ')} (${up == null ? 'no uplift limit set' : `limit ${m(up)}`})`,
-      });
+  for (const row of load.attachments) {
+    const gw = row.name.startsWith('OPGW');
+    const key = gw ? 'gw' : 'cond';
+    const max = gw ? type?.weightGw : type?.weight;
+    const up = gw ? type?.upliftGw : type?.uplift;
+    const wind = attachmentTotal(row, 'wind')!;
+    if (type?.wind != null && over(wind, type.wind) && !over(load.wind, type.wind))
+      out.push({ keys: ['wind'], text: `${row.name} wind span ${m(wind)}, limit ${m(type.wind)}` });
+    for (const when of WEIGHT_CASES) {
+      const total = attachmentTotal(row, when);
+      const label = `${row.name} ${WEIGHT_CASE_TEXT[when]}`;
+      const field = `${when}-${key}`;
+      if (total != null && max != null && LIMITS_IN[weightAt].includes(when) && over(total, max))
+        out.push({ keys: [field], text: `${label} weight span ${m(total)}, limit ${m(max)}` });
+      for (const side of ['total', 'back', 'ahead'] as const) {
+        if (side !== 'total' && !(row.back && row.ahead)) continue;
+        const v = side === 'total' ? total : row[side]?.[when];
+        if (!negativeSpan(v)) continue;
+        if (up != null && -v <= up && !load.suspension) continue;
+        if (side !== 'total' && negativeSpan(total) && v >= total) continue;
+        if (side !== 'total' && !load.strain) continue; // signed contributions shown in the panel
+        lifted = true;
+        const limit = up == null ? 'no uplift limit set' : `limit ${up} m`;
+        out.push({ keys: [side === 'total' ? field : `${field}-${side}`],
+          text: `${label} ${side} uplift ${spanText(-v)} m (${limit})` });
+      }
     }
   }
   if (lifted && load.suspension) out.push({ keys: ['suspension'], text: 'Suspension strings cannot hold the wires down' });

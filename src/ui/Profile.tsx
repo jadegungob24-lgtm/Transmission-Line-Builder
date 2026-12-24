@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { VOLTAGES } from '../catalog/voltages';
 import { Condition, CONDITION_LABEL, hasCondition } from '../core/lineDesign';
 import { useStore } from '../core/store';
+import { retryClearance, useClearanceRefresh } from '../core/elevations';
 import { loadTerrain, pointsBetween, sampleTerrain } from '../core/terrain';
 import type { Selection } from '../core/types';
 import { setProbe } from '../map/profileProbe';
@@ -72,9 +73,8 @@ export function ProfilePanel() {
   const cache = useRef(new Map<string, (number | null)[]>());
   const [size, setSize] = useState({ w: 900, h: 180 });
   const [scroll, setScroll] = useState(0);
-  const [terrainTick, setTerrainTick] = useState(0);
+  const terrainTick = useClearanceRefresh((s) => s.completed);
   const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
   /** Chainage under the cursor (m), or null. */
   const [hoverX, setHoverX] = useState<number | null>(null);
   const [settings, setSettings] = useState(false);
@@ -105,11 +105,10 @@ export function ProfilePanel() {
     if (!route) return;
     const pts = route.map((id) => structures[id]).filter(Boolean);
     setLoading(true);
-    const ok = await loadTerrain(pts.slice(1).flatMap((p, i) => pointsBetween(pts[i], p)));
+    await loadTerrain(pts.slice(1).flatMap((p, i) => pointsBetween(pts[i], p)));
     cache.current.clear();
-    setFailed(!ok);
     setLoading(false);
-    setTerrainTick((t) => t + 1);
+    retryClearance();
   };
 
   // Bring the whole line into view once, and read the ground along it.
@@ -157,7 +156,7 @@ export function ProfilePanel() {
 
   // the marker on the map follows the cursor along the drawing
   useEffect(() => {
-    if (!hover) return setProbe(null);
+    if (!hover?.judged.known) return setProbe(null);
     const { span: s, judged: pt, t } = hover;
     setProbe({
       from: s.from, to: s.to, t, below: pt.clear < pt.need,
@@ -252,6 +251,7 @@ export function ProfilePanel() {
   const last = profile.stations[profile.stations.length - 1];
   const volts = [...new Set(profile.spans.map((s) => VOLTAGES[s.voltage].label))].join(' / ');
   const mc = hot.minClear;
+  const incomplete = hot.spans.some((s) => s.incomplete);
   const hotSet = hotValues(hot, spans);
   const allCold = hot.spans.every((s) => hasCondition(spans[s.id], 'cold') && hasCondition(spans[s.id], 'cold', 'gw'));
   /** Said beside a figure that is not of the condition drawn. */
@@ -379,11 +379,11 @@ export function ProfilePanel() {
       <p className="pp-stats muted">
         {volts} · {(profile.length / 1000).toFixed(2)} km · {profile.stations.length} structures
         {mc && (
-          <> · min. clearance{judgedHot} <span className={hot.below ? 'bad' : 'ok'}>{mc.pt.clear.toFixed(1)} m</span> at {chainage(mc.pt.x)}{hot.spans.some((s) => s.zones.length) && ` (needs ${mc.pt.need} m)`}</>
+          <> · {incomplete ? 'clearance at worst known point' : 'min. clearance'}{judgedHot} <span className={hot.below ? 'bad' : incomplete ? '' : 'ok'}>{mc.pt.clear.toFixed(1)} m</span> at {chainage(mc.pt.x)}{hot.spans.some((s) => s.zones.length) && ` (needs ${mc.pt.need} m)`}</>
         )}
         {hot.below > 0 && <span className="bad"> · {hot.below} span{hot.below > 1 ? 's' : ''} below clearance{judgedHot}</span>}
         {tight > 0 && <span className="bad"> · {tight} crossing{tight > 1 ? 's' : ''} too close{tightWhen}</span>}
-        {loading ? <span> · reading terrain…</span> : failed && <span className="bad"> · some terrain could not be loaded</span>}
+        {loading ? <span> · reading terrain…</span> : incomplete && <span className="bad"> · Clearance incomplete. Missing ground or wire data. Check elevations or refresh terrain.</span>}
       </p>
       {view.mode === 'sheets' ? <SheetsView profile={noted ?? hot} structures={structures} spans={spans} crossings={crossingsAt.hot} /> : (
         <>
@@ -425,12 +425,12 @@ export function ProfilePanel() {
                     <foreignObject x={hx > W - 210 ? hx - 190 : hx + 10} y={f.top + 4} width={180} height={at === 'hot' ? 84 : 100}>
                       <div className="pp-tip">
                         <b>Ch {chainage(hover.pt.x, 1)}</b>
-                        <span>Ground {hover.pt.ground.toFixed(1)} m</span>
+                        <span>{hover.pt.known ? 'Ground' : 'Estimated ground'} {hover.pt.ground.toFixed(1)} m</span>
                         <span>Conductor {hover.pt.cond.toFixed(1)} m{at !== 'hot' && ` ${at}`}</span>
-                        {at !== 'hot' && <span>Clearance {at} {hover.pt.clear.toFixed(1)} m</span>}
-                        <span className={hover.judged.clear < hover.judged.need ? 'bad' : 'ok'}>
+                        {hover.pt.known && at !== 'hot' && <span>Clearance {at} {hover.pt.clear.toFixed(1)} m</span>}
+                        {!hover.judged.known ? <span className="bad">Clearance unavailable</span> : <span className={hover.judged.clear < hover.judged.need ? 'bad' : 'ok'}>
                           Clearance{judgedHot} {hover.judged.clear.toFixed(1)} m (needs {hover.judged.need} m)
-                        </span>
+                        </span>}
                       </div>
                     </foreignObject>
                   </g>

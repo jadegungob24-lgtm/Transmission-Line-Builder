@@ -1,3 +1,4 @@
+import { useClearanceRefresh } from '../core/elevations';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { DEF_BY_ID, defSupports, insulatorRange, modelOf, structureHeight, STRUCTURE_DEFS } from '../catalog/structures';
 import { VOLTAGES } from '../catalog/voltages';
@@ -10,7 +11,7 @@ import { autoTag, editDirty, MAX_NAME, nameProblem, structureTag, useHud, useSto
 import { hasElev, loadTerrain, pointsBetween, sampleTerrain } from '../core/terrain';
 import type { Span, Structure } from '../core/types';
 import { angleRemark, lineAngle, neighbours } from '../network/connectivity';
-import { bySide, checkLimits, loadSpans, towerTypeOf, WEIGHT_CASES, WeightCase, withoutWeights } from '../network/loadSpans';
+import { attachmentTotal, negativeSpan, spanText, bySide, checkLimits, loadSpans, towerTypeOf, WEIGHT_CASES, WeightCase, withoutWeights } from '../network/loadSpans';
 import { computeProfile, lineRoute } from '../network/profile';
 import { findTowersInRow } from '../network/rowOverlap';
 import { zonesOnSpans } from '../network/zones';
@@ -155,6 +156,7 @@ function SpanInfo({ id }: { id: string }) {
     if (A && B) void loadTerrain(pointsBetween(A, B)).then(() => { if (live) setGround((n) => n + 1); });
     return () => { live = false; };
   }, [A?.lng, A?.lat, B?.lng, B?.lat]); // eslint-disable-line react-hooks/exhaustive-deps
+  const terrainTick = useClearanceRefresh((s) => s.completed);
   const data = useMemo(() => {
     if (!sp || !A || !B) return null;
     const lay = layoutSpan(sp, A, B);
@@ -162,14 +164,9 @@ function SpanInfo({ id }: { id: string }) {
     let clearance = Infinity;
     let minClear = 0;
     if (w && hasElev(A) && hasElev(B)) {
-      let known = true;
       const s = useStore.getState();
-      const p = computeProfile([A.id, B.id], { [A.id]: A, [B.id]: B }, { [sp.id]: sp }, (lng, lat) => {
-        const z = sampleTerrain({ lng, lat });
-        if (z == null) known = false;
-        return z;
-      }, new Map(), { zones: zonesOnSpans(s.structures, s.spans, zones) })?.spans[0];
-      if (known && p) { clearance = p.minClear.clear; minClear = p.target; }
+      const p = computeProfile([A.id, B.id], { [A.id]: A, [B.id]: B }, { [sp.id]: sp }, (lng, lat) => sampleTerrain({ lng, lat }), new Map(), { zones: zonesOnSpans(s.structures, s.spans, zones) })?.spans[0];
+      if (p?.minClear && !p.incomplete) { clearance = p.minClear.clear; minClear = p.minClear.need; }
     }
     const length = gridLine(A, B).length;
     const wl = w ? wireLength(makeCatenary(w.len, w.a.z, w.b.z, w.C)) : length;
@@ -187,7 +184,7 @@ function SpanInfo({ id }: { id: string }) {
       windGwC: hasCondition({ ...sp, windGwC: undefined }, 'wind', 'gw') ? wind.gwC : undefined,
     };
     return { lay, clearance, minClear, length, wl, hints, everyday: used(lay) };
-  }, [sp, A, B, ground, zones, design, survey]);
+  }, [sp, A, B, ground, zones, design, survey, terrainTick]);
   if (!sp || !A || !B || !data) return null;
   const V = VOLTAGES[sp.voltage];
   const nPhase = data.lay.wires.filter((w) => w.kind === 0).length;
@@ -201,6 +198,7 @@ function SpanInfo({ id }: { id: string }) {
       </div>
       <Row k="Status" v={net.energizedSpans.has(sp.id) ? <span className="ok">● Energised</span> : <span className="muted">○ De-energised</span>} />
       <Row k="From → to" v={`${DEF_BY_ID[A.defId].short} → ${DEF_BY_ID[B.defId].short}`} />
+      {!isFinite(data.clearance) && <Row k="Ground clearance" v="Incomplete" />}
       {isFinite(data.clearance) && (
         <Row k="Min. ground clearance" v={<span className={data.clearance < minClear ? 'bad' : 'ok'}>{data.clearance.toFixed(1)} m</span>} />
       )}
@@ -209,7 +207,12 @@ function SpanInfo({ id }: { id: string }) {
       <Row k="Span length" v={`${data.length.toFixed(2)} m`} />
       <Row k="Bearing" v={`${bearingDeg(A, B).toFixed(0)}°`} />
       <Row k="Elevation difference" v={`${(B.elev - A.elev).toFixed(1)} m`} />
-      <Row k="Mid-span sag" v={`${data.lay.sag.toFixed(1)} m`} />
+      {data.lay.lowest && hasElev(A) && hasElev(B) ? <>
+        <Row k="Attachment span" v={`${data.lay.lowest.len.toFixed(2)} m`} />
+        <Row k="Midspan sag" v={`${data.lay.midSag.toFixed(3)} m`} />
+        <Row k="Maximum chord sag" v={`${data.lay.sag.toFixed(3)} m`} />
+        <p className="muted small">Everyday, lowest phase. Vertical sag below the attachment chord.</p>
+      </> : <Row k="Sag" v="Needs attachments and elevations" />}
       <Row k="Conductor length" v={`${data.wl.toFixed(1)} m`} />
       </PropSection>
       <PropSection id="wires" title="Conductors">
@@ -333,8 +336,7 @@ function LoadRows({ st }: { st: Structure }) {
     const v = from?.[k];
     // the conductor has a value but the OPGW has none: there is no OPGW
     if (v == null) return <span className="muted">{k === 'gw' && load.hot.gw == null ? 'No OPGW' : 'Not set'}</span>;
-    const n = Math.round(v);
-    return <span className={over(`${when}-${k}${side ? `-${side}` : ''}`)}>{n < 0 ? `−${-n} m` : `${n || 0} m`}</span>;
+    return <span className={negativeSpan(v) ? 'bad' : undefined}>{spanText(v)} m</span>;
   };
   return (
     <>
@@ -343,10 +345,10 @@ function LoadRows({ st }: { st: Structure }) {
       {type && (type.angleMin != null || type.angleMax != null) && (
         <Row k="Angle limit" v={<span className={over('angle')}>{type.angleMax == null ? `${type.angleMin}° or more` : `${type.angleMin ?? 0}° to ${type.angleMax}°`}</span>} />
       )}
-      <Row k="Wind span" v={<><span className={over('wind')}>{load.wind.toFixed(0)} m</span>{type?.wind != null && <span className="muted"> (limit {type.wind} m)</span>}</>} />
+      <Row k="Wind span (centres)" v={<><span className={over('wind')}>{load.wind.toFixed(0)} m</span>{type?.wind != null && <span className="muted"> (limit {type.wind} m)</span>}</>} />
       {level ? (
         <table className="load-t">
-          <caption>Weight span (minus = uplift)</caption>
+          <caption>Weight span (lowest phase / highest OPGW)</caption>
           <thead><tr><th /><th scope="col">Conductor</th><th scope="col">OPGW</th></tr></thead>
           <tbody>
             {WEIGHT_CASES.map((when) => (
@@ -366,6 +368,19 @@ function LoadRows({ st }: { st: Structure }) {
           </tbody>
         </table>
       ) : <Row k="Weight span" v={<span className="muted">Needs the ground elevations</span>} />}
+      {!!load.attachments.length && <details>
+        <summary>Attachment spans ({load.attachments.length})</summary>
+        <p className="muted small">Local circuit and phase indices. Signed distances in metres. A negative side on a suspension structure is a contribution, not necessarily net uplift. A dash means absent or unavailable.</p>
+        {load.attachments.map(row => <table key={row.name} className="load-t">
+          <caption>{row.name}</caption>
+          <thead><tr><th>Span</th><th>Back</th><th>Ahead</th><th>Total</th></tr></thead>
+          <tbody>{(['wind', ...WEIGHT_CASES] as const).map(k =>
+            <tr key={k}><th scope="row">{k === 'wind' ? 'Wind' : WEIGHT_ROW[k]}</th>
+              {[row.back?.[k], row.ahead?.[k], attachmentTotal(row,k)].map((v,i) =>
+                <td key={i} className={negativeSpan(v) ? 'bad' : undefined}>{v == null ? '-' : spanText(v)}</td>)}
+            </tr>)}</tbody>
+        </table>)}
+      </details>}
       {level && noHot && <p className="muted small">No hot constant is entered, so hot uses the everyday one.</p>}
       {issues.map((q) => <p key={q.text} className="bad small">⚠ {q.text}</p>)}
     </>

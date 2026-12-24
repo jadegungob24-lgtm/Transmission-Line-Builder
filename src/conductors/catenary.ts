@@ -17,7 +17,8 @@ export function makeCatenary(L: number, zA: number, zB: number, C: number): Cate
 }
 
 export function catZ(c: Catenary, x: number): number {
-  return c.zA + c.C * (Math.cosh((x - c.x0) / c.C) - Math.cosh(c.x0 / c.C));
+  // Difference of coshes as a product avoids cancellation for shallow spans.
+  return c.zA + 2 * c.C * Math.sinh(x / (2 * c.C)) * Math.sinh((x / 2 - c.x0) / c.C);
 }
 
 /** Vertical distance of the wire below the straight chord at x. */

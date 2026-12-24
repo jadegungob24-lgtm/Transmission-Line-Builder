@@ -3,7 +3,7 @@ import { DEF_BY_ID, modelOf, structureHeight } from '../catalog/structures';
 import { VOLTAGES } from '../catalog/voltages';
 import { layoutSpan } from '../conductors/spanWires';
 import { neighbours } from '../network/connectivity';
-import { bySide, LoadSpan, loadSpans, WEIGHT_CASE_TEXT, WEIGHT_CASES } from '../network/loadSpans';
+import { attachmentTotal, negativeSpan, spanText, LoadSpan, loadSpans, WEIGHT_CASE_TEXT, WEIGHT_CASES } from '../network/loadSpans';
 import { LineNote, undergroundOf } from '../network/lineNotes';
 import { lineRoute } from '../network/profile';
 import { gridLine, projectSt } from './crs';
@@ -164,11 +164,16 @@ export type SheetNos = (route: string[]) => number[][];
 /** Tower types chosen by the line angle, where the project has rules for them. */
 export type AngleTypes = (lines: string[][], k: number) => (string | null)[] | null;
 
-/** Conductor uplift on one side of a tension structure that its total hides. */
-export const oneSideUplift = (l: LoadSpan): string[] => (!bySide(l) ? [] : WEIGHT_CASES.flatMap((when) => (['back', 'ahead'] as const).flatMap((side) => {
-  const v = l.sides[when][side]?.cond;
-  return v != null && v < -0.5 && (l[when].cond ?? 0) >= -0.5 ? [`${side} ${v.toFixed(0)} m ${WEIGHT_CASE_TEXT[when]}`] : [];
-})));
+export const attachmentNotes = (l: LoadSpan): string[] => l.attachments.flatMap(row =>
+  WEIGHT_CASES.flatMap(when => {
+    const total = attachmentTotal(row, when);
+    const parts = (['back','ahead'] as const).flatMap(side => {
+      const v = row[side]?.[when];
+      return negativeSpan(v) && row.back && row.ahead ? [`${side} ${spanText(v)} m`] : [];
+    });
+    if (negativeSpan(total)) parts.unshift(`total ${spanText(total)} m`);
+    return parts.length ? [`${row.name} ${WEIGHT_CASE_TEXT[when]} ${parts.join(', ')}`] : [];
+  }));
 
 function lineSheet(project: string, name: string, lines: string[][], k: number, structures: Structures, spans: Spans, sheetNos: SheetNos, below: Record<string, LineNote>, types: (string | null)[] | null): Sheet<unknown> {
   const route = lines[k];
@@ -184,7 +189,7 @@ function lineSheet(project: string, name: string, lines: string[][], k: number, 
   const systems = [...new Map(places.map((p) => [p.crs.id, p.crs])).values()];
   const own = Object.values(spans).filter((s) => route.some((id, i) => (id === s.a && route[i + 1] === s.b) || (id === s.b && route[i + 1] === s.a)));
 
-  const lifted = sts.flatMap((st, i) => (levels(i) ? oneSideUplift(loads[i]).map((s) => `${structureTag(st)} ${s}`) : []));
+  const lifted = sts.flatMap((st, i) => (levels(i) ? attachmentNotes(loads[i]).map((s) => `${structureTag(st)} ${s}`) : []));
   const notes = [
     `Coordinates in ${systems.map((c) => c.name).join(' and ')}; stations, spans and angles are worked out from them.`,
     systems.length > 1 ? 'The zone is beside each easting and northing.' : '',
@@ -193,7 +198,7 @@ function lineSheet(project: string, name: string, lines: string[][], k: number, 
     loads.some((l) => l.cold.cond == null) ? 'Cold weight spans are blank where no cold wire constants are entered.' : '',
     sts.some((st) => !hasElev(st)) ? 'Elevations that could not be read, and the weight spans beside them, are blank.' : '',
     windy && loads.some((l) => l.windy.cond == null) ? 'Weight spans with wind are blank where no wind constants are entered.' : '',
-    lifted.length ? `Uplift of the conductors on one side only, which the weight spans do not show: ${lifted.join('; ')}.` : '',
+    lifted.length ? `Negative attachment weight spans (check net uplift separately for suspension strings): ${lifted.join('; ')}.` : '',
   ].filter(Boolean).join(' ');
 
   // a part that goes on underground takes a row of its own, like a structure at its far end

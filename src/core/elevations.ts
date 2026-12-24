@@ -8,6 +8,12 @@ import { hasElev, loadTerrain, sampleTerrain, surveyedElev } from './terrain';
 
 export const useTerrain = create<{ busy: boolean; failed: boolean }>()(() => ({ busy: false, failed: false }));
 
+// A profile read can fill gaps in Checks and a retry from Checks can fill the profile.
+export const useClearanceRefresh = create(() => ({ request: 0, completed: 0 }));
+export function retryClearance() {
+  useClearanceRefresh.setState((s) => ({ request: s.request + 1 }));
+}
+
 /** Where each structure stood when its elevation was last read. */
 const read = new Map<string, string>();
 const spot = (s: { lng: number; lat: number }) => `${s.lng},${s.lat}`;

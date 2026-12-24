@@ -17,6 +17,9 @@ export interface Wire {
   b: THREE.Vector3;
   /** 0 = phase conductor, 1 = ground wire / OPGW. */
   kind: 0 | 1;
+  /** Local model attachment identifiers, independent of routing direction. */
+  setA: string;
+  setB: string;
   C: number;
   /** Horizontal length on the ground (m); the offsets above are in the map's frame. */
   len: number;
@@ -30,6 +33,7 @@ export interface SpanLayout {
   dz: number;
   /** Sag of the lowest phase conductor (m). */
   sag: number;
+  midSag: number;
   circuits: number;
   /** Lowest phase wire, for clearance checks. */
   lowest: Wire | null;
@@ -101,9 +105,12 @@ export function layoutSpan(span: Span, A: Structure, B: Structure, at: LoadCase 
   const slack = ea.exclusive || eb.exclusive ? 0.4 : 1;
   const { C, gwC } = spanConstants(span, at, slack);
   const onGround = distanceM(A, B) / length;
-  const wire = (a: THREE.Vector3, b: THREE.Vector3, kind: 0 | 1): Wire =>
-    ({ a, b, kind, C: kind ? gwC : C, len: (Math.hypot(b.x - a.x, b.y - a.y) || 1) * onGround });
+  const wire = (a: THREE.Vector3, b: THREE.Vector3, kind: 0 | 1, setA: string, setB: string): Wire =>
+    ({ a, b, kind, setA, setB, C: kind ? gwC : C, len: (Math.hypot(b.x - a.x, b.y - a.y) || 1) * onGround });
 
+  const slot = (exclusive: boolean, slots: number[], i: number) => (exclusive ? slots[i] : i) + 1;
+  const labelA = (i: number) => slot(ea.exclusive, span.slotsA, i);
+  const labelB = (i: number) => slot(eb.exclusive, span.slotsB, i);
   const wires: Wire[] = [];
   const n = Math.min(ea.circuits.length, cB.length);
 
@@ -153,7 +160,8 @@ export function layoutSpan(span: Span, A: Structure, B: Structure, at: LoadCase 
       for (let i = 0; i < 3; i++) {
         for (const [bl, bz] of bundleOffsets) {
           const o = new THREE.Vector3(px * bl, py * bl, bz);
-          const w = wire(A3[i].clone().add(o), B3[bp[i]].clone().add(o), 0);
+          const w = wire(A3[i].clone().add(o), B3[bp[i]].clone().add(o), 0,
+            `C${labelA(best.a[k])} P${i + 1}`, `C${labelB(best.b[k])} P${bp[i] + 1}`);
           wires.push(w);
           if (!lowest || w.a.z + w.b.z < lowest.a.z + lowest.b.z) lowest = w;
         }
@@ -176,14 +184,17 @@ export function layoutSpan(span: Span, A: Structure, B: Structure, at: LoadCase 
         }
       }
     }
-    if (bg) for (let k = 0; k < ng; k++) wires.push(wire(ea.gws[bg.a[k]].clone(), gB[bg.b[k]].clone(), 1));
+    if (bg) for (let k = 0; k < ng; k++) wires.push(wire(ea.gws[bg.a[k]].clone(), gB[bg.b[k]].clone(), 1,
+      `OPGW ${labelA(bg.a[k])}`, `OPGW ${labelB(bg.b[k])}`));
   }
 
-  let sag = 0;
+  let sag = 0, midSag = 0;
   if (lowest) {
-    sag = maxSag(makeCatenary(lowest.len, lowest.a.z, lowest.b.z, lowest.C));
+    const curve = makeCatenary(lowest.len, lowest.a.z, lowest.b.z, lowest.C);
+    sag = maxSag(curve);
+    midSag = catSag(curve, lowest.len / 2);
   }
-  return { wires, length, dE, dN, dz, sag, circuits: n, lowest };
+  return { wires, length, dE, dN, dz, sag, midSag, circuits: n, lowest };
 }
 
 /** Height (relative to A's base) of a wire at fraction t of the span. */

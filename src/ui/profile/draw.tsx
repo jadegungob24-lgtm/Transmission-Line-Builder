@@ -194,9 +194,9 @@ export function ProfileLayers({ f, p, o }: { f: Frame; p: Profile; o: DrawOpts }
         <polyline data-layer={CAD.ground} stroke={f.pal.ground} strokeWidth={w * 1.6} points={path(ground)} />
         {spans.map((s) => {
           const j = judged.get(s.id) ?? s;
-          const low = j.minClear.clear < j.target;
+          const low = j.minClear && j.minClear.clear < j.minClear.need;
           // the same place on the wire as it is drawn: every condition is sampled alike
-          const worst = s.pts[j.pts.indexOf(j.minClear)] ?? j.minClear;
+          const worst = j.minClear && (s.pts[j.pts.indexOf(j.minClear)] ?? j.minClear);
           const runs = o.clearance ? needRuns(j) : [];
           const hot = low && f.pal.cond == null ? f.pal.bad : f.pal.cond ?? VOLTAGES[s.voltage].color;
           return (
@@ -216,7 +216,7 @@ export function ProfileLayers({ f, p, o }: { f: Frame; p: Profile; o: DrawOpts }
                   </g>
                 );
               })}
-              {low && <circle data-layer={CAD.crossings} fill={f.pal.bad} cx={sx(worst.x)} cy={sy(worst.cond)} r={f.u * 0.35} />}
+              {low && worst && <circle data-layer={CAD.crossings} fill={f.pal.bad} cx={sx(worst.x)} cy={sy(worst.cond)} r={f.u * 0.35} />}
             </g>
           );
         })}

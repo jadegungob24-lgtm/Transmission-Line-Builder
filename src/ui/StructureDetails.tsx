@@ -29,11 +29,8 @@ const WIRE_NAME: Record<keyof AttachHeights, string> = { gw: 'OPGW', top: 'top w
 const text = (v: number | undefined) => (v == null ? '' : String(v));
 
 /** A typed number: undefined when empty, null when it is not a number or out of range. */
-export function readNum(s: string, min: number, max: number): number | null | undefined {
-  if (!s.trim()) return undefined;
-  const v = Number(s);
-  return isFinite(v) && v >= min && v <= max ? v : null;
-}
+import { readNum } from './readNum';
+export { readNum };
 
 export function detailsDraft(st: Structure): DetailsDraft {
   return {

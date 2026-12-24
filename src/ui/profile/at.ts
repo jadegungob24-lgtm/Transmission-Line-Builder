@@ -15,7 +15,7 @@ export function pointAt(profile: Profile, x: number): { span: ProfileSpan; pt: P
   const b = span.pts[last ? span.pts.length - 1 : i + 1];
   const f = Math.max(0, Math.min(1, (at - a.x) / (b.x - a.x || 1)));
   const mix = (p: number, q: number) => p + (q - p) * f;
-  return { span, t, pt: { x: mix(a.x, b.x), ground: mix(a.ground, b.ground), cond: mix(a.cond, b.cond), clear: mix(a.clear, b.clear), need: Math.max(a.need, b.need), surveyed: a.surveyed && b.surveyed } };
+  return { span, t, pt: { known: (f === 1 || a.known) && (f === 0 || b.known), x: mix(a.x, b.x), ground: mix(a.ground, b.ground), cond: mix(a.cond, b.cond), clear: mix(a.clear, b.clear), need: Math.max(a.need, b.need), surveyed: a.surveyed && b.surveyed } };
 }
 
 /** A station typed as "1+234.5" or as plain metres; NaN if it is neither. */

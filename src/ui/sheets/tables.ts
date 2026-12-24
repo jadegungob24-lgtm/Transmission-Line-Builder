@@ -68,7 +68,7 @@ export function conductorRows(profile: Profile, design: LineDesign): string[][] 
   ] : [])));
 }
 
-const tensionText = (w: SagWire) => (w.refBy === 'kg' ? `${w.ref} kg` : w.refBy === 'pct' ? `${w.ref}% of strength` : `H/w ${w.ref} m`);
+const tensionText = (w: SagWire) => (w.refBy === 'N' ? `${w.ref} N` : w.refBy === 'kg' ? `${w.ref} kg` : w.refBy === 'pct' ? `${w.ref}% of strength` : `H/w ${w.ref} m`);
 
 /** The conditions of the sag calculation. */
 export function sagRows(profile: Profile, design: LineDesign): string[][] {
@@ -81,6 +81,7 @@ export function sagRows(profile: Profile, design: LineDesign): string[][] {
     return [
       [`Basic span${by}`, `${d.span} m`],
       ['Conductor tension', `${tensionText(d.cond)} at ${d.refT} °C`],
+      ...(d.cond.core ? [['Experimental STACIR core', `${d.cond.core.coreN} N at ${d.refT} C`]] : []),
       ...(d.gw ? [['OPGW tension', `${tensionText(d.gw)} at ${d.refT} °C`]] : []),
       ['Hot / everyday / cold', `${d.hotT} / ${d.everydayT} / ${d.coldT} °C`],
       ['Wind', d.wind ? `${d.wind} kg/m² at ${d.windT} °C` : 'None'],

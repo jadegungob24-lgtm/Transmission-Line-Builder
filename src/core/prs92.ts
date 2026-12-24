@@ -5,7 +5,9 @@ import proj4 from 'proj4';
 // 500 000 m, with the 7-parameter PRS92 ↔ WGS 84 shift (EPSG:15708). The map and
 // terrain work in WGS 84, so positions are converted through that shift.
 
-const TOWGS84 = '-127.62,-67.24,-47.04,3.068,-4.903,-1.578,-1.06';
+// EPSG:15708 gives coordinate-frame rotations. Proj4js +towgs84 expects
+// position-vector rotations, so negate all three angles (translations and scale stay unchanged).
+export const PRS92_TOWGS84 = '-127.62,-67.24,-47.04,-3.068,4.903,1.578,-1.06';
 
 export interface PtmZone {
   zone: number;
@@ -24,7 +26,7 @@ export const PTM_ZONES: PtmZone[] = [1, 2, 3, 4, 5].map((zone) => ({
 const converters = PTM_ZONES.map((z) =>
   proj4(
     'EPSG:4326',
-    `+proj=tmerc +lat_0=0 +lon_0=${z.centralMeridian} +k=0.99995 +x_0=500000 +y_0=0 +ellps=clrk66 +towgs84=${TOWGS84} +units=m +no_defs`,
+    `+proj=tmerc +lat_0=0 +lon_0=${z.centralMeridian} +k=0.99995 +x_0=500000 +y_0=0 +ellps=clrk66 +towgs84=${PRS92_TOWGS84} +units=m +no_defs`,
   ),
 );
 

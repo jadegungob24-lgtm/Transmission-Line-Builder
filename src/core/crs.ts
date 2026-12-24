@@ -1,5 +1,5 @@
 import proj4 from 'proj4';
-import { PTM_ZONES, ptmZone } from './prs92';
+import { PRS92_TOWGS84, PTM_ZONES, ptmZone } from './prs92';
 
 // Project coordinate reference systems (CRS) for the Structure List, the info panel
 // and the exports. Structures are always stored in WGS 84 (what the map and terrain
@@ -32,7 +32,6 @@ export interface CrsDef {
   proj?: string;
 }
 
-const PRS92_TOWGS84 = '-127.62,-67.24,-47.04,3.068,-4.903,-1.578,-1.06';
 const LUZON_TOWGS84 = '-133,-77,-51,0,0,0,0';
 const ptm = (lon0: number, towgs84: string) =>
   `+proj=tmerc +lat_0=0 +lon_0=${lon0} +k=0.99995 +x_0=500000 +y_0=0 +ellps=clrk66 +towgs84=${towgs84} +units=m +no_defs`;

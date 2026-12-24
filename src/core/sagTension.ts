@@ -1,7 +1,7 @@
 import type { WireConstants } from './lineDesign';
 
 // Sag from tension: how the horizontal tension of a wire changes with temperature and
-// wind, and the catenary constants (H/w) that follow from it. The wire is taken as one
+// wind, and the catenary constants (H/w) that follow from it. The default model uses one
 // elastic material (one modulus and one expansion coefficient) hanging in a level ruling
 // span; its unstressed length is what stays the same from one state to the next.
 // Forces are in kg (kilogram-force), as in the wire tables.
@@ -22,8 +22,19 @@ export interface WireData {
   strength: number;
 }
 /** How the known tension is given: horizontal kg, % of the rated strength, or the constant H/w (m). */
-export type RefBy = 'kg' | 'pct' | 'C';
+// Optional STACIR/AW model. Both reference forces must be for the same
+// span, no-wind temperature and material state, with both layers taut.
+export interface InvarCore {
+  area: number;      // mm^2, core only
+  modulus: number;   // kgf/mm^2
+  expansion: number; // per degree C
+  coreN: number;     // reference horizontal core force in newtons
+}
+export const GRAVITY = 9.80665;
+
+export type RefBy = 'N' | 'kg' | 'pct' | 'C';
 export interface SagWire extends WireData {
+  core?: InvarCore;
   refBy: RefBy;
   ref: number;
 }
@@ -44,7 +55,7 @@ export interface SagDesign {
   creep: number;
 }
 
-export const REF_BY: RefBy[] = ['kg', 'pct', 'C'];
+export const REF_BY: RefBy[] = ['kg', 'N', 'pct', 'C'];
 export const WIRE_FIELDS: { key: keyof Omit<WireData, 'name'>; min: number; max: number }[] = [
   { key: 'area', min: 1, max: 5000 }, { key: 'dia', min: 1, max: 100 }, { key: 'weight', min: 0.01, max: 20 },
   { key: 'modulus', min: 1000, max: 30000 }, { key: 'expansion', min: 1e-6, max: 1e-4 }, { key: 'strength', min: 100, max: 200000 },
@@ -61,6 +72,12 @@ function readWire(d: any): SagWire | null {
   const out: any = { refBy: d.refBy, ref: d.ref };
   for (const { key, min, max } of WIRE_FIELDS) { if (!inside(d[key], min, max)) return null; out[key] = d[key]; }
   if (typeof d.name === 'string' && d.name.trim()) out.name = d.name.trim().slice(0, 40);
+  if (d.core !== undefined) {
+    const c = d.core;
+    if (!c) return null;
+    out.core = { area: c.area, modulus: c.modulus, expansion: c.expansion, coreN: c.coreN };
+    if (!validCore(out)) return null;
+  }
   return out;
 }
 /** A saved sag design; null unless it is complete, as a half-filled one cannot be worked out. */
@@ -69,7 +86,9 @@ export function readSagDesign(d: any): SagDesign | null {
   if (!cond) return null;
   const out: any = { cond };
   for (const { key, min, max } of CASE_FIELDS) { if (!inside(d[key], min, max)) return null; out[key] = d[key]; }
+  if (cond.core && !validInvarCases(out)) return null;
   const gw = readWire(d.gw);
+  if (gw?.core) return null;
   if (gw) out.gw = gw;
   return out;
 }
@@ -116,9 +135,53 @@ export interface SagResult {
   C: number;
   /** Sag of the level span (m), in the plane of the wire. */
   sag: number;
+  coreOnly?: boolean;
 }
 
-export const refTension = (w: SagWire) => (w.refBy === 'kg' ? w.ref : w.refBy === 'pct' ? (w.ref / 100) * w.strength : w.ref * w.weight);
+export const refTension = (w: SagWire) => (w.refBy === 'N' ? w.ref / GRAVITY : w.refBy === 'kg' ? w.ref : w.refBy === 'pct' ? (w.ref / 100) * w.strength : w.ref * w.weight);
+
+export function validCore(w: SagWire): boolean {
+  const c = w.core;
+  return !!c && inside(c.area, 1, w.area) && c.area < w.area &&
+    inside(c.modulus, 1000, 30000) && c.area * c.modulus < w.area * w.modulus &&
+    inside(c.expansion, 1e-6, 1e-4) && c.expansion < w.expansion &&
+    Number.isFinite(c.coreN) && c.coreN > 0 && c.coreN < (w.refBy === 'N' ? w.ref : refTension(w) * GRAVITY);
+}
+
+export function validInvarCases(d: SagDesign): boolean {
+  return d.creep === 0 && [d.refT, d.hotT, d.everydayT, d.coldT, d.windT].every(t => inside(t, 15, 230));
+}
+
+/** Parallel elastic layers at common extension. The aluminium cannot carry
+ * compression. The larger of the composite and core-only forces therefore
+ * governs. The knee follows from equilibrium at each span and load.
+ * Use changes in mean axial force, scaling the initial horizontal core
+ * fraction by the reference mean tension. No stress-strain curve fitting.
+ */
+function invarState(wire: SagWire, S: number, H1: number, dt: number, w: number) {
+  const c = wire.core!;
+  const initial = hang(H1, wire.weight, S);
+  const core0 = initial.mean * (c.coreN / GRAVITY / H1);
+  const residual = (H: number) => {
+    const now = hang(H, w, S);
+    const strain = now.length / initial.length - 1;
+    const composite = initial.mean + wire.modulus * wire.area * (strain - wire.expansion * dt);
+    const core = core0 + c.modulus * c.area * (strain - c.expansion * dt);
+    return { delta: now.mean - Math.max(composite, core), coreOnly: core >= composite, core };
+  };
+  // Stay on the shallow catenary branch used for line design.
+  let lo = w * S / 4;
+  let hi = wire.strength * 10;
+  if (!(lo < hi && residual(lo).delta <= 0 && residual(hi).delta >= 0)) return null;
+  for (let i = 0; i < 64; i++) {
+    const mid = (lo + hi) / 2;
+    if (residual(mid).delta < 0) lo = mid;
+    else hi = mid;
+  }
+  const H = (lo + hi) / 2;
+  const { coreOnly, core } = residual(H);
+  return core > 0 ? { H, coreOnly } : null;
+}
 
 /** The four cases of one wire in a ruling span `S`; null if the numbers describe no real wire. */
 export function sagTable(d: SagDesign, wire: SagWire, S = d.span): SagResult[] | null {
@@ -127,14 +190,19 @@ export function sagTable(d: SagDesign, wire: SagWire, S = d.span): SagResult[] |
   const cases: [SagCase, number, number, number][] = [
     ['hot', d.hotT, d.creep, 0], ['everyday', d.everydayT, d.creep, 0], ['cold', d.coldT, 0, 0], ['wind', d.windT, 0, d.wind],
   ];
-  return cases.map(([at, temp, extra, wind]) => {
+  if (wire.core && (!validCore(wire) || !validInvarCases(d))) return null;
+  const results: SagResult[] = [];
+  for (const [at, temp, extra, wind] of cases) {
     const w = loadOf(wire, wind);
-    const H = changeState(wire, S, H1, d.refT, temp + extra, wind);
+    const state = wire.core && invarState(wire, S, H1, temp - d.refT, w);
+    if (state === null) return null;
+    const H = state?.H ?? changeState(wire, S, H1, d.refT, temp + extra, wind);
     const C = H / w;
     const sag = C * (Math.cosh(S / (2 * C)) - 1);
     const max = H + w * sag;
-    return { at, temp, H, max, pct: (max / wire.strength) * 100, C, sag };
-  });
+    results.push({ at, temp, H, max, pct: (max / wire.strength) * 100, C, sag, ...(state && { coreOnly: state.coreOnly }) });
+  }
+  return results;
 }
 
 /** The line's catenary constants from the tensions, for a ruling span `S`. */

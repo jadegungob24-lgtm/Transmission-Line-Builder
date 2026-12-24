@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { currentTree } from '../../core/explorerTree';
 import { MAX_FOLDER_NAME } from '../../core/explorer';
 import { useStore } from '../../core/store';
+import { withBusy } from '../busy';
 import { Modal } from '../Modal';
 import { canDrop, countWords, deletePlan, nodesOf, setOpen, useExplorerUi } from './actions';
 
@@ -21,7 +22,10 @@ function DeleteDialog({ keys }: { keys: string[] }) {
   const [plan] = useState(() => deletePlan(nodes));
   const folder = nodes.length === 1 && nodes[0].kind === 'folder' ? nodes[0] : null;
   const s = useStore.getState();
-  const all = () => { s.removeObjects(plan.objects, plan.folders); close(); };
+  const all = () => {
+    close();
+    void withBusy(`Deleting ${countWords(plan.objects)}`, () => s.removeObjects(plan.objects, plan.folders), plan.objects.length > 200);
+  };
   const only = () => { s.choose(null); s.removeFolder(folder!.key.slice(2)); close(); };
   const more = folder ? plan.objects.length > 0 || plan.folders.length > 1 : false;
   const inner = plan.folders.length - (folder ? 1 : 0);

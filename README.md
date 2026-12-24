@@ -86,7 +86,11 @@ src/
   map/controller.ts         tools: build / connect / auto-route / move / bulldoze, ghosts, validation
   core/terrain.ts           ground elevation read from the terrain tiles, whatever the camera shows
   core/elevations.ts        fills in structures whose elevation is missing (after undo, import)
-  ui/Ribbon.tsx             the tool tabs: Project, Build, Stringing, Access roads, Measure, View, Export
+  ui/Ribbon.tsx             the tool tabs (in the title bar) and the named tools under them
+  ui/Tooltip.tsx            one tooltip for every title, with its shortcut key
+  ui/Toast.tsx, busy.ts     "Deleted ... Undo" messages, and what a long task is doing
+  ui/Shortcuts.tsx          the list of keys (press ?), also shown in Help
+  ui/PropSection.tsx        the parts of the Properties panel that fold away
   ui/Shell.tsx              title bar, left panel (Project Explorer, lines, layers) and status bar
   ui/explorer/              Project Explorer: tree, search, menu, folders, show / hide
   ui/Side.tsx               side panel frame: heading, hide button, draggable edge (width is remembered)

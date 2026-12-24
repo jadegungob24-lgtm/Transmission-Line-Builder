@@ -21,6 +21,8 @@ import { backupJson, clearMap, restoreJson } from './actions';
 import { COLD_NEEDS_CONDUCTOR, constantWarnings } from './constantWarnings';
 import { setLayout, showMap, Theme, useLayout } from './layout';
 import { Modal } from './Modal';
+import { PropSection } from './PropSection';
+import { ShortcutList } from './Shortcuts';
 import { flyToBounds, openKmlImport } from './ImportDialog';
 import { elevText, readNum, StructureDetails } from './StructureDetails';
 
@@ -82,21 +84,27 @@ export function InfoPanel() {
           />
         )}
         <Row k="Circuits" v={def.role === 'line' ? `${def.circuits}` : `${m.circuits.length} line bays`} />
+        {def.capacityMW && <Row k="Capacity" v={`${def.capacityMW} MW`} />}
+        {def.loadMW && <Row k="Load" v={`${def.loadMW} MW`} />}
+        <PropSection id="size" title="Size and wires">
         {def.role === 'line' ? <StructureDetails key={`${st.id}-details`} st={st} /> : <Row k="Height" v={`${structureHeight(st).toFixed(1)} m`} />}
         <InsulatorRow st={st} />
         {def.role !== 'line' && <Row k="Ground elevation" v={elevText(st)} />}
+        {def.areaHa != null && def.footprint && (
+          <Row k="Land area" v={`${def.areaHa.toFixed(1)} ha (${def.footprint[0]} × ${def.footprint[1]} m)`} />
+        )}
+        </PropSection>
+        <PropSection id="spans" title="Direction and spans" hold={moving}>
         <Row k="Heading" v={`${st.rotation.toFixed(0)}°${st.manualRot ? ' (manual)' : ''}`} />
         <Row k="Connections" v={`${nb.length}`} />
         <SpanRows st={st} />
         {ang != null && <Row k="Line angle" v={<span className={remark ? 'bad' : ''}>{ang.toFixed(1)}°</span>} />}
         {remark && <Row k="Remarks" v={<span className="bad">⚠ {remark}</span>} />}
         {def.role === 'line' && <LoadRows st={st} />}
-        {def.capacityMW && <Row k="Capacity" v={`${def.capacityMW} MW`} />}
-        {def.loadMW && <Row k="Load" v={`${def.loadMW} MW`} />}
-        {def.areaHa != null && def.footprint && (
-          <Row k="Land area" v={`${def.areaHa.toFixed(1)} ha (${def.footprint[0]} × ${def.footprint[1]} m)`} />
-        )}
-        <Coordinates key={st.id} id={st.id} lng={st.lng} lat={st.lat} editable={!moving} />
+        </PropSection>
+        <PropSection id="place" title="Position" hold={moving}>
+          <Coordinates key={st.id} id={st.id} lng={st.lng} lat={st.lat} editable={!moving} />
+        </PropSection>
         <div className="info-actions">
           <button onClick={() => runtime.ctrl?.rotate(-15)}>⟲ 15°</button>
           <button onClick={() => runtime.ctrl?.rotate(15)}>⟳ 15°</button>
@@ -190,11 +198,18 @@ function SpanInfo({ id }: { id: string }) {
       </div>
       <Row k="Status" v={net.energizedSpans.has(sp.id) ? <span className="ok">● Energised</span> : <span className="muted">○ De-energised</span>} />
       <Row k="From → to" v={`${DEF_BY_ID[A.defId].short} → ${DEF_BY_ID[B.defId].short}`} />
+      {isFinite(data.clearance) && (
+        <Row k="Min. ground clearance" v={<span className={data.clearance < minClear ? 'bad' : 'ok'}>{data.clearance.toFixed(1)} m</span>} />
+      )}
+      {isFinite(data.clearance) && data.clearance < minClear && <p className="bad small">Below the {minClear} m clearance target. Use taller structures or shorten the span.</p>}
+      <PropSection id="length" title="Length and sag">
       <Row k="Span length" v={`${data.length.toFixed(2)} m`} />
       <Row k="Bearing" v={`${bearingDeg(A, B).toFixed(0)}°`} />
       <Row k="Elevation difference" v={`${(B.elev - A.elev).toFixed(1)} m`} />
       <Row k="Mid-span sag" v={`${data.lay.sag.toFixed(1)} m`} />
       <Row k="Conductor length" v={`${data.wl.toFixed(1)} m`} />
+      </PropSection>
+      <PropSection id="wires" title="Conductors">
       <Row k="Circuits" v={`${data.lay.circuits} × 3-phase`} />
       <Row k="Conductor" v={V.conductor} />
       {data.hints.C != null && <SpanConstant key={`${sp.id}-C`} sp={sp} field="C" label="Conductor constant" hint={data.hints.C} />}
@@ -202,10 +217,7 @@ function SpanInfo({ id }: { id: string }) {
       <HotColdConstants key={`${sp.id}-hc`} sp={sp} hints={data.hints} everyday={data.everyday} />
       <Row k="Wires in span" v={`${nPhase} phase + ${nGW} OPGW/GW`} />
       <Row k="ROW corridor" v={`±${V.rowHalfWidthM} m from CL (${V.rowHalfWidthM * 2} m total)`} />
-      {isFinite(data.clearance) && (
-        <Row k="Min. ground clearance" v={<span className={data.clearance < minClear ? 'bad' : 'ok'}>{data.clearance.toFixed(1)} m</span>} />
-      )}
-      {isFinite(data.clearance) && data.clearance < minClear && <p className="bad small">Below the {minClear} m clearance target. Use taller structures or shorten the span.</p>}
+      </PropSection>
       <div className="info-actions">
         <button onClick={() => useStore.getState().set({ profileOf: { kind: 'span', id: sp.id } })} title="Ground profile, conductor sag and clearance along the whole line">
           Plan and profile
@@ -895,26 +907,8 @@ export function Welcome({ onClose }: { onClose: () => void }) {
     <Modal label="Transmission Line Builder" className="welcome" onClose={onClose}>
         <h2>Transmission Line Builder</h2>
         <p>Build electrical transmission lines across a 3D Philippines. Place towers on real terrain, string sagging three-phase conductors between them, and connect power plants to substations to energise the grid.</p>
-        <div className="keys">
-          <div className="keys-head">Camera</div>
-          <div className="keys-head">Building</div>
-          <div><kbd>Left-drag</kbd> pan · <kbd>Right-drag</kbd> zoom</div>
-          <div><kbd>Left-click</kbd> place / select</div>
-          <div><kbd>Middle-drag</kbd> / <kbd>Ctrl</kbd>/<kbd>Shift</kbd>+drag rotate &amp; tilt</div>
-          <div><kbd>Right-click</kbd> / <kbd>Esc</kbd> cancel / end line</div>
-          <div><kbd>Wheel</kbd> zoom to cursor · <kbd>Esc</kbd> leave fly-in view</div>
-          <div><kbd>T</kbd> / <kbd>Shift+T</kbd> rotate structure</div>
-          <div><kbd>W A S D</kbd> / arrows pan · <kbd>Q E</kbd> orbit</div>
-          <div><kbd>V M X</kbd> select · move · bulldoze</div>
-          <div><kbd>Shift</kbd>+arrows rotate &amp; tilt · <kbd>+ −</kbd> zoom</div>
-          <div><kbd>C</kbd> string · <kbd>K</kbd> unstring · <kbd>[ ]</kbd> voltage · <kbd>G</kbd> roads</div>
-          <div><kbd>R</kbd> reset view · <kbd>N</kbd> north · <kbd>U</kbd> untilt</div>
-          <div><kbd>F1–F4</kbd> towers · poles · substations · plants</div>
-          <div><kbd>1 2 3</kbd> top / isometric / ground view</div>
-          <div><kbd>Delete</kbd> demolish selection · <kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd> undo / redo</div>
-          <div><kbd>/</kbd> or <kbd>Ctrl+F</kbd> search places</div>
-          <div><kbd>Double-click</kbd> a tower / span: fly in &amp; orbit</div>
-        </div>
+        <ShortcutList />
+        <p className="small muted">Press <kbd>?</kbd> at any time for the list of keys alone.</p>
         <p className="small muted">Tip: start with a Power Plant, then pick a tower and click across the land. Each click adds a tower and strings conductors from the previous one. Finish by clicking a Substation.</p>
         <div className="info-actions">
           <button className="primary" onClick={onClose}>{hasNetwork ? 'Continue my network' : 'Start with an empty map'}</button>

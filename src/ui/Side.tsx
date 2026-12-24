@@ -1,5 +1,6 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { clampSide, setLayout, useLayout } from './layout';
+import { moveTime } from './motion';
 
 // A side panel: a heading with a hide button, a scrolling body, and an edge to drag
 // (or arrow keys) to change its width. Hidden, it leaves a slim bar that brings it back.
@@ -12,7 +13,19 @@ export function Side({ side, title, children }: { side: 'left' | 'right'; title:
   const out = side === 'left' ? 1 : -1; // the way the edge moves to widen the panel
   const show = (v: boolean) => setLayout({ [side]: v });
 
-  if (!open) {
+  // Hidden: it slides away first and gives up its place after, so the map is resized once.
+  // Shown: it takes its place at once and slides in. Not when the app opens.
+  const [there, setThere] = useState(open);
+  const [slid, setSlid] = useState(false);
+  useEffect(() => {
+    if (open === there) return;
+    setSlid(true);
+    if (open) return setThere(true);
+    const t = window.setTimeout(() => setThere(false), moveTime(200));
+    return () => window.clearTimeout(t);
+  }, [open, there]);
+
+  if (!there) {
     return (
       <button className={`side-rail ${side}-rail`} onClick={() => show(true)} title={`Show ${title}`} aria-label={`Show ${title}`} aria-expanded={false}>
         <span aria-hidden>{side === 'left' ? '▸' : '◂'}</span>
@@ -39,7 +52,7 @@ export function Side({ side, title, children }: { side: 'left' | 'right'; title:
   };
 
   return (
-    <aside ref={box} className={side} aria-label={title} style={width ? ({ '--side-w': `${width}px` } as React.CSSProperties) : undefined}>
+    <aside ref={box} className={`${side}${!open ? ' going' : slid ? ' coming' : ''}`} aria-label={title} style={width ? ({ '--side-w': `${width}px` } as React.CSSProperties) : undefined}>
       <div className="side-head">
         <b>{title}</b>
         <button className="side-hide" onClick={() => show(false)} title={`Hide ${title}`} aria-label={`Hide ${title}`}>{side === 'left' ? '◂' : '▸'}</button>

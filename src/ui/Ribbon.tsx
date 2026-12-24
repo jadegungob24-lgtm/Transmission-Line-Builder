@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Category, defSupports, STRUCTURE_DEFS, StructureDef } from '../catalog/structures';
 import { VOLTAGES, VoltageId } from '../catalog/voltages';
@@ -16,7 +16,8 @@ import { isStringingActive, startStringingTool, STRINGING_TOOLS } from './string
 import { StructureListDialog } from './StructureListDialog';
 import { openSurveyImport } from './SurveyImport';
 
-// The ribbon: every tool, grouped by task. One tab is shown at a time.
+// The tools, grouped by task: the tabs are in the title bar, and one tab's tools are shown
+// below it, each with its name.
 
 const TABS: { id: RibbonTab; label: string }[] = [
   { id: 'project', label: 'Project' },
@@ -30,8 +31,11 @@ const TABS: { id: RibbonTab; label: string }[] = [
 
 const VOLT_ORDER: VoltageId[] = ['v13', 'v34', 'v69', 'v115', 'v138', 'v230', 'v350', 'v500'];
 
-export function Ribbon() {
+export function RibbonTabs() {
   const tab = useLayout((s) => s.tab);
+  const tools = useLayout((s) => s.tools);
+  /** When a click brought the tools back, so its double-click does not hide them again. */
+  const shownAt = useRef(0);
   const step = (e: React.KeyboardEvent) => {
     const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
     if (!d) return;
@@ -42,16 +46,48 @@ export function Ribbon() {
     document.getElementById(`rtab-${TABS[i].id}`)?.focus();
   };
   return (
-    <>
-      <div className="rtabs" role="tablist" aria-label="Tools" onKeyDown={step}>
+      <div className="rtabs" role="tablist" aria-label="Tools" onKeyDown={step}
+        onDoubleClick={(e) => { if ((e.target as Element).closest('.rtab') && e.timeStamp - shownAt.current > 600) setLayout({ tools: !tools }); }}>
         {TABS.map((t) => (
           <button
             key={t.id} id={`rtab-${t.id}`} role="tab" aria-selected={tab === t.id} aria-controls="ribbon" tabIndex={tab === t.id ? 0 : -1}
-            className={`rtab ${tab === t.id ? 'on' : ''}`} onClick={() => setLayout({ tab: t.id })}
+            className={`rtab ${tab === t.id ? 'on' : ''}`} title={tools ? 'Double-click to hide the tools' : 'Click to show the tools'}
+            onClick={(e) => { if (!tools) shownAt.current = e.timeStamp; setLayout({ tab: t.id, tools: true }); }}
           >{t.label}</button>
         ))}
       </div>
-      <div className="ribbon" id="ribbon" role="tabpanel" aria-labelledby={`rtab-${tab}`}>
+  );
+}
+
+export function Ribbon() {
+  const tab = useLayout((s) => s.tab);
+  const tools = useLayout((s) => s.tools);
+  const row = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState({ left: false, right: false });
+  // on a small window the row is longer than the window: a button at that end moves it along
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const see = () => {
+      const next = { left: el.scrollLeft > 2, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 2 };
+      setMore((m) => (m.left === next.left && m.right === next.right ? m : next));
+    };
+    const wheel = (e: WheelEvent) => { if (!e.deltaX && el.scrollWidth > el.clientWidth) { el.scrollLeft += e.deltaY; e.preventDefault(); } };
+    el.scrollLeft = 0;
+    see();
+    const ro = new ResizeObserver(see);
+    ro.observe(el);
+    for (const c of el.children) ro.observe(c);
+    el.addEventListener('scroll', see);
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => { ro.disconnect(); el.removeEventListener('scroll', see); el.removeEventListener('wheel', wheel); };
+  }, [tab, tools]);
+  const along = (d: number) => row.current?.scrollBy({ left: d * row.current.clientWidth * 0.7, behavior: 'smooth' });
+  if (!tools) return null;
+  return (
+    <div className="ribbon-row">
+      {more.left && <button className="ribbon-more left-end" tabIndex={-1} aria-hidden title="More tools" onClick={() => along(-1)}>◂</button>}
+      <div ref={row} className="ribbon" id="ribbon" role="tabpanel" aria-labelledby={`rtab-${tab}`}>
         {tab === 'project' && <ProjectTab />}
         {tab === 'build' && <BuildTab />}
         {tab === 'stringing' && <StringingTab />}
@@ -60,7 +96,8 @@ export function Ribbon() {
         {tab === 'view' && <ViewTab />}
         {tab === 'export' && <ExportTab />}
       </div>
-    </>
+      {more.right && <button className="ribbon-more right-end" tabIndex={-1} aria-hidden title="More tools" onClick={() => along(1)}>▸</button>}
+    </div>
   );
 }
 
@@ -86,8 +123,8 @@ function Tool({ icon, label, on, danger, title, disabled, onClick }: {
   );
 }
 
-function Check({ label, v, on }: { label: string; v: boolean; on: (v: boolean) => void }) {
-  return <label className="rcheck"><input type="checkbox" checked={v} onChange={(e) => on(e.target.checked)} /> {label}</label>;
+function Check({ label, v, on, onHide }: { label: string; v: boolean; on?: (v: boolean) => void; onHide?: () => void }) {
+  return <label className="rcheck"><input type="checkbox" checked={v} onChange={(e) => (on ? on(e.target.checked) : onHide?.())} /> {label}</label>;
 }
 
 /** Something that opens below its button, outside the ribbon's scroll area. */
@@ -157,13 +194,17 @@ const SHORT: Record<string, string> = {
 function DefTool({ d }: { d: StructureDef }) {
   const on = useStore((s) => s.tool === 'build' && s.buildDefId === d.id);
   const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
+  const wait = useRef(0);
+  const hide = () => { window.clearTimeout(wait.current); setTip(null); };
+  useEffect(() => () => window.clearTimeout(wait.current), []);
   const show = (e: React.SyntheticEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
-    setTip({ x: r.left, y: r.bottom + 22 });
+    hide();
+    wait.current = window.setTimeout(() => setTip({ x: r.left, y: r.bottom + 7 }), 350);
   };
   return (
-    <span className="rtool-wrap" onMouseEnter={show} onMouseLeave={() => setTip(null)} onFocus={show} onBlur={() => setTip(null)}>
-      <Tool icon={<StructureIcon icon={d.icon} />} label={SHORT[d.id] ?? d.short} on={on} onClick={() => { setTip(null); pickDef(d); }} />
+    <span className="rtool-wrap" onMouseEnter={show} onMouseLeave={hide} onFocus={(e) => { if (e.target.matches(':focus-visible')) show(e); }} onBlur={hide}>
+      <Tool icon={<StructureIcon icon={d.icon} />} label={SHORT[d.id] ?? d.short} on={on} onClick={() => { hide(); pickDef(d); }} />
       {tip && <Tip d={d} at={tip} />}
     </span>
   );
@@ -176,7 +217,7 @@ function DefMenu({ cat, label, icon }: { cat: Category; label: string; icon: str
   const m = useDrop();
   return (
     <>
-      <button ref={m.btn} data-cat={cat} className={`rtool menu${active ? ' on' : ''}`} aria-haspopup="menu" aria-expanded={!!m.at} onClick={m.toggle}>
+      <button ref={m.btn} data-cat={cat} className={`rtool menu${active ? ' on' : ''}`} aria-haspopup="menu" aria-expanded={!!m.at} title={active ? active.name : `Choose from ${defs.length} types`} onClick={m.toggle}>
         <span className="rtool-icon"><StructureIcon icon={active?.icon ?? icon} /></span>
         <span className="rtool-name">{active?.short ?? label} ▾</span>
       </button>
@@ -235,7 +276,7 @@ function ProjectTab() {
       </Group>
       <Group label="App">
         <Tool icon={<ToolIcon name="settings" />} label="Settings" onClick={() => setLayout({ settings: true })} />
-        <Tool icon={<ToolIcon name="help" />} label="Help" title="Keyboard and mouse controls" onClick={() => useStore.getState().set({ showWelcome: true })} />
+        <Tool icon={<ToolIcon name="help" />} label="Help" title="How to start, with every keyboard and mouse control" onClick={() => useStore.getState().set({ showWelcome: true })} />
       </Group>
       <p className="rnote">This project saves itself in this browser. A backup file has everything in it, drawings and ruler lines too: keep a copy elsewhere, or open it on another computer with Restore.</p>
     </>
@@ -385,10 +426,11 @@ function ViewTab() {
         </div>
       </Group>
       <Group label="Panels">
-        <div className="rchecks">
+        <div className="rchecks two">
           <Check label="Left panel" v={left} on={(v) => setLayout({ left: v })} />
           <Check label="Properties" v={right} on={(v) => setLayout({ right: v })} />
           <Check label="Bottom panel" v={dock} on={(v) => setLayout({ dock: v, full: null })} />
+          <Check label="Tools row" v onHide={() => { setLayout({ tools: false }); document.getElementById('rtab-view')?.focus(); }} />
         </div>
       </Group>
       <Group label="Theme">
@@ -414,7 +456,7 @@ function ExportTab() {
         <Tool icon={<ToolIcon name="cad" />} label={busy === 'dwg' ? 'Exporting…' : 'AutoCAD'} disabled={none || !!busy} title="Structures, lines and ROW corridors in PRS92 / PTM (.dwg)" onClick={() => go('dwg')} />
       </Group>
       <Group label="Structure list">
-        <Tool icon={<ToolIcon name="table" />} label={busy === 'list' ? 'Exporting…' : 'Structure list (Excel)'} disabled={noLine || !!busy} title="Stations, spans, angles, coordinates and hardware of every line (.xlsx)" onClick={() => go('list')} />
+        <Tool icon={<ToolIcon name="list" />} label={busy === 'list' ? 'Exporting…' : 'Structure list (Excel)'} disabled={noLine || !!busy} title="Stations, spans, angles, coordinates and hardware of every line (.xlsx)" onClick={() => go('list')} />
         <Tool icon={<ToolIcon name="props" />} label="List details" disabled={noLine} title="Enter extensions, soil class, remarks and hardware for the structure list" onClick={() => setDetails(true)} />
       </Group>
       <Group label="Coordinate system">
@@ -441,7 +483,7 @@ export function CrsSelect({ value, onChange }: { value: CrsId; onChange?: () => 
 
 /** F1–F4: jump to a structure group (towers, poles, substations, plants). */
 export function openCategory(i: number) {
-  setLayout({ tab: 'build' });
+  setLayout({ tab: 'build', tools: true });
   window.setTimeout(() => {
     const cat = ['tower', 'pole', 'substation', 'other'][i];
     const b = document.querySelector<HTMLButtonElement>(cat === 'tower' ? '[data-cat=tower] button' : `button[data-cat=${cat}]`);

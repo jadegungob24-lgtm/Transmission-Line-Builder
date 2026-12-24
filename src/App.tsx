@@ -21,6 +21,9 @@ import { focusSearch } from './ui/Search';
 import { openCategory, Ribbon } from './ui/Ribbon';
 import { LeftPanel, StatusBar, TitleBar } from './ui/Shell';
 import { Side } from './ui/Side';
+import { Shortcuts } from './ui/Shortcuts';
+import { Toast } from './ui/Toast';
+import { Tooltips } from './ui/Tooltip';
 import { ViewTabs } from './ui/ViewTabs';
 
 // Keys that move the camera while held down (checked every frame).
@@ -34,6 +37,7 @@ export default function App() {
   const left = useLayout((s) => s.left);
   const right = useLayout((s) => s.right);
   const full = useLayout((s) => s.full);
+  const shortcuts = useLayout((s) => s.shortcuts);
   const showWelcome = useStore((s) => s.showWelcome);
   const set = useStore((s) => s.set);
 
@@ -125,6 +129,7 @@ export default function App() {
         case 'g': s.setTool(s.tool === 'road' ? 'select' : 'road'); break;
         case 'n': if (map && !covered) northUp(map); break;
         case 'u': if (map && !covered) resetTilt(map); break;
+        case '?': e.preventDefault(); setLayout({ shortcuts: true }); break;
         case '/': e.preventDefault(); focusSearch(); break;
         case '1': setView('top'); break;
         case '2': setView('iso'); break;
@@ -197,6 +202,7 @@ export default function App() {
             <RoadPanel />
             <RoadLegend />
           </div>
+          <Toast />
           <Dock />
         </main>
         <Side side="right" title="Properties"><HiddenNote /><InfoPanel /></Side>
@@ -206,8 +212,10 @@ export default function App() {
       <ExplorerDialogs />
       <SurveyImportHost />
       {settings && <Settings onClose={() => setLayout({ settings: false })} />}
+      {shortcuts && <Shortcuts />}
       <OtherTab />
       {showWelcome && <Welcome onClose={() => set({ showWelcome: false })} />}
+      <Tooltips />
     </div>
   );
 }

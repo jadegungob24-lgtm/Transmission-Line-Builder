@@ -1,28 +1,29 @@
 // Small line-art silhouettes for the construction menu (original drawings).
+// Widths are in screen pixels (class "ico", workspace.css), so every icon has the same weight at any size.
 
-const S = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+const S = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.25, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
 
 function Lattice({ arms, gw2, heavy, banded }: { arms: 'dc' | 'sc'; gw2?: boolean; heavy?: boolean; banded?: boolean }) {
   const w = heavy ? 9 : 7;
   return (
     <g {...S}>
       <path d={`M${24 - w} 44 L22 18 M${24 + w} 44 L26 18 M22 18 L22 6 M26 18 L26 6`} />
-      <path d={`M${24 - w + 1} 40 L${24 + w - 1} 32 M${24 + w - 1} 40 L${24 - w + 1} 32 M${24 - w + 2.5} 30 L${24 + w - 2.5} 22 M${24 + w - 2.5} 30 L${24 - w + 2.5} 22`} strokeWidth={1} />
+      <path d={`M${24 - w + 1} 40 L${24 + w - 1} 32 M${24 + w - 1} 40 L${24 - w + 1} 32 M${24 - w + 2.5} 30 L${24 + w - 2.5} 22 M${24 + w - 2.5} 30 L${24 - w + 2.5} 22`} strokeWidth={0.8} />
       {arms === 'dc' ? (
         <path d="M22 20 L12 20 M26 20 L36 20 M22 14 L10 14 M26 14 L38 14 M22 8 L12 8 M26 8 L36 8" />
       ) : (
         <path d="M22 20 L12 20 M26 15 L36 15 M22 10 L12 10" />
       )}
-      {heavy && <path d="M12 20 L12 23 M36 20 L36 23 M10 14 L10 17 M38 14 L38 17 M12 8 L12 11 M36 8 L36 11" strokeWidth={2.4} />}
+      {heavy && <path d="M12 20 L12 23 M36 20 L36 23 M10 14 L10 17 M38 14 L38 17 M12 8 L12 11 M36 8 L36 11" strokeWidth={1.7} />}
       {gw2 ? <path d="M22 6 L16 3 M26 6 L32 3" /> : <path d="M22 6 L24 2 L26 6" />}
-      {banded && <path d="M18 34 L30 34 M20 26 L28 26" stroke="#ff5a4a" strokeWidth={2.2} />}
+      {banded && <path d="M18 34 L30 34 M20 26 L28 26" stroke="#ff5a4a" strokeWidth={1.5} />}
     </g>
   );
 }
 
 /** Conductors pulling away on one side only: what sets a dead-end apart from an angle tower. */
 function Tension({ y }: { y: number[] }) {
-  return <path {...S} strokeWidth={1.3} d={y.map((v) => `M${v === 14 ? 38 : 36} ${v} L47 ${v + 5}`).join(' ')} />;
+  return <path {...S} strokeWidth={1} d={y.map((v) => `M${v === 14 ? 38 : 36} ${v} L47 ${v + 5}`).join(' ')} />;
 }
 
 export function StructureIcon({ icon }: { icon: string }) {
@@ -35,7 +36,7 @@ export function StructureIcon({ icon }: { icon: string }) {
     case 'scdeadend': body = <g><Lattice arms="sc" heavy /><Tension y={[12]} /></g>; break;
     case 'crossing': body = <Lattice arms="dc" gw2 heavy banded />; break;
     case 'diving':
-      body = <g {...S}><path d="M4 8 C10 22 12 26 16 27 M44 8 C38 22 36 26 32 27" strokeWidth={1} strokeDasharray="2 2" /><path d="M2 12 L46 12" stroke="#ff5a4a" strokeWidth={1.4} /><path d="M8 44 L8 25 M24 44 L24 25 M40 44 L40 25 M6 25 L42 25 M6 28 L42 28" /><path d="M8 25 L8 20 M40 25 L40 20" /><path d="M14 28 L14 31 M19 28 L19 31 M29 28 L29 31 M34 28 L34 31" strokeWidth={1.2} /><path d="M2 44 L46 44" strokeDasharray="3 3" /></g>;
+      body = <g {...S}><path d="M4 8 C10 22 12 26 16 27 M44 8 C38 22 36 26 32 27" strokeWidth={0.8} strokeDasharray="2 2" /><path d="M2 12 L46 12" stroke="#ff5a4a" strokeWidth={1.25} /><path d="M8 44 L8 25 M24 44 L24 25 M40 44 L40 25 M6 25 L42 25 M6 28 L42 28" /><path d="M8 25 L8 20 M40 25 L40 20" /><path d="M14 28 L14 31 M19 28 L19 31 M29 28 L29 31 M34 28 L34 31" strokeWidth={1} /><path d="M2 44 L46 44" strokeDasharray="3 3" /></g>;
       break;
     case 'pole':
       body = <g {...S}><path d="M24 44 L24 4 M24 12 L16 14 M24 20 L32 22 M24 28 L16 30" /><circle cx="16" cy="14" r="1.4" /><circle cx="32" cy="22" r="1.4" /><circle cx="16" cy="30" r="1.4" /></g>;
@@ -50,7 +51,7 @@ export function StructureIcon({ icon }: { icon: string }) {
       body = <g {...S}><path d="M4 42 L44 42" /><path d="M8 42 L8 14 M20 42 L20 14 M8 14 L20 14 M28 42 L28 14 M40 42 L40 14 M28 14 L40 14" /><rect x="11" y="30" width="7" height="9" /><rect x="30" y="30" width="7" height="9" /><path d="M6 22 L42 22" strokeDasharray="2 2" /></g>;
       break;
     case 'plant':
-      body = <g {...S}><path d="M4 42 L44 42" /><path d="M8 42 L8 22 L30 22 L30 42" /><path d="M34 42 L35 6 L39 6 L40 42" /><path d="M35 14 L39 14" stroke="#ff5a4a" strokeWidth={2} /><path d="M37 4 C 39 1, 43 2, 44 0" strokeWidth={1} /></g>;
+      body = <g {...S}><path d="M4 42 L44 42" /><path d="M8 42 L8 22 L30 22 L30 42" /><path d="M34 42 L35 6 L39 6 L40 42" /><path d="M35 14 L39 14" stroke="#ff5a4a" strokeWidth={1.5} /><path d="M37 4 C 39 1, 43 2, 44 0" strokeWidth={0.8} /></g>;
       break;
     case 'solar':
       body = <g {...S}><path d="M4 42 L44 42" /><path d="M6 34 L20 26 L28 30 L14 38 Z M22 38 L36 30 L44 34 L30 42" /><circle cx="36" cy="10" r="5" /><path d="M36 1 L36 3 M45 10 L43 10 M42 4 L41 5" /></g>;
@@ -64,7 +65,7 @@ export function StructureIcon({ icon }: { icon: string }) {
     default:
       body = <g {...S}><circle cx="24" cy="24" r="12" /></g>;
   }
-  return <svg viewBox="0 0 48 48" width="100%" height="100%">{body}</svg>;
+  return <svg className="ico" viewBox="0 0 48 48" width="100%" height="100%">{body}</svg>;
 }
 
 export function ToolIcon({ name }: { name: string }) {
@@ -99,8 +100,9 @@ export function ToolIcon({ name }: { name: string }) {
     redo: <path d="M32 10 L41 19 L32 28 M41 19 H19 A10 10 0 0 0 19 39 H30" />,
     layers: <path d="M24 7 L43 17 L24 27 L5 17 Z M5 25 L24 35 L43 25 M5 32 L24 42 L43 32" />,
     props: <path d="M6 12 H28 M36 12 H42 M32 7 V17 M6 24 H12 M20 24 H42 M16 19 V29 M6 36 H26 M34 36 H42 M30 31 V41" />,
+    list: <path d="M8 12 H12 M18 12 H41 M8 24 H12 M18 24 H41 M8 36 H12 M18 36 H41" />,
     check: <path d="M7 25 L18 36 L41 12" />,
     north: <path d="M24 4 L32 40 L24 33 L16 40 Z" />,
   };
-  return <svg viewBox="0 0 48 48" width="100%" height="100%"><g {...S} strokeWidth={2.4}>{p[name]}</g></svg>;
+  return <svg className="ico" viewBox="0 0 48 48" width="100%" height="100%"><g {...S}>{p[name]}</g></svg>;
 }

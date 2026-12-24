@@ -61,7 +61,8 @@ void main() {
   } else {
     col *= 0.8;
   }
-  vec3 hi = uSel > 1.5 ? vec3(1.0, 0.25, 0.2) : vec3(1.0, 0.95, 0.35);
+  // 1 = under the pointer, 2 = about to be removed, 3 = selected
+  vec3 hi = uSel > 2.5 ? vec3(0.95, 0.65, 0.99) : uSel > 1.5 ? vec3(1.0, 0.25, 0.2) : vec3(1.0, 0.95, 0.35);
   col = mix(col, hi, min(uSel, 1.0) * 0.7);
   gl_FragColor = vec4(col, uFade);
 }`;

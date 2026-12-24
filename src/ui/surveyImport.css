@@ -1,42 +1,42 @@
 /* Survey import window */
 .modal.survey-import { width: min(760px, calc(100vw - 24px)); display: flex; flex-direction: column; overflow: hidden; }
 .svi-body { flex: 1; min-height: 0; overflow: auto; }
-.survey-import .imp-grid { margin: 4px 0 8px; font-size: 12.5px; }
+.survey-import .imp-grid { margin: 4px 0 8px; font-size: var(--fs-s); }
 .survey-import .imp-grid.svi-one { grid-template-columns: 1fr; }
 .survey-import .imp-grid > select { width: 100%; }
 .svi-file { overflow-wrap: anywhere; font-weight: 600; }
-.svi-title { margin: 4px 0; font-size: 15px; font-weight: 600; }
+.svi-title { margin: 4px 0; font-size: var(--fs-m); font-weight: 600; }
 .svi-warn { color: var(--warn-text); }
 .svi-links { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
-.svi-links .link { font-size: 12px; }
+.svi-links .link { font-size: var(--fs-s); }
 .survey-import .svi-remove { color: var(--bad); }
 
-.svi-cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px 12px; font-size: 12px; }
+.svi-cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px 12px; font-size: var(--fs-s); }
 .svi-cols label { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .svi-cols label > span { overflow-wrap: anywhere; }
 .svi-cols select, .svi-name input {
-  background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 3px; padding: 4px 6px; font: inherit; min-width: 0; max-width: 100%;
+  background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: var(--r); padding: 4px 6px; font: inherit; min-width: 0; max-width: 100%;
 }
 .survey-import select:focus-visible, .svi-name input:focus-visible, .svi-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .survey-import select[aria-invalid='true'], .svi-name input[aria-invalid='true'] { border-color: var(--bad); background: var(--bad-bg); }
 
 .svi-scroll { overflow: auto; max-height: 240px; border: 1px solid var(--line); }
 /* separate borders: collapsed ones scroll away from under the sticky heading */
-.svi-scroll table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
+.svi-scroll table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: var(--fs-s); font-variant-numeric: tabular-nums; }
 .svi-scroll th, .svi-scroll td { padding: 4px 8px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--hair); }
 .svi-scroll th { background: var(--head); color: var(--muted); font-weight: 600; }
 .svi-scroll thead th { position: sticky; top: 0; z-index: 1; vertical-align: top; }
-.svi-scroll thead th > span { display: block; font-size: 11px; }
+.svi-scroll thead th > span { display: block; font-size: var(--fs-xs); }
 .svi-scroll thead th.on { color: var(--accent); }
 .svi-scroll td { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .svi-scroll td.r { text-align: right; }
 
-.svi-codes { margin: 6px 0; font-size: 12.5px; }
+.svi-codes { margin: 6px 0; font-size: var(--fs-s); }
 .svi-codes summary { cursor: pointer; color: var(--accent); }
 .svi-codes .svi-cols { margin-top: 6px; max-height: 220px; overflow: auto; padding: 2px; }
-.svi-names, .svi-bad { margin: 8px 0; padding: 4px 10px 8px; border: 1px solid var(--line); border-radius: 6px; }
+.svi-names, .svi-bad { margin: 8px 0; padding: 4px 10px 8px; border: 1px solid var(--line); border-radius: var(--r); }
 .svi-list { max-height: 200px; overflow: auto; }
-.svi-name { display: grid; grid-template-columns: 120px minmax(0, 180px) 1fr; gap: 8px; align-items: center; padding: 2px; font-size: 12px; }
+.svi-name { display: grid; grid-template-columns: 120px minmax(0, 180px) 1fr; gap: 8px; align-items: center; padding: 2px; font-size: var(--fs-s); }
 .survey-import ul { margin: 4px 0; padding-left: 18px; overflow-wrap: anywhere; }
 .survey-import > .info-actions { flex: none; }
 .survey-import button:disabled { opacity: 0.45; cursor: default; }

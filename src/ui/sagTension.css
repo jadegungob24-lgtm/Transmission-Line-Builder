@@ -1,6 +1,6 @@
 /* Sag from tension window; the rest comes from lineSettings.css. */
 .sag-tension .ls-fields select {
-  width: 100%; min-width: 0; font: inherit; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 3px; padding: 3px 6px;
+  width: 100%; min-width: 0; font: inherit; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: var(--r); padding: 3px 6px;
 }
 .sag-tension .ls-fields select:focus { outline: none; border-color: var(--accent); }
 .sag-tension .ls-fields input { width: 100%; }

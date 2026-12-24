@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { currentTree, TreeNode, walkTree } from '../../core/explorerTree';
 import { useStore } from '../../core/store';
 import { openKmlImport } from '../ImportDialog';
+import { moveTime } from '../motion';
 import {
   ask, canDelete, canDrop, canMove, canRename, choose, isOpen, maxName, newFolder, nodesOf, outermost, ownName, parentsOf, rename, renameProblem, setOpen,
   shownOf, toggleShown, useExplorerUi, zoomTo,
@@ -55,6 +56,10 @@ export function Explorer() {
   }, [tree, open, found]); // eslint-disable-line react-hooks/exhaustive-deps
   const picked = useMemo(() => new Set(chosen.map((n) => n.key)), [chosen]);
   const sel = chosen.length === 1 ? chosen[0].key : null;
+  /** While a folder opens or closes: the folder whose rows fade in, or the rows fading out. */
+  const [fade, setFade] = useState<{ under: string | null; gone: { n: TreeNode; depth: number; y: number }[] } | null>(null);
+  const folding = useRef(0);
+  useEffect(() => () => window.clearTimeout(folding.current), []);
   /** Every click adds or takes out, for touch screens and for picking many. */
   const [several, setSeveral] = useState(false);
   /** Where a Shift+click range starts. */
@@ -109,6 +114,16 @@ export function Explorer() {
 
   // ---------------------------------------------------------------- rows
   const fold = (n: TreeNode, on = !isOn(n)) => {
+    // the rows below slide; the ones of this folder fade in or out
+    const i = shown.findIndex((r) => r.n.key === n.key);
+    let end = i + 1;
+    while (end < shown.length && shown[end].depth > shown[i].depth) end++;
+    const ms = moveTime(180);
+    if (ms) {
+      window.clearTimeout(folding.current);
+      setFade(on ? { under: n.key, gone: [] } : { under: null, gone: i < 0 ? [] : shown.slice(i + 1, end).map((r, j) => ({ ...r, y: (first + i + 1 + j) * ROW })) });
+      folding.current = window.setTimeout(() => setFade(null), ms);
+    }
     if (found.has(n.key)) { const f = new Set(found); f.delete(n.key); setFound(f); }
     setOpen([n.key], on);
   };
@@ -251,7 +266,7 @@ export function Explorer() {
         <div className="xt-rows" style={{ height: rows.length * ROW }}>
           {shown.map(({ n, depth }, i) => (
             <TreeRow
-              key={n.key} n={n} depth={depth} y={(first + i) * ROW} open={isOn(n)} selected={picked.has(n.key)} cursor={cursor === n.key} word={word} now={now === n}
+              key={n.key} n={n} depth={depth} y={(first + i) * ROW} open={isOn(n)} selected={picked.has(n.key)} cursor={cursor === n.key} word={word} now={now === n} fresh={!!fade?.under && parentsOf(n).includes(fade.under)}
               drop={drop === n.key} renaming={renaming === n.key}
               onFold={() => fold(n)}
               several={several} onPick={(e) => click(n, e)}
@@ -262,6 +277,9 @@ export function Explorer() {
               onOver={(e) => over(e, n)} onDrop={(e) => onDrop(e, n)}
               onDone={() => { useExplorerUi.setState({ renaming: null }); box.current?.focus(); }}
             />
+          ))}
+          {fade?.gone.map(({ n, depth, y }) => (
+            <div key={`gone-${n.key}`} className="xt-row gone" aria-hidden style={{ top: y, height: ROW, paddingLeft: 2 + depth * 13 }}><span className="xt-fold" /><TreeIcon name={n.file ? 'folder' : n.kind} color={n.color} /><span className="xt-name">{n.name}</span></div>
           ))}
         </div>
       </div>
@@ -291,8 +309,8 @@ const rowId = (key: string) => `xt-${key}`;
 const EYE = { all: 'eye', some: 'eyeSome', none: 'eyeOff' } as const;
 const EYE_TITLE = { all: 'Hide on the map', some: 'Some of it is hidden: show all', none: 'Show on the map' };
 
-function TreeRow({ n, depth, y, open, selected, cursor, word, now, drop, renaming, several, onFold, onPick, onMenu, onEye, onDrag, onDragEnd, onOver, onDrop, onDone }: {
-  n: TreeNode; depth: number; y: number; open: boolean; selected: boolean; cursor: boolean; word: string; now: boolean; drop: boolean; renaming: boolean;
+function TreeRow({ n, depth, y, open, selected, cursor, word, now, fresh, drop, renaming, several, onFold, onPick, onMenu, onEye, onDrag, onDragEnd, onOver, onDrop, onDone }: {
+  n: TreeNode; depth: number; y: number; open: boolean; selected: boolean; cursor: boolean; word: string; now: boolean; fresh: boolean; drop: boolean; renaming: boolean;
   onFold: () => void; onPick: (e: React.MouseEvent) => void; onMenu: (at: { x: number; y: number }) => void; onEye: () => void; onDrag: () => number; several: boolean; onDragEnd: () => void;
   onOver: (e: React.DragEvent) => void; onDrop: (e: React.DragEvent) => void; onDone: () => void;
 }) {
@@ -302,8 +320,8 @@ function TreeRow({ n, depth, y, open, selected, cursor, word, now, drop, renamin
   return (
     <div
       id={rowId(n.key)} role="treeitem" aria-level={depth + 1} aria-selected={selected} aria-expanded={n.children ? open : undefined} aria-label={`${n.name}${vis === 'none' ? ', hidden' : vis === 'some' ? ', partly hidden' : ''}`}
-      className={`xt-row${selected ? ' on' : ''}${cursor ? ' cursor' : ''}${drop ? ' drop' : ''}${vis === 'none' ? ' off' : ''}`}
-      style={{ top: y, height: ROW, paddingLeft: 2 + depth * 13 }}
+      className={`xt-row${selected ? ' on' : ''}${cursor ? ' cursor' : ''}${drop ? ' drop' : ''}${vis === 'none' ? ' off' : ''}${depth ? '' : ' top'}${fresh ? ' fresh' : ''}`}
+      style={{ top: y, height: ROW, paddingLeft: 2 + depth * 13, '--deep': `${depth * 13}px` } as React.CSSProperties}
       title={n.info ? `${n.name} · ${n.info}` : n.name}
       draggable={canMove(n) && !renaming}
       onClick={onPick} onDoubleClick={(e) => { if (!several && !e.ctrlKey && !e.metaKey && !e.shiftKey) zoomTo([n]); }}

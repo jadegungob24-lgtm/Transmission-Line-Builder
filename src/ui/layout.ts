@@ -27,6 +27,10 @@ interface Layout {
   leftW: number | null;
   rightW: number | null;
   settings: boolean;
+  /** The list of keyboard shortcuts is open. */
+  shortcuts: boolean;
+  /** The row of tools under the title bar is showing. */
+  tools: boolean;
 }
 
 const KEY = 'phgrid.layout.v1';
@@ -46,11 +50,12 @@ function load(): Layout {
   const wide = !isNarrow();
   const base: Layout = {
     theme: 'dark', tab: 'build', left: wide, right: wide, dock: false,
-    dockTab: 'schedule', mapView: 'plan', full: null, dockH: 250, leftW: null, rightW: null, settings: false,
+    dockTab: 'schedule', mapView: 'plan', full: null, dockH: 250, leftW: null, rightW: null, settings: false, shortcuts: false, tools: true,
   };
   try {
     const d = JSON.parse(localStorage.getItem(KEY) ?? '{}');
     if (['system', 'light', 'dark'].includes(d.theme)) base.theme = d.theme;
+    if (d.tools === false) base.tools = false;
     if (Number.isFinite(d.dockH)) base.dockH = clampDock(d.dockH);
     for (const k of ['leftW', 'rightW'] as const) if (Number.isFinite(d[k])) base[k] = Math.round(Math.max(SIDE_MIN, Math.min(520, d[k])));
   } catch {
@@ -73,8 +78,8 @@ prefersDark.addEventListener('change', applyTheme);
 useLayout.subscribe((s, p) => {
   if (s.theme !== p.theme) applyTheme();
   try {
-    const { theme, dockH, leftW, rightW } = s;
-    localStorage.setItem(KEY, JSON.stringify(isNarrow() ? { ...JSON.parse(localStorage.getItem(KEY) ?? '{}'), theme } : { theme, dockH, leftW, rightW }));
+    const { theme, dockH, leftW, rightW, tools } = s;
+    localStorage.setItem(KEY, JSON.stringify(isNarrow() ? { ...JSON.parse(localStorage.getItem(KEY) ?? '{}'), theme, tools } : { theme, dockH, leftW, rightW, tools }));
   } catch {
     /* storage blocked: the layout just isn't remembered */
   }

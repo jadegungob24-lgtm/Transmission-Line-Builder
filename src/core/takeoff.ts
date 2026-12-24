@@ -178,8 +178,8 @@ export function typeForAngle(angle: number | null, towers: TowerType[]): TowerTy
   return towers.filter((t) => t.over != null && (angle > t.over || t.over === 0)).sort((a, b) => b.over! - a.over!)[0] ?? null;
 }
 
-/** Round up, without a full step for the last digit of a division. */
-const roundUp = (v: number) => Math.ceil(v - 1e-9);
+/** Round up, without a full step for what a span of exactly so many metres is off by in its last digits (under a hundredth of a millimetre). */
+const roundUp = (v: number) => Math.ceil(v - 1e-6);
 
 // ------------------------------------------------------------------ the line
 

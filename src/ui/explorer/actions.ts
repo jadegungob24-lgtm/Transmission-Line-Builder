@@ -38,7 +38,7 @@ export function parentsOf(n: TreeNode): string[] {
 }
 
 type Box = [number, number, number, number];
-function boundsOf(nodes: TreeNode[]): Box | null {
+export function boundsOf(nodes: TreeNode[]): Box | null {
   const all = nodes.flatMap((n) => { const b = nodeBounds(n, useStore.getState()); return b ? [b] : []; });
   if (!all.length) return null;
   return all.reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
@@ -51,19 +51,8 @@ export function zoomTo(nodes: TreeNode[]) {
   runtime.nav?.interrupt();
   flyToBounds(runtime.map, ...b);
 }
-/** Select an object from the list. The map only moves when the object is out of view. */
-export function choose(n: TreeNode) {
-  useStore.getState().choose(n.key);
-  const map = runtime.map;
-  if (!map || useLayout.getState().full || n.kind === 'folder' || n.kind === 'group' || n.kind === 'drawing') return;
-  const b = boundsOf([n]);
-  if (!b) return;
-  const v = map.getBounds();
-  const seen = b[0] <= v.getEast() && b[2] >= v.getWest() && b[1] <= v.getNorth() && b[3] >= v.getSouth();
-  if (seen) return;
-  runtime.nav?.interrupt();
-  map.easeTo({ center: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], duration: 900 });
-}
+/** Select an object from the list. The map stays where it is: a double-click or "Zoom to" goes there. */
+export const choose = (n: TreeNode) => useStore.getState().choose(n.key);
 
 export type Shown = 'all' | 'some' | 'none';
 export const shownOf = (nodes: TreeNode[]): Shown | null => {

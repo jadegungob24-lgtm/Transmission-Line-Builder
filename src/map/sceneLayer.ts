@@ -307,6 +307,24 @@ export class SceneLayer implements CustomLayerInterface {
     return out;
   }
 
+  /** The same for the middle of each span in view, at its lowest conductor. */
+  spanMiddles(): { id: string; x: number; y: number }[] {
+    const out: { id: string; x: number; y: number }[] = [];
+    if (!this.map) return out;
+    const { clientWidth: W, clientHeight: H } = this.map.getCanvas();
+    const v = new THREE.Vector3();
+    for (const [id, w] of this.wires) {
+      const P = this.structs.get(w.span.a);
+      const Q = this.structs.get(w.span.b);
+      if (!w.mesh.visible || !P || !Q) continue;
+      v.lerpVectors(P.mesh.position, Q.mesh.position, 0.5);
+      if (w.layout.lowest) v.z = w.mesh.position.z + wireHeightAt(w.layout.lowest, 0.5) * w.mesh.scale.z;
+      const p = this.project(v);
+      if (p && p.x > -40 && p.y > -40 && p.x < W + 40 && p.y < H + 40) out.push({ id, x: p.x, y: p.y });
+    }
+    return out;
+  }
+
   /**
    * Screen positions (CSS px) of the point a fraction `t` along the span between two
    * structures: on the line's centre at the height of its lowest conductor, and on the

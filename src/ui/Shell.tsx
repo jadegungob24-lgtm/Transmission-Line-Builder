@@ -5,7 +5,6 @@ import { useTerrain } from '../core/elevations';
 import { redo, undo, useHud, useStore } from '../core/store';
 import { hasElev } from '../core/terrain';
 import { runtime } from '../map/runtime';
-import { Explorer } from './explorer/Explorer';
 import { Icon } from './Icons';
 import { isDark, openPanel, setLayout, useLayout } from './layout';
 import { Row, RowOverlapWarning, RowTriggerInput, Toggle } from './Panels';
@@ -13,9 +12,8 @@ import { AccountButton, useOnlineStatus } from './Account';
 import { ProjectMenu } from './Projects';
 import { RibbonTabs } from './Ribbon';
 import { Search } from './Search';
-import { Side } from './Side';
 
-// The fixed parts of the workspace: title bar, left panel and status bar.
+// The fixed parts of the workspace: title bar and status bar; and the sections under the Project Explorer.
 
 export function TitleBar() {
   const hist = useStore((s) => s.history);
@@ -59,12 +57,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-export function LeftPanel() {
-  const project = useStore((s) => s.projectId);
-  return <Side side="left" title="Project Explorer"><Explorer key={project} /><div className="side-foot"><LeftSections /></div></Side>;
-}
-
-function LeftSections() {
+export function LeftSections() {
   const net = useStore((s) => s.network);
   const env = useStore((s) => s.env);
   const setEnv = useStore((s) => s.setEnv);

@@ -4,7 +4,7 @@ import { VOLTAGES, VoltageId } from '../catalog/voltages';
 import { keyOf } from '../core/explorer';
 import { bearingDeg, distanceM, enuOffset, inPhilippines, LL, offsetLL } from '../core/geo';
 import { loadTerrain, sampleTerrain } from '../core/terrain';
-import { checkLink, structureTag, useHud, useStore } from '../core/store';
+import { checkLink, structureTag, useHud, selectedKeys, useStore } from '../core/store';
 import type { Span, Structure } from '../core/types';
 import { neighbours } from '../network/connectivity';
 import { pointRowProblem } from '../network/rowOverlap';
@@ -45,7 +45,7 @@ export class Controller {
     const move = () => {};
     const up = (e: MouseEvent) => {
       if (e.button === 2 && this.rightDown) {
-        if (Math.hypot(e.clientX - this.rightDown.x, e.clientY - this.rightDown.y) < 5) this.cancel();
+        if (Math.hypot(e.clientX - this.rightDown.x, e.clientY - this.rightDown.y) < 5) this.rightClick(e);
         this.rightDown = null;
       }
     };
@@ -114,11 +114,10 @@ export class Controller {
   }
 
   /** Placement validity for a new or moved structure. */
-  private siteProblem(st: Structure, ignore: Set<string> = new Set()): string | null {
+  private siteProblem(st: Structure, ignore: Set<string> = new Set(), structures = useStore.getState().structures): string | null {
     if (!inPhilippines(st.lng, st.lat)) return 'Outside Philippine territory';
     if (st.elev < 0.5) return 'Cannot build on water';
     const r = getModel(st.defId, st.voltage).radius;
-    const { structures } = useStore.getState();
     for (const o of Object.values(structures)) {
       if (o.id === st.id || ignore.has(o.id)) continue;
       const lim = (r + getModel(o.defId, o.voltage).radius) * 0.75;
@@ -134,17 +133,17 @@ export class Controller {
    * only the tower centre counts. Spans of the structures it connects to (`links`)
    * don't count, since that is the line it belongs to.
    */
-  private rowProblem(st: LL & { id?: string }, links: { other: Structure; voltage: VoltageId }[], extraSkip: string[] = []): string | null {
-    const { structures, spans, env } = useStore.getState();
+  private rowProblem(st: LL & { id?: string }, links: { other: Structure; voltage: VoltageId }[], extraSkip: string[] = [], structures = useStore.getState().structures): string | null {
+    const { spans, env } = useStore.getState();
     const skip = new Set<string>([...(st.id ? [st.id] : []), ...links.map((l) => l.other.id), ...extraSkip]);
     return pointRowProblem(st, skip, spans, structures, env.rowMinCenterM);
   }
 
   /** Validity of an existing structure at a new position (site + its spans' lengths and ROW). */
-  private moveProblem(moved: Structure): string | null {
-    const prob = this.siteProblem(moved);
+  private moveProblem(moved: Structure, structures = useStore.getState().structures): string | null {
+    const prob = this.siteProblem(moved, undefined, structures);
     if (prob) return prob;
-    const { structures, spans } = useStore.getState();
+    const { spans } = useStore.getState();
     const links: { other: Structure; voltage: VoltageId }[] = [];
     for (const nb of neighbours(moved.id, spans)) {
       const other = structures[nb.other];
@@ -155,7 +154,40 @@ export class Controller {
       if (d > max) return `Span too long: ${d.toFixed(0)} m (max ${max.toFixed(0)} m)`;
       links.push({ other, voltage: nb.span.voltage });
     }
-    return this.rowProblem(moved, links);
+    return this.rowProblem(moved, links, [], structures);
+  }
+
+  /**
+   * Check new positions for several structures together, each against where the others end up.
+   * Nothing is changed and the camera stays: the ground is read from the terrain tiles.
+   */
+  async checkMoves(to: Record<string, LL>): Promise<{ patches: Record<string, Partial<Structure>>; problems: Record<string, string> }> {
+    const problems: Record<string, string> = {};
+    for (const [id, p] of Object.entries(to)) if (!inPhilippines(p.lng, p.lat)) problems[id] = 'Outside Philippine territory';
+    const ids = Object.keys(to).filter((id) => !problems[id]);
+    await loadTerrain(ids.map((id) => to[id]));
+    const patches: Record<string, Partial<Structure>> = {};
+    const next = { ...useStore.getState().structures };
+    for (const id of ids) {
+      if (!next[id]) { problems[id] = 'Structure no longer exists'; continue; }
+      const elev = sampleTerrain(to[id]);
+      if (elev == null) { problems[id] = 'The ground elevation there could not be read. Check the internet connection'; continue; }
+      patches[id] = { lng: to[id].lng, lat: to[id].lat, elev };
+      next[id] = { ...next[id], ...patches[id] };
+    }
+    // taking one back can bring it too close to another that moved: look again until nothing changes
+    for (let again = true; again;) {
+      again = false;
+      for (const id of Object.keys(patches)) {
+        const why = this.moveProblem(next[id], next);
+        if (!why) continue;
+        problems[id] = why;
+        delete patches[id];
+        next[id] = useStore.getState().structures[id];
+        again = true;
+      }
+    }
+    return { patches, problems };
   }
 
   /**
@@ -526,9 +558,11 @@ export class Controller {
     switch (s.tool) {
       case 'select': {
         const ev = e.originalEvent as MouseEvent;
+        const other = hit ? null : this.otherAt(e.point);
         if ((ev.ctrlKey || ev.metaKey) && hit?.kind === 'structure') s.toggleMulti(hit.id);
+        else if ((ev.ctrlKey || ev.metaKey) && (hit || other)) s.toggleKey(hit ? keyOf('c', hit.id) : other!);
         else if (ev.ctrlKey || ev.metaKey) break; // Ctrl+click on empty ground keeps the selection
-        else s.choose(hit ? keyOf(hit.kind === 'structure' ? 's' : 'c', hit.id) : this.otherAt(e.point));
+        else s.choose(hit ? keyOf(hit.kind === 'structure' ? 's' : 'c', hit.id) : other);
         break;
       }
       case 'bulldoze':
@@ -610,7 +644,19 @@ export class Controller {
     this.refresh();
   };
 
-  /** Right-click / Escape: step back out of the current action. */
+  /** Right-click: the menu of what is there, or a step back out of the tool in use. */
+  private rightClick(e: MouseEvent) {
+    const s = useStore.getState();
+    if (s.tool !== 'select' || s.movingId || s.chainFrom || !runtime.menu) return this.cancel();
+    const r = this.map.getCanvasContainer().getBoundingClientRect();
+    const px = { x: e.clientX - r.left, y: e.clientY - r.top };
+    const hit = this.live(this.layer.pick(px.x, px.y, true, false));
+    const key = hit ? keyOf(hit.kind === 'structure' ? 's' : 'c', hit.id) : this.otherAt(px);
+    if (key && !selectedKeys(s).includes(key)) s.choose(key);
+    runtime.menu({ x: e.clientX, y: e.clientY }, key, this.map.unproject([px.x, px.y]));
+  }
+
+  /** Right-click with a tool / Escape: step back out of the current action. */
   cancel() {
     // ruler / draw: finish or clear what is in progress first
     if (runtime.draw?.cancel()) return;

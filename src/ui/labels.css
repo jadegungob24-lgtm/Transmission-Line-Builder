@@ -1,0 +1,50 @@
+/* labels of structures and spans on the map (the plain look is .tower-label in styles.css) */
+.tower-labels .tower-label { font-size: var(--lab-size, 12px); color: var(--lab-ink, #fff); }
+.tower-labels .tower-label > span { white-space: pre; display: block; text-align: center; }
+.tower-labels .tower-label.many > span { line-height: 1.25; }
+.tower-labels .tower-label.span { font-weight: 600; font-variant-numeric: tabular-nums; }
+.tower-labels .tower-label.on { color: var(--glow-text); }
+.tower-labels.dark-ink .tower-label:not(.on) { text-shadow: 0 0 2px #fff, 0 0 3px #fff, 0 1px 2px rgba(255, 255, 255, 0.9), 1px 0 2px rgba(255, 255, 255, 0.9), -1px 0 2px rgba(255, 255, 255, 0.9); }
+.tower-labels[data-back='none'] .tower-label, .tower-labels[data-back='box'] .tower-label { text-shadow: none !important; }
+.tower-labels[data-back='box'] .tower-label > span { background: rgba(10, 16, 24, 0.88); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: var(--r); padding: 1px 6px; }
+.tower-labels.dark-ink[data-back='box'] .tower-label:not(.on) > span { background: rgba(255, 255, 255, 0.92); border-color: rgba(0, 0, 0, 0.3); }
+.tower-labels[data-back='box'] .tower-label.on > span { border-color: var(--glow); }
+/* the line back to its structure, from a label put away from it */
+.tower-label > i { position: absolute; left: 50%; top: 50%; height: 1px; transform-origin: 0 0; background: #fff; box-shadow: 0 0 2px #000; opacity: 0.85; }
+/* placing by hand */
+.tower-labels.placing .tower-label { pointer-events: auto; cursor: move; touch-action: none; user-select: none; }
+.tower-labels.placing .tower-label > span { outline: 1px dashed currentColor; outline-offset: 2px; border-radius: var(--r-s); }
+.tower-labels.placing .tower-label:focus-visible { outline: none; }
+.tower-labels.placing .tower-label:focus-visible > span { outline: 2px solid var(--glow); }
+.pp-label.placing { cursor: move; touch-action: none; }
+.pp-label.placing .pp-grab { stroke: var(--muted); stroke-dasharray: 3 2; }
+.pp-label.placing:focus { outline: none; }
+.pp-label.placing:focus-visible .pp-grab { stroke: var(--text); stroke-dasharray: none; stroke-width: 2; }
+
+/* the Labels window: beside the work, which stays in use */
+.lab-win { position: fixed; z-index: 15; width: 330px; max-width: calc(100vw - 16px); display: flex; flex-direction: column; background: var(--bg); box-shadow: var(--shadow); }
+.lab-win:focus { outline: none; }
+.lab-head { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 12px; background: var(--head); border-bottom: 1px solid var(--line); cursor: move; touch-action: none; user-select: none; }
+.lab-head b { flex: 1; font-size: var(--fs); }
+.lab-body { overflow: auto; padding: 4px 12px 10px; }
+.lab-body fieldset { border: 0; border-top: 1px solid var(--hair); margin: 0; padding: 8px 0 10px; min-width: 0; }
+.lab-body fieldset:first-child { border-top: 0; }
+.lab-body legend { float: left; width: 100%; padding: 0; margin: 0 0 6px; font-weight: 600; }
+.lab-body legend + * { clear: both; }
+.lab-two { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 10px; }
+.lab-two + .lab-two { margin-top: 7px; padding-top: 7px; border-top: 1px dotted var(--hair); }
+.lab-body label.lab-tick { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.lab-tick input { margin: 0; flex: none; }
+.lab-row { display: grid; grid-template-columns: 116px 1fr 46px; align-items: center; gap: 8px; min-height: 27px; }
+.lab-row > output { text-align: right; font-variant-numeric: tabular-nums; }
+.lab-row input[type='range'] { width: 100%; margin: 0; }
+.lab-row select { grid-column: 2 / 4; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: var(--r); padding: 4px; }
+.lab-ink { grid-column: 2 / 4; display: flex; align-items: center; gap: 8px; }
+.lab-ink input[type='color'] { flex: none; width: 34px; height: 24px; padding: 1px; border: 1px solid var(--line); border-radius: var(--r); background: var(--field); }
+.lab-body p { margin: 5px 0 0; font-size: var(--fs-s); line-height: 1.4; }
+.lab-hand { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.lab-key { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; font-size: var(--fs-s); }
+.lab-key li { display: flex; align-items: center; gap: 9px; }
+.lab-key svg { flex: none; width: 24px; height: 16px; }
+.lab-key svg.icon { height: 20px; }
+.lab-foot { display: flex; justify-content: space-between; padding: 8px 12px; border-top: 1px solid var(--line); }

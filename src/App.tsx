@@ -6,27 +6,33 @@ import { northUp, resetTilt, resetView } from './map/navigation';
 import { runtime } from './map/runtime';
 import { setView } from './map/views';
 import { NavWidget } from './ui/NavWidget';
-import { Dock } from './ui/Dock';
+import { Dock, FullView, RunChecks } from './ui/Dock';
+import { DragLayer } from './ui/dock/DragLayer';
+import { Floats } from './ui/dock/Floats';
+import { PanelBodies } from './ui/dock/Panels';
 import { setLayout, useLayout } from './ui/layout';
 import { AccountDialogs } from './ui/Account';
 import { OtherTab } from './ui/OtherTab';
 import { ask, nodesOf } from './ui/explorer/actions';
 import { ExplorerDialogs } from './ui/explorer/Dialogs';
-import { HiddenNote } from './ui/explorer/Properties';
-import { Hint, InfoPanel, Rain, Settings, Welcome } from './ui/Panels';
+import { Hint, Rain, Settings, Welcome } from './ui/Panels';
 import { DrawPanel } from './ui/DrawPanel';
 import { RoadLegend, RoadPanel } from './ui/RoadPanel';
 import { ImportDialog } from './ui/ImportDialog';
 import { SurveyImportHost } from './ui/SurveyImport';
 import { focusSearch } from './ui/Search';
 import { openCategory, Ribbon } from './ui/Ribbon';
-import { LeftPanel, StatusBar, TitleBar } from './ui/Shell';
+import { StatusBar, TitleBar } from './ui/Shell';
 import { Side } from './ui/Side';
 import { Clearances } from './ui/Clearances';
 import { Shortcuts } from './ui/Shortcuts';
 import { Toast } from './ui/Toast';
+import { MenuHost, openMenu } from './ui/ContextMenu';
+import { mapItems, objectItems } from './ui/objectMenu';
 import { Tooltips } from './ui/Tooltip';
 import { ViewTabs } from './ui/ViewTabs';
+
+runtime.menu = (at, key, p) => openMenu(at, key ? objectItems(key, 'map') : mapItems(p));
 
 // Keys that move the camera while held down (checked every frame).
 const HELD_KEYS = new Set([
@@ -36,8 +42,7 @@ const HELD_KEYS = new Set([
 
 export default function App() {
   const settings = useLayout((s) => s.settings);
-  const left = useLayout((s) => s.left);
-  const right = useLayout((s) => s.right);
+  const max = useLayout((s) => s.max);
   const full = useLayout((s) => s.full);
   const shortcuts = useLayout((s) => s.shortcuts);
   const clearances = useLayout((s) => s.clearances);
@@ -189,13 +194,14 @@ export default function App() {
   }, []);
 
   return (
-    <div className={`app${left ? '' : ' no-left'}${right ? '' : ' no-right'}`}>
+    <div className={`app${max ? ' max' : ''}`}>
       <TitleBar />
       <Ribbon />
       <ViewTabs />
       <div className="work">
-        <LeftPanel />
+        <Side side="left" />
         <main className="centre">
+          <Dock side="top" />
           <div className={`stage${full ? ' covered' : ''}`}>
             <MapView />
             <Rain />
@@ -206,13 +212,19 @@ export default function App() {
             <RoadLegend />
           </div>
           <Toast />
-          <Dock />
+          <Dock side="bottom" />
+          <FullView />
         </main>
-        <Side side="right" title="Properties"><HiddenNote /><InfoPanel /></Side>
+        <Side side="right" />
+        <Floats />
       </div>
+      <PanelBodies />
+      <RunChecks />
+      <DragLayer />
       <StatusBar />
       <ImportDialog />
       <ExplorerDialogs />
+      <MenuHost />
       <SurveyImportHost />
       {settings && <Settings onClose={() => setLayout({ settings: false })} />}
       {shortcuts && <Shortcuts />}

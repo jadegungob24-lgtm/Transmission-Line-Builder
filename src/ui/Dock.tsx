@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { create } from 'zustand';
 import { DEF_BY_ID } from '../catalog/structures';
 import { fillElevations, retryClearance, useClearanceRefresh, useTerrain } from '../core/elevations';
 import { structureTag, useStore } from '../core/store';
 import { Condition, CONDITION_LABEL, conditionSet, crossingName, gapSource, LAND_USE_LABEL, Zone } from '../core/lineDesign';
 import { hasElev, loadTerrain, pointsBetween, sampleTerrain } from '../core/terrain';
 import type { Selection } from '../core/types';
-import { angleRemark } from '../network/connectivity';
+import { angleRemark, spansAt } from '../network/connectivity';
 import { alongSpan, CrossPoint, findCrossings, nearestOnSpan, SNAP_M, spare } from '../network/crossings';
 import { noteOnSpan, noteTitle, placeNotes } from '../network/lineNotes';
 import { checkLimits, loadSpans, towerTypeOf, withoutWeights } from '../network/loadSpans';
@@ -13,75 +14,96 @@ import { chainage, computeProfile, lineRoute, Low, lowSpan } from '../network/pr
 import { findTowersInRow } from '../network/rowOverlap';
 import { zonesOnSpans } from '../network/zones';
 import { runtime } from '../map/runtime';
-import { clampDock, DockTab, setLayout, showMap, useLayout } from './layout';
-import { ProfilePanel } from './Profile';
-import { QuantitiesPanel } from './Quantities';
-import { SchedulePanel } from './Schedule';
+import { startDrag } from './dock/drag';
+import { MenuButton, PanelTabs, tabMenu } from './dock/Head';
+import { PANEL_NAME } from './dock/model';
+import { Slot } from './dock/Slot';
+import { clampDock, drawnTree, setLayout, showMap, toggleGroup, useLayout } from './layout';
 import type { IconName } from './iconData';
 import { Icon } from './Icons';
 
-// The bottom dock: tower schedule, line quantities, plan and profile, and the design checks. The same
-// panel fills the workspace when it is opened from the view tabs.
+// The panels below and above the drawing (as the app opens: tower schedule, line quantities, plan and
+// profile, and the design checks, below it), the view that fills the workspace when it is opened from
+// the view tabs, and the design checks themselves.
 
-export function Dock() {
-  const { dock, dockTab, dockH, full } = useLayout();
-  const showing = full ?? (dock ? dockTab : null);
-  // a panel stays loaded once opened, so its place and unsaved entries survive a change of view
-  const opened = useRef(new Set<DockTab>());
-  if (showing) opened.current.add(showing);
-  const low = useLowSpans();
-  const checks = useChecks(low);
-  const tabs: { id: DockTab; label: string }[] = [
-    { id: 'schedule', label: 'Tower schedule' },
-    { id: 'quantities', label: 'Quantities' },
-    { id: 'profile', label: 'Plan and profile' },
-    { id: 'checks', label: 'Checks' },
-  ];
+/** The least height of the drawing, and of a panel squeezed by it (px): as in workspace.css. */
+const STAGE_MIN = 90;
+const DOCK_LEAST = 100;
+
+export function Dock({ side }: { side: 'top' | 'bottom' }) {
+  const s = useLayout();
+  const { tabs, on, open } = drawnTree(s).places[side];
+  if (!tabs.length) return null;
+  const key = side === 'top' ? 'topH' : 'dockH';
+  const up = side === 'bottom' ? 1 : -1; // the way the edge moves to make it higher
+  const height = s[key];
+  const front = on ?? tabs[0];
+  // under a view that fills the workspace it waits, out of reach
+  const covered = s.full != null;
+  /** Its height now, and the way to change it: the drawing and the panel opposite keep their room. */
+  const sizer = (grip: Element) => {
+    const box = grip.parentElement!;
+    const other = box.parentElement!.querySelector<HTMLElement>(side === 'top' ? '.bottom-dock' : '.top-dock');
+    const h = other?.offsetHeight ?? 0;
+    // on a low window the two are drawn lower than they are set
+    if (other && !other.classList.contains('shut')) setLayout({ [side === 'top' ? 'dockH' : 'topH']: h });
+    const room = box.parentElement!.offsetHeight - h - STAGE_MIN;
+    return { h0: box.offsetHeight, set: (v: number) => setLayout({ [key]: Math.min(clampDock(v), h ? Math.max(DOCK_LEAST, room) : Infinity) }) };
+  };
   const drag = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
     e.preventDefault();
     const y0 = e.clientY;
-    const h0 = dockH;
-    const move = (ev: PointerEvent) => setLayout({ dockH: clampDock(h0 + y0 - ev.clientY) });
-    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    const { h0, set } = sizer(e.currentTarget);
+    const move = (ev: PointerEvent) => set(h0 + (y0 - ev.clientY) * up);
+    const end = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+    };
     window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
   };
+  const words = `the ${side} panel`;
   return (
-    <section className={`dock${full ? ' full' : dock ? '' : ' shut'}`} style={dock && !full ? { height: dockH } : undefined} aria-label="Schedule, profile and checks">
-      {dock && !full && (
+    <section className={`dock ${side}-dock${open ? '' : ' shut'}${covered ? ' covered' : ''}`} data-group={covered ? undefined : side} style={open ? { height } : undefined} aria-label={side === 'top' ? 'Top panel' : 'Bottom panel'}>
+      {open && (
         <div className="dock-grip" role="separator" aria-orientation="horizontal" aria-label="Resize the panel" tabIndex={0} onPointerDown={drag}
           onKeyDown={(e) => {
             const d = e.key === 'ArrowUp' ? 20 : e.key === 'ArrowDown' ? -20 : 0;
-            if (d) { e.preventDefault(); e.stopPropagation(); setLayout({ dockH: clampDock(dockH + d) }); }
+            if (d) { e.preventDefault(); e.stopPropagation(); const { h0, set } = sizer(e.currentTarget); set(h0 + d * up); }
           }} />
       )}
-      <div className="dock-tabs" hidden={!!full}>
-        <div role="tablist" aria-label="Bottom panel">
-          {tabs.map((t) => {
-            const on = dock && dockTab === t.id;
-            return (
-              <button key={t.id} role="tab" aria-selected={on} className={`dock-tab ${on ? 'on' : ''}`} onClick={() => setLayout({ dock: true, dockTab: t.id })}>
-                {t.label}
-                {t.id === 'checks' && <span className={`count ${checks.length ? 'warn' : ''}`}>{low ? checks.length : '…'}</span>}
-              </button>
-            );
-          })}
+      <div className="dock-tabs" data-head onPointerDown={(e) => { if (!(e.target as Element).closest('button')) startDrag(e, tabs); }} onContextMenu={(e) => { if (!s.narrow) { e.preventDefault(); tabMenu(e, front); } }}>
+        <PanelTabs tabs={tabs} on={open ? on : null} label={side === 'top' ? 'Top panel' : 'Bottom panel'} />
+        <div>
+          <MenuButton id={front} />
+          <button className="dock-shut" onClick={() => toggleGroup(side, !open)} title={open ? 'Hide this panel' : 'Show this panel'} aria-label={`${open ? 'Hide' : 'Show'} ${words}`}><Icon name="chevron" turn={open === (side === 'bottom') ? 'down' : 'up'} /></button>
         </div>
-        <button className="dock-shut" onClick={() => setLayout({ dock: !dock })} title={dock ? 'Hide this panel' : 'Show this panel'} aria-label={dock ? 'Hide the bottom panel' : 'Show the bottom panel'}><Icon name="chevron" turn={dock ? 'down' : 'up'} /></button>
       </div>
-      {tabs.map((t) => opened.current.has(t.id) && (
-        <div key={t.id} className="dock-body" hidden={showing !== t.id}>
-          {t.id === 'schedule' && <SchedulePanel />}
-          {t.id === 'quantities' && <QuantitiesPanel />}
-          {t.id === 'profile' && <ProfilePanel />}
-          {t.id === 'checks' && <ChecksPanel pending={!low} checks={checks} />}
-        </div>
-      ))}
+      {open && <Slot tabs={tabs.filter((id) => id !== s.full)} on={covered ? null : on} tabbed />}
     </section>
   );
 }
 
+/** The panel that fills the workspace as a view. */
+export function FullView() {
+  const full = useLayout((s) => s.full);
+  return full && <section className="dock full" aria-label={PANEL_NAME[full]}><Slot tabs={[full]} on={full} /></section>;
+}
+
 // ------------------------------------------------------------------ checks
+
+/** What the checks found: for the panel, and the number on its tab. */
+export const useCheckList = create<{ checks: CheckItem[]; pending: boolean }>()(() => ({ checks: [], pending: false }));
+/** Runs the checks all the time, whether or not the panel is open. */
+export function RunChecks() {
+  const low = useLowSpans();
+  const checks = useChecks(low);
+  useEffect(() => useCheckList.setState({ checks, pending: !low }), [checks, low]);
+  return null;
+}
 
 interface CheckItem {
   key: string;
@@ -277,9 +299,10 @@ function useChecks(low: Low[] | null): CheckItem[] {
     {
       const done = new Set<string>();
       const seen = new Set<string>();
+      const at = spansAt(spans);
       for (const sp of Object.values(spans)) {
         if (seen.has(sp.id)) continue;
-        const route = lineRoute({ kind: 'span', id: sp.id }, structures, spans);
+        const route = lineRoute({ kind: 'span', id: sp.id }, structures, spans, at);
         if (!route) continue;
         for (const q of Object.values(spans)) { const i = route.indexOf(q.a); if (i >= 0 && (route[i + 1] === q.b || route[i - 1] === q.b)) seen.add(q.id); }
         for (const [i, load] of loadSpans(route, structures, spans).entries()) {
@@ -318,7 +341,8 @@ function useChecks(low: Low[] | null): CheckItem[] {
   }, [structures, spans, crossings, zones, design, net, minM, low, lowNotes, notes, failed, busy]);
 }
 
-function ChecksPanel({ checks, pending }: { checks: CheckItem[]; pending: boolean }) {
+export function ChecksPanel() {
+  const { checks, pending } = useCheckList();
   const empty = useStore((s) => !Object.keys(s.structures).length);
   if (!pending && !checks.length) {
     return <p className="dock-empty">{!empty && <Icon name="done" className="ok" />} {empty ? 'Nothing to check yet. Structures and spans are checked as you build.' : 'No problems found. Elevations, ground clearance, line crossings, line angles and right-of-way are checked as you build.'}</p>;

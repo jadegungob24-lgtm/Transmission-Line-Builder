@@ -5,7 +5,8 @@ import { Icon } from './Icons';
 import { DockTab, MapViewId, setLayout, useLayout } from './layout';
 
 // The view tabs under the ribbon: each one fills the workspace. Plan and 3D are the map;
-// the others are the bottom panels at full size (one copy of each, see Dock.tsx).
+// the others are the bottom panels at full size (one copy of each, see dock/Slot.tsx).
+// The button at the end hides every panel, so the view has the whole work area.
 
 const VIEWS: { id: MapViewId | DockTab; label: string; icon: IconName; title: string }[] = [
   { id: 'plan', label: 'Plan view', icon: 'plan', title: 'The map from straight above' },
@@ -20,6 +21,8 @@ const isMap = (id: MapViewId | DockTab): id is MapViewId => id === 'plan' || id 
 
 export function ViewTabs() {
   const full = useLayout((s) => s.full);
+  const max = useLayout((s) => s.max);
+  const narrow = useLayout((s) => s.narrow);
   const mapView = useLayout((s) => s.mapView);
   const active = full ?? mapView;
   // on a small screen the row scrolls: keep the open tab in sight
@@ -49,6 +52,7 @@ export function ViewTabs() {
         {mark && <i className="vmark" aria-hidden style={mark} />}
       </div>
       {full && <button className="vtabs-with" onClick={() => setLayout({ full: null, dock: true, dockTab: full })} title="Show this below the map instead"><Icon name="splitView" /> Show with map</button>}
+      {!narrow && <button className="vtabs-max" aria-pressed={max} onClick={() => setLayout({ max: !max })} title={max ? 'Bring the panels back' : 'Maximize this view: hide the panels'} aria-label={max ? 'Bring the panels back' : 'Maximize this view'}><Icon name={max ? 'unmaximize' : 'maximize'} /></button>}
     </nav>
   );
 }

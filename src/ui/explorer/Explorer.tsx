@@ -83,14 +83,14 @@ export function Explorer() {
   useEffect(() => { if (renaming) { const n = currentTree().byKey.get(renaming); if (n) reveal(n); } }, [renaming]);
   useLayoutEffect(() => {
     const el = box.current;
-    if (!aim || !el) return;
+    if (!aim || !el || !el.clientHeight) return; // folded away: when it shows again
     const i = rows.findIndex((r) => r.n.key === aim);
     if (i < 0) return;
     const y = i * ROW;
     if (y < el.scrollTop) el.scrollTop = Math.max(0, y - ROW);
     else if (y + ROW > el.scrollTop + el.clientHeight) el.scrollTop = y + 2 * ROW - el.clientHeight;
     setAim(null);
-  }, [aim, rows]);
+  }, [aim, rows, view.h]);
   useLayoutEffect(() => {
     const el = box.current!;
     const see = () => setView({ top: el.scrollTop, h: el.clientHeight });

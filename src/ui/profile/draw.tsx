@@ -2,12 +2,16 @@ import { useId } from 'react';
 import { DEF_BY_ID, structureHeight } from '../../catalog/structures';
 import { VOLTAGES } from '../../catalog/voltages';
 import { CrsId, projectSt } from '../../core/crs';
+import { keyOf } from '../../core/explorer';
+import { Box, boxAround, boxAt, sidesOf } from '../../core/labels';
 import { Condition, CONDITION_LABEL } from '../../core/lineDesign';
 import { hasElev } from '../../core/terrain';
 import type { Structure } from '../../core/types';
+import { SELECTED, SELECTED_EDGE } from '../../map/selected';
 import type { CrossPoint } from '../../network/crossings';
 import type { LineNote, LineNotes, PlacedNote } from '../../network/lineNotes';
 import { chainage, Profile, ProfileSpan } from '../../network/profile';
+import { Glow, IconMark, LabelText, Movable, ProfileLabels, Ring } from './labels';
 import { noteRects, NoteMarks, topsOf } from './notes';
 
 // The drawing parts of a line profile, used by the panel on screen (units: pixels) and
@@ -130,6 +134,9 @@ export function Grid({ f, km }: { f: Frame; km: boolean }) {
 
 export interface PlacedCrossing extends CrossPoint { x: number }
 
+/** A click on a structure; Ctrl adds it to the selection. */
+export type OnStation = (id: string, e: React.MouseEvent) => void;
+
 export interface DrawOpts {
   wires: boolean;
   clearance: boolean;
@@ -146,9 +153,12 @@ export interface DrawOpts {
   notes?: LineNotes;
   objectGap?: number;
   onNote?: (n: LineNote, q?: PlacedNote) => void;
-  selected?: string | null;
-  onStation?: (id: string) => void;
+  /** Selected structures and spans. */
+  selected?: Set<string>;
+  onStation?: OnStation;
   onCrossing?: (c: PlacedCrossing) => void;
+  /** The label settings, on screen. Printed sheets leave this out and keep their own look. */
+  labels?: ProfileLabels;
 }
 
 export type Rect = [left: number, top: number, right: number, bottom: number];
@@ -184,8 +194,98 @@ export function ProfileLayers({ f, p, o }: { f: Frame; p: Profile; o: DrawOpts }
     return true;
   };
   const ground = spans.flatMap((s) => s.pts.map((q) => [sx(q.x), sy(q.ground)] as [number, number]));
+  const L = o.labels;
+  /** Text height of the labels, and how much farther out than usual they go. */
+  const lu = f.u * (L?.k ?? 1);
+  const far = L ? ((L.o.gap - 6) / 12) * f.u : 0;
+  const sizeOf = (lines: string[]) => ({ w: Math.max(...lines.map((t) => textW(t, lu))), h: lines.length * lu * 1.15 });
+  const rectOf = (b: Box): Rect => [b.l, b.t, b.r, b.b];
+  /** Highest wire in the middle of a span, where its length is written. */
+  const midOf = (s: ProfileSpan) => {
+    const half = s.x0 + s.length / 2;
+    const im = s.pts.reduce((best, q, i) => (Math.abs(q.x - half) < Math.abs(s.pts[best].x - half) ? i : best), 0);
+    return { x: sx(half), y: sy(Math.max(...s.wires.map((q) => q.z[im]), s.pts[im].cond)) };
+  };
+  // labels put by hand stay where they are, so the others keep clear of them
+  if (L) {
+    for (const st of stations) {
+      const off = L.moved(keyOf('s', st.id));
+      const lines = off ? L.of(st) : [];
+      if (off && lines.length) { const { w: lw, h } = sizeOf(lines); taken.push(rectOf(boxAround(sx(st.x) + off[0], sy(st.top) + off[1], lw, h))); }
+    }
+    if (o.lengths) for (const s of spans) {
+      const off = L.moved(keyOf('c', s.id));
+      const text = off ? L.span(s) : [];
+      if (off && text.length) { const { w: lw, h } = sizeOf([text.join(' · ')]); const m = midOf(s); taken.push(rectOf(boxAround(m.x + off[0], m.y + off[1], lw, h))); }
+    }
+  }
+  /** A label with its middle at (cx, cy); one that was put well away is tied to (x, y) by a thin line. */
+  const label = (id: string, lines: string[], cx: number, cy: number, x: number, y: number, on = false) => {
+    const { w: lw, h } = sizeOf(lines);
+    const [dx, dy] = [cx - x, cy - y];
+    const k = Math.max(Math.abs(dx) / (lw / 2), Math.abs(dy) / (h / 2));
+    const tied = L!.moved(id) && k > 1 && Math.hypot(dx, dy) * (1 - 1 / k) > 12;
+    return (
+      <Movable id={id} off={[dx, dy]} w={lw} h={h} x={cx} y={cy} placing={L!.placing} name={lines[0]}>
+        {tied && <line x1={x} y1={y} x2={cx - dx / k} y2={cy - dy / k} stroke={f.pal.muted} strokeWidth={w * 0.7} />}
+        <LabelText lines={lines} x={cx} y={cy - h / 2 + lu * 0.95} u={lu} w={lw} on={on} fill={L!.ink ? 'var(--lbl)' : undefined} back={L!.o.back} pal={f.pal} />
+      </Movable>
+    );
+  };
+  /** A structure's label by the settings: on the first side with room, else upright above it as the names always are. */
+  const stationLabel = (st: Profile['stations'][number], i: number, gap: number, on: boolean) => {
+    const lines = L!.of(st);
+    if (!lines.length) return null;
+    const id = keyOf('s', st.id);
+    const [x, yt, yb] = [sx(st.x), sy(st.top), sy(st.ground)];
+    const { w: lw, h } = sizeOf(lines);
+    const off = L!.moved(id);
+    if (off) return label(id, lines, x + off[0], yt + off[1], x, yt, on);
+    for (const side of sidesOf(L!.o.side)) {
+      if (side === 'above') {
+        if (gap <= lw * 1.1 && L!.o.avoid) continue;
+        const cy = yt - lu * 0.2 - far - h / 2;
+        taken.push([x - lw / 2, cy - h / 2 + lu * 0.05, x + lw / 2, cy + h / 2 - lu * 0.1]);
+        return label(id, lines, x, cy, x, yt, on);
+      }
+      const b = boxAt(side, x, side === 'below' ? yb + f.u * 0.8 : yt, lw, h, Math.max(f.u * 0.3, (L!.o.gap / 12) * f.u));
+      if (b.b <= f.bottom && (clearOf(rectOf(b)) || !L!.o.avoid)) return label(id, lines, (b.l + b.r) / 2, (b.t + b.b) / 2, x, yt, on);
+    }
+    // no room: turned on its side above the structure; the first line only when very crowded, and then not all of them
+    if (!on && gap <= lu * 0.9 && i % Math.max(1, Math.ceil((lu * 0.9) / Math.max(gap, 0.01))) !== 0) return null;
+    const cols = gap > lines.length * lu * 1.15 ? lines : lines.slice(0, 1);
+    const len = Math.max(...cols.map((t) => textW(t, lu)));
+    const wide = cols.length * lu * 1.15;
+    const foot = yt - lu * 0.4 - far;
+    taken.push([x - wide / 2 - lu * 0.03, foot - len, x + wide / 2 - lu * 0.17, foot + lu * 0.1]);
+    const plate = on || L!.o.back === 'box';
+    return (
+      <Movable id={id} off={[0, foot - len / 2 - yt]} w={wide} h={len} x={x} y={foot - len / 2} placing={L!.placing} name={lines[0]}>
+        {plate && <rect x={x - wide / 2} y={foot - len - lu * 0.3} width={wide} height={len + lu * 0.6} rx={lu * 0.15} fill={on ? SELECTED : f.pal.paper} stroke={on ? SELECTED_EDGE : f.pal.axis} strokeWidth={lu * 0.07} />}
+        {cols.map((t, j) => <text key={j} fontSize={lu} transform={`translate(${x + (j - (cols.length - 1) / 2) * lu * 1.15 + lu * 0.35} ${foot}) rotate(-90)`} fill={on ? SELECTED_EDGE : L!.ink ? 'var(--lbl)' : undefined}>{t}</text>)}
+      </Movable>
+    );
+  };
+  const spanLabel = (s: ProfileSpan) => {
+    const text = o.lengths ? L!.span(s) : [];
+    if (!text.length) return null;
+    const id = keyOf('c', s.id);
+    const m = midOf(s);
+    const off = L!.moved(id);
+    if (off) return label(id, [text.join(' · ')], m.x + off[0], m.y + off[1], m.x, m.y);
+    const room = Math.min(f.right, sx(s.x0 + s.length)) - Math.max(f.left, sx(s.x0));
+    if (m.x <= f.left || m.x >= f.right) return null;
+    // the whole text, or its first part where only that fits
+    for (const t of new Set([text.join(' · '), text[0]])) {
+      const lw = textW(t, lu);
+      if (room <= lw * 1.15 && L!.o.avoid) continue;
+      const at = [0.7, 1.8, 2.9, 4].map((n) => Math.max(f.top + lu, m.y - f.u * n - far)).find((v) => free([m.x - lw / 2, v - lu * 0.9, m.x + lw / 2, v + lu * 0.1]) || !L!.o.avoid);
+      if (at != null) return label(id, [t], m.x, at - lu * 0.375, m.x, m.y);
+    }
+    return null;
+  };
   return (
-    <g fontSize={f.u} fill={f.pal.text}>
+    <g fontSize={f.u} fill={f.pal.text} style={L?.ink ? { '--lbl': L.ink } as React.CSSProperties : undefined}>
       <clipPath id={clip}><rect x={f.left} y={f.top} width={f.right - f.left} height={f.bottom - f.top} /></clipPath>
       <g clipPath={`url(#${clip})`} fill="none">
         {f.pal.fill !== 'none' && ground.length > 0 && (
@@ -205,6 +305,7 @@ export function ProfileLayers({ f, p, o }: { f: Frame; p: Profile; o: DrawOpts }
                 <polyline key={i} stroke={wire.kind ? f.pal.gw : hot} strokeWidth={wire.kind ? w * 0.9 : w} opacity={wire.kind ? 1 : 0.75} points={path(s.pts.map((q, k) => [sx(q.x), sy(wire.z[k])]))} />
               ))}
               {!o.wires && s.gw.length > 0 && <polyline stroke={f.pal.gw} strokeWidth={w} points={path(s.gw.map((q) => [sx(q.x), sy(q.z)]))} />}
+              {o.selected?.has(s.id) && <Glow w={w * 6} points={path(s.pts.map((q) => [sx(q.x), sy(q.cond)]))} />}
               <polyline stroke={hot} strokeWidth={w * 1.7} points={path(s.pts.map((q) => [sx(q.x), sy(q.cond)]))} />
               {runs.map((r, i) => {
                 const from = runs[i - 1]?.[runs[i - 1].length - 1];
@@ -223,24 +324,24 @@ export function ProfileLayers({ f, p, o }: { f: Frame; p: Profile; o: DrawOpts }
       </g>
       {stations.map((st, i) => {
         const x = sx(st.x);
-        const on = o.selected === st.id;
+        const on = !!o.selected?.has(st.id);
         const tw = textW(st.tag, f.u);
         const gap = Math.min(i ? x - sx(stations[i - 1].x) : Infinity, i < stations.length - 1 ? sx(stations[i + 1].x) - x : Infinity);
         const upright = gap > tw * 1.1;
         // very crowded: every other name only
         const name = on || gap > f.u * 0.9 || i % Math.max(1, Math.ceil((f.u * 0.9) / Math.max(gap, 0.01))) === 0;
-        const c = on ? 'var(--accent)' : f.pal.tower;
         const yt = sy(st.top);
         const yb = sy(st.ground);
-        if (name) taken.push(upright ? [x - tw / 2, yt - f.u * 1.3, x + tw / 2, yt - f.u * 0.3] : [x - f.u * 0.6, yt - f.u * 0.4 - tw, x + f.u * 0.4, yt - f.u * 0.3]);
+        if (!L && name) taken.push(upright ? [x - tw / 2, yt - f.u * 1.3, x + tw / 2, yt - f.u * 0.3] : [x - f.u * 0.6, yt - f.u * 0.4 - tw, x + f.u * 0.4, yt - f.u * 0.3]);
         return (
-          <g key={st.id} data-layer={CAD.structures} className="pp-st" onClick={o.onStation && ((e) => { e.stopPropagation(); o.onStation!(st.id); })}>
-            <line x1={x} x2={x} y1={yb} y2={yt} stroke={c} strokeWidth={w * (st.strain ? 3 : 1.8)} />
+          <g key={stationKey(st)} data-layer={CAD.structures} data-st={o.onStation && st.id} className="pp-st" onClick={o.onStation && ((e) => { e.stopPropagation(); o.onStation!(st.id, e); })}>
+            {on && <><line x1={x} x2={x} y1={yb} y2={yt} stroke={SELECTED_EDGE} strokeWidth={w * 10} strokeLinecap="round" opacity={0.55} /><line x1={x} x2={x} y1={yb} y2={yt} stroke={SELECTED} strokeWidth={w * 7} strokeLinecap="round" /></>}
+            <line x1={x} x2={x} y1={yb} y2={yt} stroke={on ? SELECTED_EDGE : f.pal.tower} strokeWidth={w * (st.strain ? 3 : 1.8)} />
             <path d={`M${x} ${yb} l${f.u * 0.3} ${f.u * 0.8} h${-f.u * 0.6} Z`} fill={f.pal.paper} stroke={f.pal.muted} strokeWidth={w * 0.7} />
             {o.onStation && <rect x={x - 6} y={yt - 4} width={12} height={Math.max(8, yb - yt + 8)} fill="transparent" />}
-            {name && (upright
-              ? <text x={x} y={yt - f.u * 0.4} textAnchor="middle" fill={on ? c : undefined}>{st.tag}</text>
-              : <text transform={`translate(${x + f.u * 0.35} ${yt - f.u * 0.4}) rotate(-90)`} fill={on ? c : undefined}>{st.tag}</text>)}
+            {L ? stationLabel(st, i, gap, on) : name && (upright
+              ? <text x={x} y={yt - f.u * 0.4} textAnchor="middle">{st.tag}</text>
+              : <text transform={`translate(${x + f.u * 0.35} ${yt - f.u * 0.4}) rotate(-90)`}>{st.tag}</text>)}
           </g>
         );
       })}
@@ -257,7 +358,7 @@ export function ProfileLayers({ f, p, o }: { f: Frame; p: Profile; o: DrawOpts }
         const top = Math.max(...s.wires.map((q) => q.z[im]), mid.cond);
         const lw = textW(len, f.u);
         // above the wires; a little higher when another label is already there
-        const y = o.lengths && x > f.left && x < f.right && b - a > lw * 1.15
+        const y = !L && o.lengths && x > f.left && x < f.right && b - a > lw * 1.15
           ? [0.7, 1.8, 2.9, 4].map((n) => Math.max(f.top + f.u, sy(top) - f.u * n)).find((v) => free([x - lw / 2, v - f.u * 0.9, x + lw / 2, v + f.u * 0.1]))
           : undefined;
         // each stretch of the clearance line says what it keeps
@@ -278,7 +379,7 @@ export function ProfileLayers({ f, p, o }: { f: Frame; p: Profile; o: DrawOpts }
         });
         return (
           <g key={s.id} data-layer={CAD.wires} textAnchor="middle">
-            {y != null && <text x={x} y={y}>{len}</text>}
+            {L ? spanLabel(s) : y != null && <text x={x} y={y}>{len}</text>}
             {marks.map((m) => <text key={m.x} data-layer={CAD.clearance} fontSize={f.u * 0.9} fill={f.pal.clear} x={m.x} y={m.y}>{m.t}</text>)}
           </g>
         );
@@ -366,12 +467,15 @@ export function layoutBlocks(f: Frame, p: Profile, structures: Record<string, St
   return null;
 }
 
+/** A line that comes back to where it starts has its first structure twice. */
+export const stationKey = (s: { id: string; x: number }) => (s.x ? s.id : `${s.id}-start`);
+
 export function StructureBlocks({ f, y, layout }: { f: Frame; y: number; layout: { blocks: Block[]; lanes: number } }) {
   const h = (BLOCK_ROWS + 0.6) * f.u;
   return (
     <g data-layer={CAD.structures} fontSize={f.u} fill={f.pal.text}>
-      {layout.blocks.map((b) => (
-        <g key={b.id}>
+      {layout.blocks.map((b, n) => (
+        <g key={`${n}-${b.id}`}>
           {b.lines.map((l, i) => <text key={i} x={b.x + f.u * 0.3} y={y + b.lane * h + (i + 0.9) * f.u} fontWeight={i ? undefined : 600}>{l}</text>)}
           {b.lane === layout.lanes - 1 && <path d={`M${b.x + f.u * 0.3} ${f.top - f.u * 0.7} L${b.at} ${f.top}`} stroke={f.pal.muted} strokeWidth={f.u * 0.05} fill="none" />}
         </g>
@@ -382,7 +486,10 @@ export function StructureBlocks({ f, y, layout }: { f: Frame; y: number; layout:
 export const blocksHeight = (lanes: number, u: number) => lanes * (BLOCK_ROWS + 0.6) * u + u * 0.7;
 
 /** The run of the line drawn straight, with every turn and span length written on it. */
-export function StraightStrip({ f, y, p, onStation }: { f: Frame; y: number; p: Profile; onStation?: (id: string) => void }) {
+export function StraightStrip({ f, y, p, onStation, labels: L, selected }: { f: Frame; y: number; p: Profile; onStation?: OnStation; labels?: ProfileLabels; selected?: Set<string> }) {
+  const u = f.u * (L?.k ?? 1);
+  const m = L ? L.o.symbolSize / 14 : 1;
+  const lengths = !L || (L.o.spansInProfile && L.o.spanFields.includes('length'));
   const sx = sxOf(f);
   const clamp = (x: number) => Math.max(f.left, Math.min(f.right, sx(x)));
   return (
@@ -390,17 +497,19 @@ export function StraightStrip({ f, y, p, onStation }: { f: Frame; y: number; p: 
       <text x={4} y={y + 4} fontWeight={700}>PLAN</text>
       {p.spans.filter(shown(f)).map((s) => (
         <g key={s.id}>
+          {selected?.has(s.id) && <Glow w={8} points={`${clamp(s.x0)},${y} ${clamp(s.x0 + s.length)},${y}`} />}
           <line x1={clamp(s.x0)} x2={clamp(s.x0 + s.length)} y1={y} y2={y} stroke={VOLTAGES[s.voltage].color} strokeWidth={2.5} />
-          {sx(s.x0 + s.length) - sx(s.x0) > 34 && near(f)({ x: s.x0 + s.length / 2 }) && <text x={sx(s.x0 + s.length / 2)} y={y - 6} textAnchor="middle">{s.length.toFixed(s.length < 100 ? 1 : 0)} m</text>}
+          {lengths && sx(s.x0 + s.length) - sx(s.x0) > 34 * (L?.k ?? 1) && near(f)({ x: s.x0 + s.length / 2 }) && <text x={sx(s.x0 + s.length / 2)} y={y - 6} fontSize={u} textAnchor="middle">{s.length.toFixed(s.length < 100 ? 1 : 0)} m</text>}
         </g>
       ))}
       {p.stations.filter(near(f)).map((st) => {
         const d = st.deflection;
         return (
-          <g key={st.id} className="pp-st" onClick={(e) => { e.stopPropagation(); onStation?.(st.id); }}>
-            {st.strain
-              ? <rect x={sx(st.x) - 4} y={y - 4} width={8} height={8} fill={f.pal.paper} stroke={f.pal.text} strokeWidth={1.3} />
-              : <circle cx={sx(st.x)} cy={y} r={3} fill={f.pal.paper} stroke={f.pal.text} strokeWidth={1.3} />}
+          <g key={stationKey(st)} data-st={st.id} className="pp-st" onClick={(e) => { e.stopPropagation(); onStation?.(st.id, e); }}>
+            {selected?.has(st.id) && <Ring x={sx(st.x)} y={y} r={8 * m} />}
+            {L?.o.symbols === 'icons' ? <IconMark name={L.icon(st.id)} x={sx(st.x)} y={y} size={18 * m} ink={f.pal.text} halo={f.pal.paper} /> : st.strain
+              ? <rect x={sx(st.x) - 4 * m} y={y - 4 * m} width={8 * m} height={8 * m} fill={f.pal.paper} stroke={f.pal.text} strokeWidth={1.3} />
+              : <circle cx={sx(st.x)} cy={y} r={3 * m} fill={f.pal.paper} stroke={f.pal.text} strokeWidth={1.3} />}
             {d != null && Math.abs(d) >= 0.5 && (
               <text x={sx(st.x)} y={y + 17} textAnchor="middle" fill={Math.abs(d) > 30 ? 'var(--bad)' : f.pal.text}>{Math.abs(d).toFixed(1)}° {d > 0 ? 'R' : 'L'}</text>
             )}

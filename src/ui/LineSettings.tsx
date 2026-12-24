@@ -507,7 +507,7 @@ export function LineSettings({ profile, onClose }: { profile: Profile; onClose: 
             </thead>
             <tbody onKeyDown={rowKeys}>
               {shown.map((s, i) => (
-                <StructureRow key={s.id} st={structures[s.id]} x={s.x} i={i} d={rows[s.id]} errors={tried ? details.errors[s.id] : undefined} onChange={onChange} />
+                <StructureRow key={s.x ? s.id : `${s.id}-start`} st={structures[s.id]} x={s.x} i={i} d={rows[s.id]} errors={tried ? details.errors[s.id] : undefined} onChange={onChange} />
               ))}
             </tbody>
           </table>

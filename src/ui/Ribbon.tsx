@@ -9,7 +9,10 @@ import { flyHome } from '../map/navigation';
 import { runtime } from '../map/runtime';
 import { setView } from '../map/views';
 import { backupJson, clearMap, restoreJson, runExport } from './actions';
+import { WorkspaceTools } from './dock/Workspaces';
 import { StructureIcon, Icon } from './Icons';
+import { LabelsHost } from './Labels';
+import { openLabels } from './labelsView';
 import { openKmlImport } from './ImportDialog';
 import { isDark, RibbonTab, setLayout, showMap, useLayout } from './layout';
 import { isStringingActive, startStringingTool, STRINGING_TOOLS } from './stringingTools';
@@ -46,6 +49,7 @@ export function RibbonTabs() {
     document.getElementById(`rtab-${TABS[i].id}`)?.focus();
   };
   return (
+    <>
       <div className="rtabs" role="tablist" aria-label="Tools" onKeyDown={step}
         onDoubleClick={(e) => { if ((e.target as Element).closest('.rtab') && e.timeStamp - shownAt.current > 600) setLayout({ tools: !tools }); }}>
         {TABS.map((t) => (
@@ -56,6 +60,8 @@ export function RibbonTabs() {
           >{t.label}</button>
         ))}
       </div>
+      <LabelsHost />
+    </>
   );
 }
 
@@ -395,7 +401,7 @@ function ViewTab() {
   const env = useStore((s) => s.env);
   const setEnv = useStore((s) => s.setEnv);
   const theme = useLayout((s) => s.theme);
-  const { left, right, dock } = useLayout();
+  const { left, right, dock, max, places, narrow } = useLayout();
   return (
     <>
       <Group label="Camera">
@@ -421,6 +427,9 @@ function ViewTab() {
           <Check label="Rain and storm" v={env.rain} on={(v) => setEnv({ rain: v })} />
         </div>
       </Group>
+      <Group label="Labels">
+        <Tool icon={<Icon name="labels" />} label="Labels" title="What the labels of structures and spans show, how they look, and the plan symbols" onClick={openLabels} />
+      </Group>
       <Group label="Terrain height">
         <div className="rslide">
           <b>×{env.exaggeration.toFixed(1)}</b>
@@ -430,12 +439,13 @@ function ViewTab() {
       </Group>
       <Group label="Panels">
         <div className="rchecks two">
-          <Check label="Left panel" v={left} on={(v) => setLayout({ left: v })} />
-          <Check label="Properties" v={right} on={(v) => setLayout({ right: v })} />
-          <Check label="Bottom panel" v={dock} on={(v) => setLayout({ dock: v, full: null })} />
+          <Check label="Project Explorer" v={left && !max} on={(v) => setLayout({ left: v })} />
+          <Check label="Properties" v={right && !max} on={(v) => setLayout({ right: v })} />
+          {(narrow || places.bottom.tabs.length > 0) && <Check label="Bottom panel" v={dock && !max} on={(v) => setLayout({ dock: v, full: null })} />}
           <Check label="Tools row" v onHide={() => { setLayout({ tools: false }); document.getElementById('rtab-view')?.focus(); }} />
         </div>
       </Group>
+      {!narrow && <Group label="Workspace"><WorkspaceTools /></Group>}
       <Group label="Theme">
         <Tool icon={<Icon name="sun" />} label="Light" on={!isDark(theme)} onClick={() => setLayout({ theme: 'light' })} />
         <Tool icon={<Icon name="moon" />} label="Dark" on={isDark(theme)} onClick={() => setLayout({ theme: 'dark' })} />

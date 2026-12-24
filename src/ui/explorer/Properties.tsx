@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { DEF_BY_ID } from '../../catalog/structures';
 import { VOLTAGES } from '../../catalog/voltages';
 import { gridLine } from '../../core/crs';
 import { MAX_FOLDER_NAME } from '../../core/explorer';
@@ -11,6 +12,8 @@ import { nearestOnSpan } from '../../network/crossings';
 import { NOTE_LABEL } from '../../network/lineNotes';
 import { chainage } from '../../network/profile';
 import { Row } from '../Panels';
+import { SpanFields } from '../PropFields';
+import { PropSection } from '../PropSection';
 import { RoadProps, TextField } from '../RoadPanel';
 import { useShallow } from 'zustand/react/shallow';
 import { ask, canDelete, canMove, countWords, maxName, ownName, parentsOf, rename, renameProblem, shownOf, toggleShown, zoomTo } from './actions';
@@ -104,6 +107,7 @@ function SeveralProperties({ nodes, close }: { nodes: TreeNode[]; close: React.R
         ))}
         {nodes.length > LISTED && <span className="muted small">and {(nodes.length - LISTED).toLocaleString()} more</span>}
       </div>
+      {nodes.every((n) => n.kind === 'span') && <PropSection id="multi-span" title={`Change all ${nodes.length}`}><SpanFields ids={nodes.map((n) => n.key.slice(2))} /></PropSection>}
       <div className="info-actions">
         <button onClick={() => zoomTo(nodes)}>Zoom to</button>
         {vis && <button onClick={() => toggleShown(nodes)}>{vis === 'all' ? 'Hide' : vis === 'some' ? 'Show all' : 'Show'}</button>}
@@ -137,7 +141,10 @@ function Facts({ n }: { n: TreeNode }) {
   if (n.kind === 'line') {
     const sts = n.route!.map((q) => s.structures[q]).filter(Boolean);
     if (sts.length < 2) return null;
-    const length = sts.slice(1).reduce((a, b, i) => a + gridLine(sts[i], b).length, 0);
+    const lens = sts.slice(1).map((b, i) => gridLine(sts[i], b).length);
+    const length = lens.reduce((a, b) => a + b, 0);
+    const types = new Map<string, number>();
+    for (const st of new Set(sts)) { const t = st.typeCode ?? DEF_BY_ID[st.defId].short; types.set(t, (types.get(t) ?? 0) + 1); }
     const v = VOLTAGES[s.spans[n.spans![0]]?.voltage];
     return (
       <>
@@ -145,9 +152,14 @@ function Facts({ n }: { n: TreeNode }) {
         <Row k="From" v={structureTag(sts[0])} />
         <Row k="To" v={structureTag(sts[sts.length - 1])} />
         <Row k="Stations" v={`${chainage(0)} to ${chainage(length, 1)}`} />
-        <Row k="Route length" v={fmtRoadLen(length)} />
-        <Row k="Structures" v={String(new Set(n.route).size)} />
-        <Row k="Spans" v={String(n.spans!.length)} />
+        <Row calc k="Route length" v={`${length.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`} title="Sum of the spans" />
+        <Row calc k="Structures" v={String(new Set(n.route).size)} />
+        {[...types].map(([t, q]) => <Row calc key={t} k={<span className="pf-sub">{t}</span>} v={`× ${q}`} />)}
+        <Row calc k="Spans" v={String(n.spans!.length)} />
+        <Row calc k="Shortest / longest span" v={`${Math.min(...lens).toFixed(1)} / ${Math.max(...lens).toFixed(1)} m`} />
+        <Row calc k="Average span" v={`${(length / lens.length).toFixed(1)} m`} />
+        {v && <Row k="Conductor" v={v.conductor} title="The conductor of its voltage class" />}
+        {v && <Row k="ROW corridor" v={`±${v.rowHalfWidthM} m from CL (${v.rowHalfWidthM * 2} m total)`} title="Right-of-way width of its voltage class" />}
         {v && <Row k="Colour" v={<><i className="cl-dot" style={{ background: v.color }} />set by the voltage class</>} />}
         {profile(n.spans![0], 'Plan and profile')}
       </>

@@ -5,14 +5,14 @@ import { VOLTAGES } from '../catalog/voltages';
 import { layoutSpan } from '../conductors/spanWires';
 import { makeCatenary, wireLength } from '../conductors/catenary';
 import { bearingDeg } from '../core/geo';
-import { CrsId, enProblem, inputCrsOptions, projectSt, unprojectEN, gridLine } from '../core/crs';
+import { CrsId, enProblem, inputCrsOptions, placeEN, projectSt, gridLine } from '../core/crs';
 import { conditionSet, hasCondition, WireConstants } from '../core/lineDesign';
 import { autoTag, editDirty, MAX_NAME, nameProblem, structureTag, useHud, useStore } from '../core/store';
 import { hasElev, loadTerrain, pointsBetween, sampleTerrain } from '../core/terrain';
 import type { Span, Structure } from '../core/types';
-import { angleRemark, lineAngle, neighbours } from '../network/connectivity';
+import { angleRemark, lineAngle, neighbours, spansAt } from '../network/connectivity';
 import { attachmentTotal, negativeSpan, overWeight, spanText, bySide, checkLimits, loadSpans, towerTypeOf, WEIGHT_CASES, WeightCase, withoutWeights } from '../network/loadSpans';
-import { computeProfile, lineRoute } from '../network/profile';
+import { chainage, computeProfile, lineRoute } from '../network/profile';
 import { findTowersInRow } from '../network/rowOverlap';
 import { zonesOnSpans } from '../network/zones';
 import { runtime } from '../map/runtime';
@@ -23,6 +23,11 @@ import { COLD_NEEDS_CONDUCTOR, constantWarnings } from './constantWarnings';
 import { setLayout, showMap, Theme, useLayout } from './layout';
 import { Modal } from './Modal';
 import { PropSection } from './PropSection';
+import { CellField, PropKey } from './PropFields';
+import { COLS } from './schedule/columns';
+import { lineKeyOf } from './locate';
+import { currentTree } from '../core/explorerTree';
+import { stationsOf } from '../core/structureList';
 import { ShortcutList } from './Shortcuts';
 import { flyToBounds, openKmlImport } from './ImportDialog';
 import { elevText, readNum, StructureDetails } from './StructureDetails';
@@ -74,7 +79,7 @@ export function InfoPanel() {
         )}
         <NameRow st={st} />
         <TypeRow st={st} editable={!moving} />
-        <Row k="Status" v={net.energizedStructures.has(st.id) ? <span className="ok">● Energised</span> : <span className="muted">○ De-energised</span>} />
+        <Row calc title="Whether it is connected to a power source" k="Status" v={net.energizedStructures.has(st.id) ? <span className="ok">● Energised</span> : <span className="muted">○ De-energised</span>} />
         {def.voltages !== 'any' && (
           <Row
             k="Voltage class"
@@ -97,13 +102,16 @@ export function InfoPanel() {
         )}
         </PropSection>
         <PropSection id="spans" title="Direction and spans" hold={moving}>
+        {!moving && <LineRow st={st} />}
         <Row k="Heading" v={`${st.rotation.toFixed(0)}°${st.manualRot ? ' (manual)' : ''}`} />
-        <Row k="Connections" v={`${nb.length}`} />
+        <Row calc title="Spans strung to this structure" k="Connections" v={`${nb.length}`} />
         <SpanRows st={st} />
-        {ang != null && <Row k="Line angle" v={<span className={remark ? 'bad' : ''}>{ang.toFixed(1)}°</span>} />}
+        {ang != null && <Row calc title="Change of direction of the line here" k="Line angle" v={<span className={remark ? 'bad' : ''}>{ang.toFixed(1)}°</span>} />}
         {remark && <Row k="Remarks" v={<span className="bad"><Icon name="warning" /> {remark}</span>} />}
         {def.role === 'line' && <LoadRows st={st} />}
         </PropSection>
+        {!moving && <PropSection id="list" title="Extensions, soil and remarks" folded><ListFields id={st.id} /></PropSection>}
+        {!moving && def.role === 'line' && <PropSection id="hardware" title="Hardware counts" folded><HardwareFields id={st.id} /></PropSection>}
         <PropSection id="place" title="Position" hold={moving}>
           <Coordinates key={st.id} id={st.id} lng={st.lng} lat={st.lat} editable={!moving} />
         </PropSection>
@@ -133,6 +141,7 @@ export function InfoPanel() {
             </button>
           </div>
         )}
+        <PropKey />
       </div>
     );
   }
@@ -197,24 +206,24 @@ function SpanInfo({ id }: { id: string }) {
         <b>{V.label} Span</b>
         <button className="x" onClick={() => set({ selected: null })} title="Close" aria-label="Close"><Icon name="close" /></button>
       </div>
-      <Row k="Status" v={net.energizedSpans.has(sp.id) ? <span className="ok">● Energised</span> : <span className="muted">○ De-energised</span>} />
+      <Row calc title="Whether it is connected to a power source" k="Status" v={net.energizedSpans.has(sp.id) ? <span className="ok">● Energised</span> : <span className="muted">○ De-energised</span>} />
       <Row k="From → to" v={`${DEF_BY_ID[A.defId].short} → ${DEF_BY_ID[B.defId].short}`} />
       {!isFinite(data.clearance) && <Row k="Ground clearance" v="Incomplete" />}
       {isFinite(data.clearance) && (
-        <Row k="Min. ground clearance" v={<span className={data.clearance < minClear ? 'bad' : 'ok'}>{data.clearance.toFixed(1)} m</span>} />
+        <Row calc title="Smallest gap between the lowest wire and the ground, at the most sag" k="Min. ground clearance" v={<span className={data.clearance < minClear ? 'bad' : 'ok'}>{data.clearance.toFixed(1)} m</span>} />
       )}
       {isFinite(data.clearance) && data.clearance < minClear && <p className="bad small">Below the {minClear} m clearance target. Use taller structures or shorten the span.</p>}
       <PropSection id="length" title="Length and sag">
-      <Row k="Span length" v={`${data.length.toFixed(2)} m`} />
-      <Row k="Bearing" v={`${bearingDeg(A, B).toFixed(0)}°`} />
-      <Row k="Elevation difference" v={`${(B.elev - A.elev).toFixed(1)} m`} />
+      <Row calc title="Horizontal distance between the structure centres" k="Span length" v={`${data.length.toFixed(2)} m`} />
+      <Row calc title="Direction of the span, clockwise from north" k="Bearing" v={`${bearingDeg(A, B).toFixed(0)}°`} />
+      <Row calc title="Ground at the far end less ground at the near end" k="Elevation difference" v={`${(B.elev - A.elev).toFixed(1)} m`} />
       {data.lay.lowest && hasElev(A) && hasElev(B) ? <>
-        <Row k="Attachment span" v={`${data.lay.lowest.len.toFixed(2)} m`} />
-        <Row k="Midspan sag" v={`${data.lay.midSag.toFixed(3)} m`} />
-        <Row k="Maximum chord sag" v={`${data.lay.sag.toFixed(3)} m`} />
+        <Row calc title="Horizontal distance between the attachments of the lowest phase" k="Attachment span" v={`${data.lay.lowest.len.toFixed(2)} m`} />
+        <Row calc title="Sag at the middle of the span, below the chord" k="Midspan sag" v={`${data.lay.midSag.toFixed(3)} m`} />
+        <Row calc title="Largest sag anywhere below the chord" k="Maximum chord sag" v={`${data.lay.sag.toFixed(3)} m`} />
         <p className="muted small">Everyday, lowest phase. Vertical sag below the attachment chord.</p>
       </> : <Row k="Sag" v="Needs attachments and elevations" />}
-      <Row k="Conductor length" v={`${data.wl.toFixed(1)} m`} />
+      <Row calc title="Length of the wire along its curve" k="Conductor length" v={`${data.wl.toFixed(1)} m`} />
       </PropSection>
       <PropSection id="wires" title="Conductors">
       <Row k="Circuits" v={`${data.lay.circuits} × 3-phase`} />
@@ -232,8 +241,41 @@ function SpanInfo({ id }: { id: string }) {
         <button className="danger" onClick={() => useStore.getState().removeSpan(sp.id)}>Remove conductors</button>
       </div>
       <AlignSection sel={{ kind: 'span', id: sp.id }} />
+      <PropKey />
     </div>
   );
+}
+
+/** The line it is on and its distance from the start of it. */
+function LineRow({ st }: { st: Structure }) {
+  const structures = useStore((s) => s.structures);
+  const spans = useStore((s) => s.spans);
+  useStore((s) => s.explorer.lines);
+  const key = lineKeyOf(`s:${st.id}`);
+  const at = useMemo(() => {
+    if (neighbours(st.id, spans).length > 2) return null;
+    const route = lineRoute({ kind: 'structure', id: st.id }, structures, spans, spansAt(spans));
+    return route && stationsOf(route, structures)[route.indexOf(st.id)];
+  }, [st.id, structures, spans]);
+  const n = key && currentTree().byKey.get(key);
+  if (!n) return null;
+  return (
+    <>
+      <Row k="Line" v={<button className="link" onClick={() => useStore.getState().choose(key)} title="Select the whole line">{n.name}</button>} />
+      {at != null && <Row calc k="Station" v={chainage(at, 2)} title="Distance from the start of the line" />}
+    </>
+  );
+}
+
+const LIST_COLS = ['body', 'leg0', 'leg1', 'leg2', 'leg3', 'soil', 'remarks'];
+function ListFields({ id }: { id: string }) {
+  const ids = useMemo(() => [id], [id]);
+  return <>{LIST_COLS.map((c) => <CellField key={c} ids={ids} col={c} />)}<p className="muted small pf-note">Saved as you type them. They go into the Structure List.</p></>;
+}
+const HW_COLS = COLS.filter((c) => c.group === 'Hardware').map((c) => c.id);
+function HardwareFields({ id }: { id: string }) {
+  const ids = useMemo(() => [id], [id]);
+  return <>{HW_COLS.map((c) => <CellField key={c} ids={ids} col={c} />)}<p className="muted small pf-note">Saved as you type them. Empty = worked out in Quantities where a rule covers it.</p></>;
 }
 
 /** The constants a span takes while its own fields are empty; undefined = none, so not checked. */
@@ -314,7 +356,7 @@ function LoadRows({ st }: { st: Structure }) {
   const spans = useStore((s) => s.spans);
   const design = useStore((s) => s.design);
   const data = useMemo(() => {
-    const route = lineRoute({ kind: 'structure', id: st.id }, structures, spans);
+    const route = lineRoute({ kind: 'structure', id: st.id }, structures, spans, spansAt(spans));
     if (!route) return null;
     // only the spans at this structure count, so the rest of a long line is not worked out
     const i = route.indexOf(st.id);
@@ -348,7 +390,7 @@ function LoadRows({ st }: { st: Structure }) {
       {type && (type.angleMin != null || type.angleMax != null) && (
         <Row k="Angle limit" v={<span className={over('angle')}>{type.angleMax == null ? `${type.angleMin}° or more` : `${type.angleMin ?? 0}° to ${type.angleMax}°`}</span>} />
       )}
-      <Row k="Wind span (centres)" v={<><span className={over('wind')}>{load.wind.toFixed(0)} m</span>{type?.wind != null && <span className="muted"> (limit {type.wind} m)</span>}</>} />
+      <Row calc title="Half of the spans on both sides" k="Wind span (centres)" v={<><span className={over('wind')}>{load.wind.toFixed(0)} m</span>{type?.wind != null && <span className="muted"> (limit {type.wind} m)</span>}</>} />
       {level ? (
         <table className="load-t">
           <caption>Weight span (lowest phase / highest OPGW)</caption>
@@ -481,7 +523,7 @@ function SpanRows({ st }: { st: Structure }) {
         const bad = r.len > r.max ? `Over the ${r.max.toFixed(0)} m maximum` : r.len < r.min ? `Under the ${r.min.toFixed(0)} m minimum` : '';
         return (
           <Fragment key={r.o.id}>
-            <div className={`row span-row${bad ? ' bad-span' : ''}`} title={bad || `Allowed ${r.min.toFixed(0)}–${r.max.toFixed(0)} m`}>
+            <div className={`row calc span-row${bad ? ' bad-span' : ''}`} title={bad || `Allowed ${r.min.toFixed(0)}–${r.max.toFixed(0)} m`}>
               <span className="muted">
                 {isLine ? (r.ahead ? 'Ahead span' : 'Back span') : 'Span'} →{' '}
                 <button className="link" onClick={() => useStore.getState().set({ selected: { kind: 'structure', id: r.o.id }, multi: [] })} title="Select it">
@@ -630,32 +672,15 @@ function NameRow({ st }: { st: Structure }) {
 function MultiPanel() {
   const multi = useStore((s) => s.multi);
   const structures = useStore((s) => s.structures);
-  const [ins, setIns] = useState('');
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const sts = multi.map((id) => structures[id]).filter(Boolean).sort((a, b) => (a.no ?? 0) - (b.no ?? 0));
   const byType = new Map<string, number>();
   sts.forEach((st) => byType.set(DEF_BY_ID[st.defId].short, (byType.get(DEF_BY_ID[st.defId].short) ?? 0) + 1));
-  const lineSts = sts.filter((st) => insulatorRange(st.defId, st.voltage));
+  const lineSts = sts.filter((st) => DEF_BY_ID[st.defId].role === 'line');
+  const lineKeyIds = lineSts.map((st) => st.id).join();
+  const lineIds = useMemo(() => (lineKeyIds ? lineKeyIds.split(',') : []), [lineKeyIds]);
   const close = () => useStore.getState().set({ selected: null, multi: [] });
 
-  const applyIns = (reset: boolean) => {
-    const v = parseFloat(ins);
-    if (!reset && !isFinite(v)) return setMsg({ text: 'Enter a length in metres', ok: false });
-    const patch: Record<string, Partial<Structure>> = {};
-    const skipped: string[] = [];
-    for (const st of lineSts) {
-      const r = insulatorRange(st.defId, st.voltage)!;
-      if (reset) patch[st.id] = { insLen: undefined };
-      else if (v < r.min - 1e-9 || v > r.max + 1e-9) skipped.push(structureTag(st));
-      else patch[st.id] = { insLen: Math.abs(v - r.std) < 0.005 ? undefined : Math.round(v * 100) / 100 };
-    }
-    useStore.getState().patchStructures(patch);
-    const n = Object.keys(patch).length;
-    setMsg({
-      text: `${reset ? 'Reset' : 'Set'} insulator length on ${n} structure${n === 1 ? '' : 's'}${skipped.length ? ` · outside the allowed range for ${skipped.join(', ')}` : ''}`,
-      ok: skipped.length === 0,
-    });
-  };
   const autoOrient = () => {
     const patch: Record<string, Partial<Structure>> = {};
     sts.forEach((st) => { if (st.manualRot) patch[st.id] = { manualRot: false }; });
@@ -683,24 +708,23 @@ function MultiPanel() {
         <button className="x" onClick={close} title="Clear selection (Esc)"><Icon name="close" /></button>
       </div>
       <div className="multi-tags">
-        {sts.map((st) => (
+        {sts.slice(0, 40).map((st) => (
           <button key={st.id} onClick={() => useStore.getState().toggleMulti(st.id)} title="Remove from the selection">
             {structureTag(st)} <span className="muted"><Icon name="close" /></span>
           </button>
         ))}
+        {sts.length > 40 && <span className="muted small">and {(sts.length - 40).toLocaleString()} more</span>}
       </div>
       {[...byType].map(([t, n]) => <Row key={t} k={t} v={`× ${n}`} />)}
       {lineSts.length > 0 && (
-        <div className="multi-ins">
-          <span className="muted">Insulator length</span>
-          <span className="ins-ctl">
-            <input type="number" step={0.1} placeholder="m" value={ins} onChange={(e) => setIns(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') applyIns(false); }} />
-            <button className="ins-ok" onClick={() => applyIns(false)} title={`Apply to all ${lineSts.length} towers/poles`}><Icon name="check" /></button>
-          </span>
-        </div>
-      )}
-      {lineSts.length > 0 && (
-        <div className="ins-note"><button className="link" onClick={() => applyIns(true)}>Reset all to standard</button></div>
+        <>
+          <PropSection id="multi" title={`Change all ${lineSts.length}`}>
+            {['type', 'typeCode', 'height', 'ins'].map((c) => <CellField key={c} ids={lineIds} col={c} />)}
+            <p className="muted small pf-note">Applied to all of them at once. Empty = the standard value of each.</p>
+          </PropSection>
+          <PropSection id="multi-list" title="Extensions, soil and remarks" folded>{LIST_COLS.map((c) => <CellField key={c} ids={lineIds} col={c} />)}</PropSection>
+          <PropSection id="multi-hw" title="Hardware counts" folded>{HW_COLS.map((c) => <CellField key={c} ids={lineIds} col={c} />)}</PropSection>
+        </>
       )}
       {msg && <p className={`small ${msg.ok ? 'ok' : 'bad'}`}>{msg.text}</p>}
       <div className="info-actions">
@@ -808,7 +832,7 @@ function Coordinates({ id, lng, lat, editable }: { id: string; lng: number; lat:
     const e = parseFloat(edit.e.replace(/[,\s]/g, ''));
     const bad = enProblem(e, n);
     if (bad) return setErr(bad);
-    const p = unprojectEN(edit.crsId, e, n);
+    const p = placeEN(edit.crsId, e, n);
     setBusy(true);
     setErr(null);
     const problem = runtime.ctrl ? await runtime.ctrl.relocate(id, p) : 'Map not ready';
@@ -856,9 +880,10 @@ function Coordinates({ id, lng, lat, editable }: { id: string; lng: number; lat:
   );
 }
 
-export function Row({ k, v }: { k: React.ReactNode; v: React.ReactNode }) {
+/** `calc` = worked out by the app, so it cannot be typed. */
+export function Row({ k, v, calc, title }: { k: React.ReactNode; v: React.ReactNode; calc?: boolean; title?: string }) {
   return (
-    <div className="row">
+    <div className={calc ? 'row calc' : 'row'} title={title}>
       <span className="muted">{k}</span>
       <span>{v}</span>
     </div>

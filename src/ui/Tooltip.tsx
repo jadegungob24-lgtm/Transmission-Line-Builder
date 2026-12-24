@@ -56,7 +56,7 @@ export function Tooltips() {
     };
     const over = (e: PointerEvent) => {
       if (e.pointerType === 'touch' || e.buttons) return;
-      begin(e.target, e.target instanceof Element && e.target.closest('.xt-row, tbody tr') ? WAIT_ROW_MS : WAIT_MS, { x: e.clientX, y: e.clientY });
+      begin(e.target, e.target instanceof Element && e.target.closest('.xt-row, .sg-row, tbody tr') ? WAIT_ROW_MS : WAIT_MS, { x: e.clientX, y: e.clientY });
     };
     const focus = (e: FocusEvent) => { if (e.target instanceof Element && e.target.matches(':focus-visible')) begin(e.target, WAIT_MS); };
     window.addEventListener('pointerover', over);

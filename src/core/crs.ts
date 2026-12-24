@@ -158,11 +158,32 @@ export function gridLine(a: { id?: string; lng: number; lat: number }, b: { lng:
   return { length: Math.hypot(e, n), bearing: ((Math.atan2(e, n) * 180) / Math.PI + 360) % 360 };
 }
 
-/** Easting / Northing in a fixed CRS (not auto) → WGS 84 lng/lat. */
+/** Easting / Northing in a fixed CRS (not auto) → WGS 84 lng/lat, as other software converts it. */
 export function unprojectEN(crsId: CrsId, easting: number, northing: number): { lng: number; lat: number } {
   const c = CRS_BY_ID[crsId === 'auto' ? 'prs92-3' : crsId];
   const [lng, lat] = conv(c.proj!).inverse([easting, northing]);
   return { lng, lat };
+}
+
+/**
+ * The place of a structure from its easting and northing, so that `projectLL` gives the same numbers back.
+ * The usual way back through the PRS92 and Luzon 1911 shift is 1 to 2 mm off, enough to show another last
+ * digit than was typed, so what is left over is taken off again.
+ */
+export function placeEN(crsId: CrsId, easting: number, northing: number): { lng: number; lat: number } {
+  const crs = crsId === 'auto' ? 'prs92-3' : crsId;
+  let p = unprojectEN(crs, easting, northing);
+  let [x, y] = [easting, northing];
+  for (let i = 0; i < 2; i++) {
+    const at = projectLL(p.lng, p.lat, crs);
+    const [e, n] = [easting - at.easting, northing - at.northing];
+    // far outside its area a system does not lead back to the same place
+    if (!(Math.hypot(e, n) < 1)) break;
+    x += e;
+    y += n;
+    p = unprojectEN(crs, x, y);
+  }
+  return p;
 }
 
 /** Plausible Easting / Northing for the Philippines in any of the CRSs above. */

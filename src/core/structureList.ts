@@ -1,11 +1,10 @@
 import type { Cell, Feature, Row, Sheet } from 'write-excel-file/browser';
 import { DEF_BY_ID, modelOf, structureHeight } from '../catalog/structures';
 import { VOLTAGES } from '../catalog/voltages';
-import { layoutSpan } from '../conductors/spanWires';
 import { neighbours } from '../network/connectivity';
 import { attachmentTotal, negativeSpan, spanText, LoadSpan, loadSpans, WEIGHT_CASE_TEXT, WEIGHT_CASES } from '../network/loadSpans';
 import { LineNote, undergroundOf } from '../network/lineNotes';
-import { lineRoute } from '../network/profile';
+import { traceLines } from '../network/lines';
 import { gridLine, projectSt } from './crs';
 import { headCell, numCell, strCell } from './excel';
 import { conditionSet } from './lineDesign';
@@ -51,26 +50,14 @@ export const HW_COLUMNS: HwColumn[] = [
 type Structures = Record<string, Structure>;
 type Spans = Record<string, Span>;
 
-/** Every line of the project once, as structure ids in order. A closed ring ends where it starts. */
+/** Every line of the project once, as structure ids in order: the same lines as the quantities. A closed line ends where it starts. */
 export function structureLines(structures: Structures, spans: Spans): string[][] {
-  const done = new Set<string>();
-  const pair = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
-  const no = (id: string) => structures[id]?.no ?? 0;
-  const out: string[][] = [];
-  for (const sp of Object.values(spans)) {
-    if (!structures[sp.a] || !structures[sp.b] || done.has(pair(sp.a, sp.b))) continue;
-    let route = lineRoute({ kind: 'span', id: sp.id }, structures, spans);
-    if (!route) continue;
-    const ids = [...new Set(route)];
-    if (ids.length < route.length && !(route.length === ids.length + 1 && route[0] === route[route.length - 1])) {
-      // a ring with no end is walked around in both directions: go around once, from the lowest number
-      const start = ids.reduce((m, id, i) => (no(id) < no(ids[m]) ? i : m), 0);
-      route = [...ids.slice(start), ...ids.slice(0, start), ids[start]];
-    }
-    route.slice(1).forEach((id, i) => done.add(pair(route![i], id)));
-    out.push(route);
-  }
-  return out.sort((p, q) => no(p[0]) - no(q[0]) || no(p[1]) - no(q[1]));
+  const no = (id: string) => structures[id].no ?? 0;
+  const seen = new Set<string>();
+  return traceLines(structures, spans).map((l) => l.route)
+    // two spans between the same two structures are one line here
+    .filter((r) => { const key = r.length === 2 ? [...r].sort().join('|') : r.join('|'); return !seen.has(key) && !!seen.add(key); })
+    .sort((p, q) => no(p[0]) - no(q[0]) || no(p[1]) - no(q[1]));
 }
 
 /** Distance of each structure from the start of its line (m). */
@@ -80,21 +67,33 @@ export function stationsOf(route: string[], structures: Structures): number[] {
 }
 
 /**
- * Whether the per-span counts of structure `i` of line `k` are for its next span there.
- * Where several lines start at one structure they can only belong to the first.
+ * The line that the per-span counts of each structure belong to. Where several lines start at one
+ * structure they can only be for one of them: the one whose next structure has the lowest number.
+ * It does not depend on the order of the lines, so every list and total gives the same answer.
  */
-export const ownsNextSpan = (lines: string[][], k: number, i: number) =>
-  i < lines[k].length - 1 && !lines.slice(0, k).some((l) => l.slice(0, -1).includes(lines[k][i]));
+export function spanOwners(lines: string[][], structures: Structures): Map<string, number> {
+  const out = new Map<string, number>();
+  const to = new Map<string, string>();
+  const before = (a: string, b: string) => ((structures[a]?.no ?? 0) - (structures[b]?.no ?? 0) || (a < b ? -1 : 1)) < 0;
+  lines.forEach((l, k) => l.slice(0, -1).forEach((id, i) => {
+    const had = to.get(id);
+    if (had == null || (had !== l[i + 1] && before(l[i + 1], had))) { out.set(id, k); to.set(id, l[i + 1]); }
+  }));
+  return out;
+}
+
+/** Circuits one end of a span has for it; `layoutSpan` strings as many as both ends have. */
+const circuitsAt = (st: Structure, slots: number[]) => { const m = modelOf(st); return m.exclusive ? slots.length : m.circuits.length; };
 
 /**
  * Conductor tension strings: a strain tower ends every phase of every span on it with one.
  * Null for the others: poles and stations do not say how they hold the wires, and a diving
  * structure is always drawn with two circuits, whatever the line has.
  */
-export function tensionStrings(st: Structure, structures: Structures, spans: Spans): number | null {
+export function tensionStrings(st: Structure, structures: Structures, spans: Spans, beside?: { span: Span }[]): number | null {
   if (DEF_BY_ID[st.defId].category !== 'tower' || st.defId === 'diving' || !modelOf(st).strain) return null;
-  const n = neighbours(st.id, spans).reduce((sum, { span: s }) =>
-    sum + (structures[s.a] && structures[s.b] ? layoutSpan(s, structures[s.a], structures[s.b]).circuits * 3 : 0), 0);
+  const n = (beside ?? neighbours(st.id, spans)).reduce((sum, { span: s }) =>
+    sum + (structures[s.a] && structures[s.b] ? Math.min(circuitsAt(structures[s.a], s.slotsA), circuitsAt(structures[s.b], s.slotsB)) * 3 : 0), 0);
   return n || null;
 }
 
@@ -175,7 +174,7 @@ export const attachmentNotes = (l: LoadSpan): string[] => l.attachments.flatMap(
     return parts.length ? [`${row.name} ${WEIGHT_CASE_TEXT[when]} ${parts.join(', ')}`] : [];
   }));
 
-function lineSheet(project: string, name: string, lines: string[][], k: number, structures: Structures, spans: Spans, sheetNos: SheetNos, below: Record<string, LineNote>, types: (string | null)[] | null): Sheet<unknown> {
+function lineSheet(project: string, name: string, lines: string[][], k: number, owners: Map<string, number>, structures: Structures, spans: Spans, sheetNos: SheetNos, below: Record<string, LineNote>, types: (string | null)[] | null): Sheet<unknown> {
   const route = lines[k];
   const sts = route.map((id) => structures[id]);
   const loads = loadSpans(route, structures, spans);
@@ -239,7 +238,7 @@ function lineSheet(project: string, name: string, lines: string[][], k: number, 
     const zone = systems.length > 1 ? `" (${p.zone})"` : '';
     const known = levels(i);
     const type = st.typeCode ?? types?.[i] ?? DEF_BY_ID[st.defId].short;
-    const ends = ownsNextSpan(lines, k, i);
+    const ends = i < sts.length - 1 && owners.get(route[i]) === k;
     const cells: (Cell | null)[] = [
       strCell(structureTag(st), { ...SMALL, fontWeight: 'bold' }),
       num(i > 0 && km !== Math.floor(at[i - 1] / 100000) ? km : null, 0),
@@ -312,10 +311,11 @@ function lineSheet(project: string, name: string, lines: string[][], k: number, 
 /** The worksheets of the Structure List, one per line. */
 export function buildStructureListSheets(project: string, structures: Structures, spans: Spans, sheetNos: SheetNos, notes: Record<string, LineNote> = useStore.getState().notes, angleTypes: AngleTypes = () => null): Sheet<unknown>[] {
   const lines = structureLines(structures, spans);
+  const owners = spanOwners(lines, structures);
   const used = new Set<string>();
   return lines.map((route, k) => {
     const [a, b] = [route[0], route[route.length - 1]].map((id) => structureTag(structures[id]));
-    return lineSheet(project, sheetName(lines.length === 1 ? 'Structure List' : `${a} to ${b}`, used), lines, k, structures, spans, sheetNos, notes, angleTypes(lines, k));
+    return lineSheet(project, sheetName(lines.length === 1 ? 'Structure List' : `${a} to ${b}`, used), lines, k, owners, structures, spans, sheetNos, notes, angleTypes(lines, k));
   });
 }
 

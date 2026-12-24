@@ -3,7 +3,8 @@ import { DEF_BY_ID } from '../catalog/structures';
 import { lineMeta, MAX_LINE_M } from '../core/explorer';
 import type { TowerType } from '../core/lineDesign';
 import { structureTag, useStore } from '../core/store';
-import { angleText } from '../core/structureList';
+import { setHw } from '../core/structureEdits';
+import { angleText, spanOwners } from '../core/structureList';
 import { Counts, DOUBLE_CIRCUIT_230, EVERY_KEYS, InsulatorKey, INSULATORS, LineInsulators, MAX_PER_SET, MAX_PLUS, QTY_COLUMNS, SET_KEYS, Takeoff, TakeoffRow } from '../core/takeoff';
 import type { Structure } from '../core/types';
 import { lineTakeoff } from '../network/lineTakeoff';
@@ -24,13 +25,6 @@ const whole = (v: number) => v.toLocaleString('en-US', { maximumFractionDigits: 
 const metres = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /** A count that may not come out whole: 118.61, and what to order for it. */
 const some = (v: number) => (Math.abs(v - Math.round(v)) < 1e-6 ? whole(v) : `${v.toFixed(2)} (order ${whole(Math.ceil(v))})`);
-
-const setHw = (st: Structure, change: Record<string, number | undefined>): Partial<Structure> => {
-  const hw = { ...st.list?.hw };
-  for (const [k, v] of Object.entries(change)) if (v == null) delete hw[k]; else hw[k] = v;
-  const list = { ...st.list, hw: Object.keys(hw).length ? hw : undefined };
-  return { list: Object.values(list).some((v) => v != null) ? list : undefined };
-};
 
 /** A field that takes its value when left or on Enter. What cannot be used stays, marked, until corrected. */
 function Field({ value, hint, label, title, bad: flag, off, words, row, col, read, onSave }: {
@@ -193,6 +187,7 @@ export function QuantitiesPanel() {
   const box = useRef<HTMLDivElement>(null);
   const lines = useMemo(() => traceLines(structures, spans), [structures, spans]);
   const routes = useMemo(() => lines.map((l) => l.route), [lines]);
+  const owners = useMemo(() => spanOwners(routes, structures), [routes, structures]);
   const at = Math.max(0, lines.findIndex((l) => l.spans.includes(pick ?? '')));
   const line = lines[at];
   const own = line && lineMeta(line.spans, line.first, meta);
@@ -295,7 +290,7 @@ export function QuantitiesPanel() {
             <tbody onKeyDown={rowKeys}>
               {t.rows.map((r, i) => structures[r.id] && !(i > 0 && line.route.indexOf(r.id) < i) && (
                 <QtyRow key={r.id} st={structures[r.id]} r={r} i={i} inner={i > 0 && i < t.rows.length - 1} on={r.id === on}
-                  spanOff={r.span == null || routes.slice(0, at).some((l) => l.slice(0, -1).includes(r.id))} onHw={onHw} onType={onType} />
+                  spanOff={r.span == null || owners.get(r.id) !== at} onHw={onHw} onType={onType} />
               ))}
             </tbody>
             <tfoot>

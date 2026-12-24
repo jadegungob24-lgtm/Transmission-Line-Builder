@@ -59,7 +59,7 @@
 .load-t th { padding: 2px 0; color: var(--muted); font-weight: 400; text-align: left; }
 .load-t .load-side th { padding-left: 10px; }
 .load-t td, .load-t .load-side th { white-space: nowrap; }
-.load-t thead th:not(:first-child), .load-t td { text-align: right; padding: 2px 0 2px 5px; }
+.load-t thead th:not(:first-child), .load-t td { text-align: right; padding: 2px 0 2px 3px; }
 
 @media (max-width: 760px) {
   .ls-fields label { width: calc(50% - 8px); }

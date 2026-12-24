@@ -20,4 +20,5 @@ const STRUCTURE: Record<string, IconName> = {
   connect: 'string', unstring: 'unstring', route: 'autoRoute',
 };
 
-export const StructureIcon = ({ icon }: { icon: string }) => <Icon name={STRUCTURE[icon] ?? 'suspension'} />;
+export const structureIcon = (icon: string): IconName => STRUCTURE[icon] ?? 'suspension';
+export const StructureIcon = ({ icon }: { icon: string }) => <Icon name={structureIcon(icon)} />;

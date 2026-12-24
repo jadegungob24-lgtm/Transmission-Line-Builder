@@ -8,18 +8,19 @@ import { structureTag } from '../core/store';
 import { hasElev } from '../core/terrain';
 import { groundOnSpan, surveyOnSpan } from '../core/surveyGround';
 import type { Selection, Span, Structure } from '../core/types';
-import { neighbours } from './connectivity';
+import { neighbours, SpansAt } from './connectivity';
 import { clearanceAt, ZoneMap } from './zones';
 
 // Plan & profile of a transmission line: the run of structures from one end of the
 // line to the other (through every tower/pole with exactly two connections),
 // the ground along it, and the lowest conductor of each span with its clearance.
 
-/** Ordered structure ids of the whole line through a structure or span, or null. */
-export function lineRoute(sel: Selection, structures: Record<string, Structure>, spans: Record<string, Span>): string[] | null {
+/** Ordered structure ids of the whole line through a structure or span, or null. `at` = the spans at each structure, where they are known already. */
+export function lineRoute(sel: Selection, structures: Record<string, Structure>, spans: Record<string, Span>, at?: SpansAt): string[] | null {
+  const beside = (id: string) => (at ? at.get(id) ?? [] : neighbours(id, spans));
   const through = (id: string) => {
     const st = structures[id];
-    return !!st && DEF_BY_ID[st.defId].role === 'line' && neighbours(id, spans).length === 2;
+    return !!st && DEF_BY_ID[st.defId].role === 'line' && beside(id).length === 2;
   };
   const walk = (from: string, prev: string) => {
     const out = [from];
@@ -27,7 +28,9 @@ export function lineRoute(sel: Selection, structures: Record<string, Structure>,
     let cur = from;
     let back = prev;
     while (through(cur)) {
-      const next = neighbours(cur, spans).map((n) => n.other).find((o) => o !== back);
+      const next = beside(cur).map((n) => n.other).find((o) => o !== back);
+      // a line that comes back to the tee or station it starts from ends there
+      if (next === prev && !through(prev)) out.push(next);
       if (!next || seen.has(next)) break;
       out.push(next);
       seen.add(next);
@@ -42,9 +45,10 @@ export function lineRoute(sel: Selection, structures: Record<string, Structure>,
     if (!sp) return null;
     route = [...walk(sp.a, sp.b).reverse(), ...walk(sp.b, sp.a)];
   } else {
-    const nb = neighbours(sel.id, spans);
+    const nb = beside(sel.id);
     if (!structures[sel.id] || nb.length === 0 || nb.length > 2) return null;
-    route = nb.length === 1 ? [sel.id, ...walk(nb[0].other, sel.id)] : [...walk(nb[0].other, sel.id).reverse(), sel.id, ...walk(nb[1].other, sel.id)];
+    const round = nb.length === 2 && !through(sel.id) ? walk(nb[0].other, sel.id) : [];
+    route = round[round.length - 1] === sel.id ? [sel.id, ...round] : nb.length === 1 ? [sel.id, ...walk(nb[0].other, sel.id)] : [...walk(nb[0].other, sel.id).reverse(), sel.id, ...walk(nb[1].other, sel.id)];
   }
   const no = (id: string) => structures[id]?.no ?? 0;
   if (no(route[0]) > no(route[route.length - 1])) route.reverse();
@@ -226,7 +230,9 @@ export function pointOnLine(p: Profile, structures: Record<string, Structure>, x
 
 /** 12345.6 → "12+345.6" (km + m), the usual chainage notation. */
 export function chainage(m: number, digits = 0): string {
-  const km = Math.floor(m / 1000);
-  const rest = m - km * 1000;
+  // rounded first, so the metres never show as 1000
+  const at = +m.toFixed(digits);
+  const km = Math.floor(at / 1000);
+  const rest = at - km * 1000;
   return `${km}+${rest.toFixed(digits).padStart(digits ? 4 + digits : 3, '0')}`;
 }

@@ -23,6 +23,18 @@ export function neighbours(id: string, spans: Record<string, Span>): { span: Spa
   return out;
 }
 
+/** The spans at every structure, found in one pass: the same lists as `neighbours` gives one by one. */
+export type SpansAt = Map<string, { span: Span; other: string }[]>;
+export function spansAt(spans: Record<string, Span>): SpansAt {
+  const at: SpansAt = new Map();
+  const add = (id: string, span: Span, other: string) => { const l = at.get(id); if (l) l.push({ span, other }); else at.set(id, [{ span, other }]); };
+  for (const s of Object.values(spans)) {
+    add(s.a, s, s.b);
+    if (s.b !== s.a) add(s.b, s, s.a);
+  }
+  return at;
+}
+
 /** Deflection angle of the line at a structure with exactly two spans, else null. */
 export function lineAngle(st: Structure, structures: Record<string, Structure>, spans: Record<string, Span>, nb = neighbours(st.id, spans)): number | null {
   if (nb.length !== 2) return null;

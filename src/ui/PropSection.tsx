@@ -15,13 +15,13 @@ function closed(): string[] {
 }
 
 /** `hold` keeps it open for now, whatever was chosen: its values are changing. */
-export function PropSection({ id, title, hold, children }: { id: string; title: string; hold?: boolean; children: React.ReactNode }) {
-  const [shut, setShut] = useState(() => closed().includes(id));
+export function PropSection({ id, title, hold, folded, children }: { id: string; title: string; hold?: boolean; /** Closed until opened for the first time. */ folded?: boolean; children: React.ReactNode }) {
+  const [shut, setShut] = useState(() => closed().includes(id) || (!!folded && !closed().includes(`+${id}`)));
   const open = hold || !shut;
   const flip = () => {
     if (hold) return;
     setShut(!shut);
-    try { localStorage.setItem(KEY, JSON.stringify([...closed().filter((q) => q !== id), ...(shut ? [] : [id])])); } catch { /* storage blocked: just not remembered */ }
+    try { localStorage.setItem(KEY, JSON.stringify([...closed().filter((q) => q !== id && q !== `+${id}`), ...(shut ? (folded ? [`+${id}`] : []) : [id])])); } catch { /* storage blocked: just not remembered */ }
   };
   return (
     <>

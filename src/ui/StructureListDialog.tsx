@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { structureTag, useStore } from '../core/store';
-import { HW_COLUMNS, ownsNextSpan, stationsOf, structureLines, tensionStrings } from '../core/structureList';
+import { HW_COLUMNS, spanOwners, stationsOf, structureLines, tensionStrings } from '../core/structureList';
 import type { ListDetails, Structure } from '../core/types';
 import { chainage } from '../network/profile';
 import { Modal } from './Modal';
@@ -132,7 +132,8 @@ export function StructureListDialog({ onClose }: { onClose: () => void }) {
   const shown = useMemo(() => {
     const route = lines[line] ?? [];
     const xs = stationsOf(route, structures);
-    return route.map((id, i) => ({ id, x: xs[i], spanAhead: ownsNextSpan(lines, line, i), tension: tensionStrings(structures[id], structures, spans) }))
+    const owners = spanOwners(lines, structures);
+    return route.map((id, i) => ({ id, x: xs[i], spanAhead: i < route.length - 1 && owners.get(id) === line, tension: tensionStrings(structures[id], structures, spans) }))
       // a ring comes back to its first structure, which needs only one row
       .filter((r, i) => rows[r.id] && route.indexOf(r.id) === i);
   }, [lines, line, structures, spans, crs]); // eslint-disable-line react-hooks/exhaustive-deps

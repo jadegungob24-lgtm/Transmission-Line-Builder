@@ -61,12 +61,14 @@ function lowPoint(w: Wire): [fromA: number, fromB: number] {
 /** `route` = structure ids along the line (see lineRoute). */
 export function loadSpans(route: string[], structures: Record<string, Structure>, spans: Record<string, Span>): LoadSpan[] {
   const sts = route.map((id) => structures[id]);
-  const list = Object.values(spans);
+  const pair = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+  const between = new Map<string, Span>();
+  for (const s of Object.values(spans)) { const k = pair(s.a, s.b); if (!between.has(k)) between.set(k, s); }
   const sets = sts.map(() => new Map<string, AttachmentSpan>());
   const heights = sts.map(() => new Map<string, number>());
   const sections = sts.slice(1).map((Q, i) => {
     const P = sts[i];
-    const sp = list.find((s) => (s.a === P.id && s.b === Q.id) || (s.a === Q.id && s.b === P.id));
+    const sp = between.get(pair(P.id, Q.id));
     const part = (when: WeightCase) => {
       const cond = LOAD_CASE[when];
       const has = sp && { cond: hasCondition(sp, cond), gw: hasCondition(sp, cond, 'gw') };

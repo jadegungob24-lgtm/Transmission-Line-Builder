@@ -23,6 +23,12 @@ export function spanLimits(a: Structure, b: Structure, voltage: VoltageId): { mi
   return { min: low ? apart * 0.75 : usual, usual, max: V.maxSpan * Math.min(...defs.map((d) => d.spanFactor)) };
 }
 
+/** The structure being moved, or moved by an unsaved edit: its spans have live labels. */
+export function movedNow(): string | null {
+  const s = useStore.getState();
+  return s.movingId ?? (s.edit && editDirty(s) ? s.edit.id : null);
+}
+
 export function attachSpanLabels(map: MLMap): () => void {
   let markers: maplibregl.Marker[] = [];
   let raf = 0;
@@ -30,7 +36,7 @@ export function attachSpanLabels(map: MLMap): () => void {
   const draw = () => {
     raf = 0;
     const s = useStore.getState();
-    const id = s.movingId ?? (s.edit && editDirty(s) ? s.edit.id : null);
+    const id = movedNow();
     const st = id ? s.structures[id] : null;
     const base = s.edit?.base;
     const want = st

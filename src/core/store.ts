@@ -15,6 +15,7 @@ import { LineNote, readNotes } from '../network/lineNotes';
 import { traceLines } from '../network/lines';
 import { GroundPt, readGround, setActiveGround } from './surveyGround';
 import { surveyedElev } from './terrain';
+import { typePatch } from './structureEdits';
 import type { Overlay, ProjectMeta, Road, RoadClass, Selection, Span, Structure, Tool } from './types';
 
 const ROAD_VIS_KEY = 'phgrid.roadVis';
@@ -916,10 +917,10 @@ export const useStore = create<State>()((set, get) => ({
     const st = s.structures[id];
     const def = DEF_BY_ID[defId];
     if (!st || !def || def.role !== 'line' || !defSupports(def, st.voltage) || st.defId === defId) return;
-    const range = insulatorRange(defId, st.voltage);
-    let insLen = st.insLen;
-    if (!range || (insLen != null && (insLen < range.min - 1e-9 || insLen > range.max + 1e-9))) insLen = undefined;
-    const next: Structure = { ...st, defId, insLen };
+    const change = typePatch(st, defId);
+    if (!change) return;
+    const { insLen } = change;
+    const next: Structure = { ...st, ...change };
     const structures = { ...s.structures, [id]: next };
     const edit = immediate && s.edit && s.edit.base[id]
       ? { id: s.edit.id, base: { ...s.edit.base, [id]: { ...s.edit.base[id], defId, insLen } } }
@@ -1095,7 +1096,8 @@ export const useStore = create<State>()((set, get) => ({
   toggleMulti: (id) => {
     const s = get();
     if (!s.structures[id]) return;
-    if (s.picks.length) return s.toggleKey(keyOf('s', id));
+    // with something else selected as well, that stays
+    if (s.picks.length || s.selected?.kind === 'span' || s.roadSel || s.pick) return s.toggleKey(keyOf('s', id));
     const base = s.multi.length ? s.multi : s.selected?.kind === 'structure' ? [s.selected.id] : [];
     const had = base.includes(id);
     const multi = had ? base.filter((x) => x !== id) : [...base, id];

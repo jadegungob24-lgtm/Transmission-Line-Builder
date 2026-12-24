@@ -1,24 +1,33 @@
-import { useEffect, useRef, useState } from 'react';
-import { clampSide, setLayout, useLayout } from './layout';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { startDrag } from './dock/drag';
+import { MenuButton, PanelTabs, tabMenu } from './dock/Head';
+import { PANEL_NAME } from './dock/model';
+import { Slot } from './dock/Slot';
+import { clampSide, drawnTree, setLayout, showPanel, toggleGroup, useLayout } from './layout';
 import { moveTime } from './motion';
 import { Icon } from './Icons';
 
-// A side panel: a heading with a hide button, a scrolling body, and an edge to drag
-// (or arrow keys) to change its width. Hidden, it leaves a slim bar that brings it back.
+// The panels at the left or right: a heading (or tabs, when there are several) with a menu and a hide
+// button, and an edge to drag (or arrow keys) to change the width. Hidden, they leave a slim bar that
+// brings them back.
 
-export function Side({ side, title, children }: { side: 'left' | 'right'; title: string; children: React.ReactNode }) {
-  const open = useLayout((s) => s[side]);
+export function Side({ side }: { side: 'left' | 'right' }) {
+  const s = useLayout();
+  const g = drawnTree(s).places[side];
+  // one that fills the workspace is not here meanwhile
+  const tabs = g.tabs.filter((id) => id !== s.full);
+  const on = g.on && g.on !== s.full ? g.on : tabs[0];
+  const open = g.open && tabs.length > 0;
   const key = side === 'left' ? 'leftW' : 'rightW';
-  const width = useLayout((s) => s[key]);
+  const width = s[key];
   const box = useRef<HTMLElement>(null);
   const out = side === 'left' ? 1 : -1; // the way the edge moves to widen the panel
-  const show = (v: boolean) => setLayout({ [side]: v });
 
   // Hidden: it slides away first and gives up its place after, so the map is resized once.
   // Shown: it takes its place at once and slides in. Not when the app opens.
   const [there, setThere] = useState(open);
   const [slid, setSlid] = useState(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (open === there) return;
     setSlid(true);
     if (open) return setThere(true);
@@ -26,13 +35,18 @@ export function Side({ side, title, children }: { side: 'left' | 'right'; title:
     return () => window.clearTimeout(t);
   }, [open, there]);
 
+  if (!on) return null;
+  const several = tabs.length > 1;
+  const title = several ? `${side} panels` : PANEL_NAME[on];
   if (!there) {
-    return (
-      <button className={`side-rail ${side}-rail`} onClick={() => show(true)} title={`Show ${title}`} aria-label={`Show ${title}`} aria-expanded={false}>
+    const bar = (id: typeof on) => (
+      <button key={id} className={`side-rail ${side}-rail`} onClick={() => (s.narrow ? setLayout({ [side]: true }) : showPanel(id))} title={`Show ${PANEL_NAME[id]}`} aria-label={`Show ${PANEL_NAME[id]}`} aria-expanded={false}
+        onContextMenu={(e) => { e.preventDefault(); if (!s.narrow) tabMenu(e, id); }} data-group={several ? undefined : side}>
         <Icon name="chevron" turn={side === 'left' ? undefined : 'left'} />
-        <span className="side-rail-name" aria-hidden>{title}</span>
+        <span className="side-rail-name" aria-hidden>{PANEL_NAME[id]}</span>
       </button>
     );
+    return several ? <div className={`side-rails ${side}-rail`} data-group={side}>{tabs.map(bar)}</div> : bar(on);
   }
 
   const now = () => box.current!.getBoundingClientRect().width;
@@ -53,12 +67,13 @@ export function Side({ side, title, children }: { side: 'left' | 'right'; title:
   };
 
   return (
-    <aside ref={box} className={`${side}${!open ? ' going' : slid ? ' coming' : ''}`} aria-label={title} style={width ? ({ '--side-w': `${width}px` } as React.CSSProperties) : undefined}>
-      <div className="side-head">
-        <b>{title}</b>
-        <button className="side-hide" onClick={() => show(false)} title={`Hide ${title}`} aria-label={`Hide ${title}`}><Icon name="hidePanel" className={side === 'left' ? '' : 'flip'} /></button>
+    <aside ref={box} className={`${side}${!open ? ' going' : slid ? ' coming' : ''}`} data-group={side} aria-label={several ? `Panels at the ${side}` : title} style={width ? ({ '--side-w': `${width}px` } as React.CSSProperties) : undefined}>
+      <div className="side-head" data-head onPointerDown={(e) => { if (!(e.target as Element).closest('button')) startDrag(e, tabs); }} onContextMenu={(e) => { if (!s.narrow) { e.preventDefault(); tabMenu(e, on); } }}>
+        {several ? <PanelTabs tabs={tabs} on={on} label={`Panels at the ${side}`} /> : <b data-tab={on}>{title}</b>}
+        <MenuButton id={on} />
+        <button className="side-hide" onClick={() => toggleGroup(side, false)} title={`Hide ${title}`} aria-label={`Hide ${title}`}><Icon name="hidePanel" className={side === 'left' ? '' : 'flip'} /></button>
       </div>
-      <div className="side-body">{children}</div>
+      <Slot tabs={tabs} on={on} slim tabbed={several} />
       <div
         className="side-grip" role="separator" aria-orientation="vertical" aria-label={`Resize ${title}`} tabIndex={0}
         title="Drag to resize, double-click to reset" onPointerDown={drag} onDoubleClick={() => setLayout({ [key]: null })}

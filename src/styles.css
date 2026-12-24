@@ -165,28 +165,11 @@ kbd { background: var(--bg2); border: 1px solid var(--line); border-bottom-width
 }
 .schedule td { padding: 5px 8px; white-space: nowrap; border-bottom: 1px solid var(--hair); }
 .schedule .r { text-align: right; }
-.schedule td.links { color: var(--muted); white-space: normal; min-width: 180px; }
-.schedule td.remark-cell { white-space: normal; min-width: 200px; font-weight: 500; }
-.type-select, .sched-type {
+.type-select {
   background: var(--bg2); color: var(--text); border: 1px solid var(--line);
   border-radius: var(--r); padding: 2px 6px; font: inherit; cursor: pointer;
 }
-.type-select:hover, .sched-type:hover, .type-select:focus, .sched-type:focus { border-color: var(--accent); outline: none; }
-.sched-type { padding: 2px 4px; font-size: var(--fs-s); }
-.schedule td.coord-cell { cursor: text; }
-.schedule td.coord-cell:hover .coord-val { color: var(--accent); text-decoration: underline dotted; }
-.sched-coord-wrap { display: inline-flex; align-items: center; gap: 3px; }
-.sched-coord-input {
-  width: 96px; text-align: right; background: var(--bg2); color: var(--text);
-  border: 1px solid var(--accent); border-radius: var(--r); padding: 2px 5px; font: inherit;
-  font-variant-numeric: tabular-nums;
-}
-.coord-act {
-  background: var(--bg2); border: 1px solid var(--line); color: var(--text);
-  border-radius: var(--r); padding: 1px 5px; font-size: var(--fs-xs); line-height: 1.3; cursor: pointer;
-}
-.coord-act:hover { border-color: var(--accent); }
-.coord-act.ok { color: var(--ok); }
+.type-select:hover, .type-select:focus { border-color: var(--accent); outline: none; }
 .schedule tbody tr { cursor: pointer; }
 .schedule tbody tr:hover { background: var(--wash); }
 .schedule tbody tr.on { background: var(--sel); }
@@ -219,7 +202,6 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); fon
 }
 .multi-tags button:hover { border-color: var(--bad); }
 .multi-ins { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
-.schedule tbody tr.multi { background: var(--sel); }
 
 /* plan & profile */
 .pp-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -244,20 +226,13 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); fon
 .name-input { width: 130px !important; text-align: left !important; }
 .name-hint { margin: 0 0 4px; text-align: right; font-size: var(--fs-xs); }
 .edit-bar {
-  position: sticky; top: 0; z-index: 2; margin: 0 -12px 8px; padding: 8px 12px; display: flex; align-items: center; gap: 6px;
+  position: sticky; top: 0; z-index: 2; margin: 0 -12px 8px; padding: 8px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
   background: var(--warn-bg); border-top: 1px solid var(--warn-line); border-bottom: 1px solid var(--warn-line);
 }
-.edit-bar span { flex: 1; color: var(--warn-text); font-weight: 600; font-size: var(--fs-s); }
+.edit-bar span { flex: 1; white-space: nowrap; color: var(--warn-text); font-weight: 600; font-size: var(--fs-s); }
 .edit-bar button { background: var(--bg2); border: 1px solid var(--line); border-radius: var(--r); padding: 5px 12px; }
 .edit-bar button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 .edit-bar button:hover { border-color: var(--accent); }
-.schedule td.name-cell { position: relative; }
-.rename-btn { background: none; border: 0; color: var(--muted); padding: 0 0 0 6px; opacity: 0; font-size: var(--fs-s); }
-.schedule tbody tr:hover .rename-btn { opacity: 1; }
-.rename-btn:hover { color: var(--accent); }
-.sched-rename input {
-  width: 110px; background: var(--bg2); color: var(--text); border: 1px solid var(--accent); border-radius: var(--r); padding: 2px 6px; font: inherit;
-}
 
 /* Google Earth import */
 .import-dlg { width: min(540px, calc(100vw - 32px)); }

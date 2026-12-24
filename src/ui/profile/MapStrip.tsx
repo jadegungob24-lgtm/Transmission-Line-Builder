@@ -1,3 +1,5 @@
+import type { OnStation } from './draw';
+import { Glow, IconMark, LabelText, ProfileLabels, Ring } from './labels';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { VOLTAGES } from '../../catalog/voltages';
 import { enuOffset, LL, mercScale, mercX, mercY } from '../../core/geo';
@@ -26,7 +28,8 @@ function viewOf(p: Profile, structures: Record<string, Structure>, x0: number, x
   const pts = at.map((q) => enuOffset(first, q));
   const [ex, ny] = pts[pts.length - 1];
   const len = Math.hypot(ex, ny) || 1;
-  const cos = ex / len;
+  // a line that comes back to where it starts has no direction of its own: north is up
+  const cos = ex || ny ? ex / len : 1;
   const sin = ny / len;
   const rx = pts.map(([e, n]) => e * cos + n * sin);
   const ry = pts.map(([e, n]) => -e * sin + n * cos);
@@ -134,14 +137,17 @@ async function picture(v: View, px: number, part?: (url: string) => void): Promi
   }
 }
 
-export function MapStrip({ f, box, p, structures, spans, crossings, notes, px, onReady, onStation, onNote }: {
+export function MapStrip({ f, box, p, structures, spans, crossings, notes, px, onReady, onStation, onNote, labels: L, selected }: {
   f: Frame; box: Box; p: Profile; structures: Record<string, Structure>; spans: Record<string, Span>; crossings: PlacedCrossing[];
   notes?: LineNotes;
   /** Picture pixels per drawing unit. */
   px: number;
   onReady?: (ok: boolean) => void;
-  onStation?: (id: string) => void;
+  onStation?: OnStation;
   onNote?: (n: LineNote, q?: PlacedNote) => void;
+  /** The label settings, and what is selected: on screen only. */
+  labels?: ProfileLabels;
+  selected?: Set<string>;
 }) {
   const clip = useId();
   const v = useMemo(() => viewOf(p, structures, f.x0, f.x1, box), [p, structures, f.x0, f.x1, box.x, box.y, box.w, box.h]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -160,6 +166,8 @@ export function MapStrip({ f, box, p, structures, spans, crossings, notes, px, o
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const to = place(v);
+  // a line that comes back to where it starts has that structure once on the map
+  const places = p.stations.length > 1 && p.stations[0].id === p.stations[p.stations.length - 1].id ? p.stations.slice(1) : p.stations;
   const line = (q: LL[]) => q.map((c) => to(c).map((n) => n.toFixed(2)).join()).join(' ');
   const mine = useMemo(() => new Set(p.stations.map((s) => s.id)), [p]);
   const corridors = useMemo(() => buildRowCorridorsGeo(structures, spans), [structures, spans]);
@@ -193,6 +201,39 @@ export function MapStrip({ f, box, p, structures, spans, crossings, notes, px, o
   }));
   const corners: [number, number][] = [[x + w - u * 3, y + u * 3], [x + u * 3, y + u * 3], [x + u * 3, y + h - u * 3]];
   const arrow = corners.find((q) => gap(q) > u * 7) ?? corners.reduce((a, b) => (gap(b) > gap(a) ? b : a));
+  /** A structure by the label settings: its symbol, and as much of its label as there is room for. */
+  const stationMark = (s: Profile['stations'][number], at: [number, number]) => {
+    const { o } = L!;
+    const lu = u * L!.k;
+    const m = o.symbolSize / 14;
+    const all = L!.of(s);
+    const gap = u * (0.6 + (o.gap - 6) / 12) + (m - 1) * u * 0.35;
+    let mark: { lines: string[]; x: number; y: number; w: number } | undefined;
+    for (const lines of all.length > 1 ? [all, all.slice(0, 1)] : all.length ? [all] : []) {
+      const lw = Math.max(...lines.map((t) => textW(t, lu)));
+      const tall = (lines.length - 1) * lu * 1.15;
+      // the rows it takes, so another label on any of them counts
+      const rows = (a: number, b: number) => Array.from({ length: Math.ceil((tall + lu) / u) }, (_, i) => ({ x: at[0] + a, y: at[1] + b + i * u, w: lw }));
+      // several lines only where they are all on the picture
+      const whole = (r: { y: number }[]) => lines.length === 1 || (r[0].y - lu > y && r[0].y + tall < y + h);
+      const clear = (r: { x: number; y: number; w: number }[]) => !r.some((q) => taken.some((t) => Math.abs(t.y - q.y) < u * 1.05 && q.x < t.x + t.w && t.x < q.x + q.w));
+      const spot = [[gap, -u * 0.5 - tall], [gap, u * 1.2 * L!.k], [-lw - gap, -u * 0.5 - tall], [-lw - gap, u * 1.2 * L!.k]].map(([a, b]) => rows(a, b)).find((r) => whole(r) && (clear(r) || !o.avoid));
+      if (!spot) continue;
+      taken.push(...spot);
+      mark = { lines, x: spot[0].x + lw / 2, y: spot[0].y, w: lw };
+      break;
+    }
+    const a = u * 0.35 * m;
+    const edge = { fill: '#ff2fd0', stroke: '#fff', strokeWidth: u * 0.08 };
+    return (
+      <g key={s.id} data-layer={CAD.structuresPlan} data-st={onStation && s.id} className="pp-st" onClick={onStation && ((e) => { e.stopPropagation(); onStation(s.id, e); })}>
+        {o.symbols === 'icons' ? <IconMark name={L!.icon(s.id)} x={at[0]} y={at[1]} size={u * 1.9 * m} ink="#fff" halo="#0b0f13" />
+          : o.symbols === 'shapes' && !s.strain ? <circle cx={at[0]} cy={at[1]} r={a * 1.1} {...edge} />
+            : <rect x={at[0] - a} y={at[1] - a} width={a * 2} height={a * 2} {...edge} />}
+        {mark && <LabelText {...mark} u={lu} on={selected?.has(s.id)} fill={o.color ?? '#fff'} halo={o.color} back={o.back} pal={f.pal} />}
+      </g>
+    );
+  };
   return (
     <g fontSize={u} data-layer={CAD.marksPlan}>
       <clipPath id={clip}><rect x={x} y={y} width={w} height={h} /></clipPath>
@@ -209,13 +250,16 @@ export function MapStrip({ f, box, p, structures, spans, crossings, notes, px, o
           <polyline key={s.id} data-layer={CAD.route} fill="none" stroke={VOLTAGES[s.voltage].color} strokeWidth={u * 0.13} points={line([structures[s.a], structures[s.b]])} />
         ))}
         <polyline data-layer={CAD.route} fill="none" stroke="#ff2fd0" strokeWidth={u * 0.2} points={line(p.stations.map((s) => structures[s.id]))} />
-        {p.stations.map((s) => {
+        {selected && p.spans.filter((s) => selected.has(s.id)).map((s) => <Glow key={s.id} w={u * 0.7} points={line([structures[s.from], structures[s.to]])} />)}
+        {selected && places.filter((s) => selected.has(s.id)).map((s) => { const [cx, cy] = to(structures[s.id]); return <Ring key={s.id} x={cx} y={cy} r={u * 0.95} />; })}
+        {places.map((s) => {
           const at = to(structures[s.id]);
           if (!inside(at)) return null;
+          if (L) return stationMark(s, at);
           const tw = textW(s.tag, u);
           const spot = [[u * 0.6, -u * 0.5], [u * 0.6, u * 1.2], [-tw - u * 0.6, -u * 0.5], [-tw - u * 0.6, u * 1.2]].map(([a, b]) => ({ x: at[0] + a, y: at[1] + b, w: tw })).find(free);
           return (
-            <g key={s.id} data-layer={CAD.structuresPlan} className="pp-st" onClick={onStation && ((e) => { e.stopPropagation(); onStation(s.id); })}>
+            <g key={s.id} data-layer={CAD.structuresPlan} data-st={onStation && s.id} className="pp-st" onClick={onStation && ((e) => { e.stopPropagation(); onStation(s.id, e); })}>
               <rect x={at[0] - u * 0.35} y={at[1] - u * 0.35} width={u * 0.7} height={u * 0.7} fill="#ff2fd0" stroke="#fff" strokeWidth={u * 0.08} />
               {spot && <text x={spot.x} y={spot.y} fill="#fff" {...halo}>{s.tag}</text>}
             </g>

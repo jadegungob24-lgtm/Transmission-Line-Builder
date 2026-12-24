@@ -81,14 +81,14 @@ function nearLine(map: MLMap, from: Place): Place {
   const at = seen.find((p) => p.id === sel) ?? seen.reduce((a, p) => (off(p) < off(a) ? p : a));
   return { lng: at.lng, lat: at.lat, zoom: 15.5 };
 }
-/** Open the Plan view or 3D view tab. */
-export function openMapView(to: MapViewId) {
+/** Open the Plan view or 3D view tab, at a place if one is given. */
+export function openMapView(to: MapViewId, at?: Place) {
   const map = runtime.map;
-  if (!map || useLayout.getState().mapView === to) return showMap();
+  if (!map || (useLayout.getState().mapView === to && !at)) return showMap();
   const follow = moved(map);
   const kept = follow ? undefined : place[to];
-  let dest = kept ?? (flying && arrived ? arrived : here(map));
-  if (to === '3d' && !kept) dest = nearLine(map, dest);
+  let dest = at ?? kept ?? (flying && arrived ? arrived : here(map));
+  if (to === '3d' && !kept && !at) dest = nearLine(map, dest);
   enter(to, { ...dest, ...(angle[to] ?? { bearing: map.getBearing() || -30, pitch: OBLIQUE_PITCH }) }, 800);
 }
 

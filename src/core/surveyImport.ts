@@ -1,4 +1,4 @@
-import { CrsId, enProblem, projectLL, unprojectEN } from './crs';
+import { CrsId, enProblem, placeEN, projectLL, unprojectEN } from './crs';
 import { LL, trueOffset } from './geo';
 import { MAX_NAME, structureTag } from './store';
 import { GROUND_OFFSET_M, GroundPt } from './surveyGround';
@@ -216,18 +216,18 @@ function mustRead(r: TableRow, f: Field, o: ReadOptions): number | string {
 /** Same limits as the coordinate check of the map: the Philippines and its waters. */
 const llProblem = (lng: number, lat: number) => (lat < 3.5 || lat > 22 || lng < 114 || lng > 127.5 ? 'Those coordinates are outside the Philippines' : null);
 
-/** The place in a row, or why it cannot be read. `outside`: beyond the area the system is meant for. */
-function readPlace(r: TableRow, o: ReadOptions): (LL & { outside: boolean }) | string {
+/** The place in a row, or why it cannot be read. `outside`: beyond the area the system is meant for. A structure has to show the coordinates it came with, so it is placed with `placeEN`. */
+function readPlace(r: TableRow, o: ReadOptions, place = unprojectEN): (LL & { outside: boolean }) | string {
   const a = mustRead(r, o.form === 'en' ? 'e' : 'lat', o);
   if (typeof a === 'string') return a;
   const b = mustRead(r, o.form === 'en' ? 'n' : 'lng', o);
   if (typeof b === 'string') return b;
   if (o.form === 'll') return llProblem(b, a) ?? { lng: b, lat: a, outside: false };
-  return enProblem(a, b) ?? fromEN(a, b, o.crs);
+  return enProblem(a, b) ?? fromEN(a, b, o.crs, place);
 }
 
-function fromEN(e: number, n: number, crs: CrsId) {
-  const p = unprojectEN(crs, e, n);
+function fromEN(e: number, n: number, crs: CrsId, place = unprojectEN) {
+  const p = place(crs, e, n);
   return { ...p, outside: projectLL(p.lng, p.lat, crs).outside };
 }
 
@@ -322,7 +322,7 @@ export function readStructureRows(rows: TableRow[], o: StructureOptions): Struct
       name = full.slice(0, MAX_NAME).trim();
       cut = full.length > MAX_NAME;
     }
-    const p = readPlace(r, o);
+    const p = readPlace(r, o, placeEN);
     if (typeof p === 'string') { bad(p); continue; }
 
     const typeCode = typeCodeOf(r, o.columns);

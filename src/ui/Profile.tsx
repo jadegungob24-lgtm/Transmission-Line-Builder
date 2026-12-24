@@ -1,22 +1,28 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { VOLTAGES } from '../catalog/voltages';
 import { Condition, CONDITION_LABEL, hasCondition } from '../core/lineDesign';
-import { useStore } from '../core/store';
+import { keyOf } from '../core/explorer';
+import { selectedKeys, useStore } from '../core/store';
 import { retryClearance, useClearanceRefresh } from '../core/elevations';
 import { loadTerrain, pointsBetween, sampleTerrain } from '../core/terrain';
 import type { Selection } from '../core/types';
 import { setProbe } from '../map/profileProbe';
 import { runtime } from '../map/runtime';
 import { alongSpan, findCrossings } from '../network/crossings';
+import { spansAt } from '../network/connectivity';
 import { LineNote, NOTE_LABEL, NotedProfile, noteTitle, PlacedNote, tooClose, withNotes } from '../network/lineNotes';
 import { chainage, computeProfile, lineRoute, pointOnLine, Profile } from '../network/profile';
 import { zonesOnSpans } from '../network/zones';
 import { CrossingDialog } from './CrossingDialog';
-import { useLayout } from './layout';
+import { openMenu } from './ContextMenu';
+import { showMap, useLayout } from './layout';
+import { useAim } from './locate';
+import { objectItems } from './objectMenu';
 import { LineSettings } from './LineSettings';
 import { NoteDialog } from './NoteDialog';
 import { conditionTitle, hotValues, pointAt } from './profile/at';
-import { blocksHeight, Frame, Grid, heightRange, layoutBlocks, PlacedCrossing, ProfileLayers, SCREEN, StraightStrip, StructureBlocks, sxOf, syOf, textW } from './profile/draw';
+import { blocksHeight, Frame, Grid, heightRange, layoutBlocks, OnStation, PlacedCrossing, ProfileLayers, SCREEN, StraightStrip, StructureBlocks, sxOf, syOf, textW } from './profile/draw';
+import { labelHead, useProfileLabels } from './profile/labels';
 import { MapStrip } from './profile/MapStrip';
 import { DEEP, kindsOf, NoteSwatch, undergroundText } from './profile/notes';
 import './profile/profile.css';
@@ -28,8 +34,8 @@ import { Icon } from './Icons';
 
 // Plan and profile panel: the ground along the whole line with every structure and wire,
 // the clearance line and the lines it crosses, over a map or straight plan strip. Hover
-// for chainage and heights, with a live marker at the same place on the map; click to
-// bring that place into view, or a structure to select it. "Sheets" shows the same
+// for chainage and heights, with a live marker at the same place on the map; click a span
+// or a structure to select it, double-click to go there on the map. "Sheets" shows the same
 // drawing cut into A3 sheets. The wires can be drawn hot, everyday or cold; the ground
 // clearance is always judged hot, where they hang lowest.
 
@@ -61,6 +67,8 @@ export function ProfilePanel() {
   const structures = useStore((s) => s.structures);
   const spans = useStore((s) => s.spans);
   const selected = useStore((s) => s.selected);
+  const pickedKeys = useStore((s) => selectedKeys(s).join('\n'));
+  const pickedIds = useMemo(() => new Set(pickedKeys.split('\n').filter((k) => k[0] === 's' || k[0] === 'c').map((k) => k.slice(2))), [pickedKeys]);
   const manual = useStore((s) => s.crossings);
   const zones = useStore((s) => s.zones);
   const allNotes = useStore((s) => s.notes);
@@ -89,7 +97,7 @@ export function ProfilePanel() {
 
   // measure the drawing area once it is on screen (it isn't until a profile is opened)
   const drawing = sel != null && view.mode === 'profile';
-  const route = useMemo(() => (sel ? lineRoute(sel, structures, spans) : null), [sel, structures, spans]);
+  const route = useMemo(() => (sel ? lineRoute(sel, structures, spans, spansAt(spans)) : null), [sel, structures, spans]);
   const routeKey = route?.join(',') ?? '';
   useEffect(() => {
     const el = scroller.current;
@@ -138,6 +146,7 @@ export function ProfilePanel() {
   const at: Condition = view.at === 'cold' && !cold ? 'hot' : view.at;
   const profile: Profile | null = useMemo(() => (at === 'hot' ? hot : compute(at)), [hot, at]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const labels = useProfileLabels(profile, structures);
   const noted: NotedProfile | null = useMemo(() => hot && withNotes(hot, structures, allNotes), [hot, structures, allNotes]);
   const notes = view.notes ? noted?.notes : undefined;
 
@@ -203,10 +212,21 @@ export function ProfilePanel() {
     setScroll(el.scrollLeft);
   }, [k, wide]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // asked for from another view: bring that structure to the middle when the drawing is wider than the panel
+  const aim = useAim((s) => s.profile);
+  const met = useRef(0);
+  useEffect(() => {
+    const st = aim && aim.n !== met.current && profile?.stations.find((q) => q.id === aim.id);
+    if (!st || !scroller.current) return;
+    met.current = aim.n;
+    scroller.current.scrollLeft = wide ? st.x * k + endL - inner / 2 : 0;
+    setScroll(scroller.current.scrollLeft);
+  }, [aim, profile, k, wide]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const close = () => useStore.getState().set({ profileOf: null });
   /** The line to offer when none is picked: the selected one, else the first drawn. */
   const suggestion = (): Selection | null => {
-    if (selected && lineRoute(selected, structures, spans)) return selected;
+    if (selected && lineRoute(selected, structures, spans, spansAt(spans))) return selected;
     const first = Object.keys(spans)[0];
     return first ? { kind: 'span', id: first } : null;
   };
@@ -215,7 +235,7 @@ export function ProfilePanel() {
     return (
       <div className="profile dock-empty" ref={box}>
         <p>{Object.keys(spans).length ? 'Pick a tower, pole or span on a line, then open its profile.' : 'Connect two structures to see the ground profile and conductor clearance between them.'}</p>
-        {suggestion() && <button className="btn" onClick={() => useStore.getState().set({ profileOf: suggestion() })}>{selected && lineRoute(selected, structures, spans) ? 'Show the selected line' : 'Show the first line'}</button>}
+        {suggestion() && <button className="btn" onClick={() => useStore.getState().set({ profileOf: suggestion() })}>{selected && lineRoute(selected, structures, spans, spansAt(spans)) ? 'Show the selected line' : 'Show the first line'}</button>}
       </div>
     );
   }
@@ -234,9 +254,12 @@ export function ProfilePanel() {
   const f: Frame = { x0, x1, left: PAD, right: W - PAD, z0: lo, z1: hi, top: 6, bottom: H - stripH - U * 1.6 - 4, u: U, pal: SCREEN };
   const blocks = tall && view.blocks ? layoutBlocks(f, profile, structures, crs, 2) : null;
   if (blocks) f.top = blocksHeight(blocks.lanes, U) + 2;
+  // labels of several lines, or large ones, get room above the highest structure
+  const head = Math.min(labelHead(labels, profile) * U, (f.bottom - f.top) * 0.4);
+  if (head) f.z1 += ((f.z1 - f.z0) * head) / (f.bottom - f.top - head);
   // the land use band gets room of its own below the ground
   const foot = bandRows(runs) * U;
-  if (foot) f.z0 -= ((hi - lo) * foot) / Math.max(foot, f.bottom - f.top - foot);
+  if (foot) f.z0 -= ((f.z1 - lo) * foot) / Math.max(foot, f.bottom - f.top - foot);
   // and an underground part needs some below its end structure
   const deep = notes?.ends.map((e) => profile.stations[e.end === 'end' ? profile.stations.length - 1 : 0]).filter((s) => s.x >= x0 && s.x <= x1) ?? [];
   if (deep.length) {
@@ -291,16 +314,44 @@ export function ProfilePanel() {
       return;
     }
     setHoverX(spot.x);
-    const p = pointOnLine(profile, structures, spot.x);
-    runtime.nav?.interrupt();
-    runtime.map?.easeTo({ center: [p.lng, p.lat], duration: 700 });
+    // the span there; the map stays where it is (double-click goes there)
+    const s = useStore.getState();
+    const key = keyOf('c', pointAt(profile, spot.x).span.id);
+    if (e.ctrlKey || e.metaKey) s.toggleKey(key); else s.choose(key);
   };
-  const pick = (id: string) => {
-    const st = useStore.getState().structures[id];
-    if (!st) return;
-    useStore.getState().set({ selected: { kind: 'structure', id }, multi: [] });
+  const pick: OnStation = (id, e) => {
+    const s = useStore.getState();
+    if (e.ctrlKey || e.metaKey) s.toggleMulti(id); else s.choose(keyOf('s', id));
+  };
+  /** Bring what was double-clicked into view on the map. */
+  const visit = (e: React.MouseEvent) => {
+    if (adding) return;
+    const st = (e.target as Element).closest<SVGElement>('[data-st]')?.dataset.st;
+    const spot = placeAt(e);
+    const p = st ? structures[st] : spot && pointOnLine(profile, structures, spot.x);
+    if (!p) return;
     runtime.nav?.interrupt();
-    runtime.map?.easeTo({ center: [st.lng, st.lat], zoom: Math.max(runtime.map.getZoom(), 15.5), duration: 800 });
+    runtime.map?.easeTo({ center: [p.lng, p.lat], zoom: Math.max(runtime.map.getZoom(), 15.5), duration: 800 });
+  };
+  const menu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (adding) return setAdding(null);
+    const spot = placeAt(e);
+    const st = (e.target as Element).closest<SVGElement>('[data-st]')?.dataset.st;
+    const key = st ? keyOf('s', st) : spot && keyOf('c', pointAt(profile, spot.x).span.id);
+    if (key && !selectedKeys(useStore.getState()).includes(key)) useStore.getState().choose(key);
+    const p = spot && pointOnLine(profile, structures, spot.x);
+    openMenu({ x: e.clientX, y: e.clientY }, [
+      ...(key ? objectItems(key, 'profile') : []), null,
+      ...(spot && p ? [
+        { icon: 'crossing' as const, label: 'Add a crossing line here…', run: () => setCrossing({ ...spot, ground: pointAt(profile, spot.x).pt.ground }) },
+        { icon: 'note' as const, label: 'Add a note here…', run: () => { setProfileView({ notes: true }); setNoteAt({ x0: spot.x }); } },
+        { icon: 'target' as const, label: 'Show this place on the map', run: () => { showMap(); runtime.nav?.interrupt(); runtime.map?.easeTo({ center: [p.lng, p.lat], zoom: Math.max(runtime.map.getZoom(), 15.5), duration: 800 }); } },
+        null,
+      ] : []),
+      { icon: 'plus', label: 'Larger scale', off: view.zoom === ZOOMS[ZOOMS.length - 1] ? 'This is the largest' : undefined, run: () => step(1) },
+      { icon: 'fit', label: 'Fit the line', off: view.zoom ? undefined : 'It fits already', run: () => setProfileView({ zoom: 0 }) },
+    ]);
   };
   const editNote = (n: LineNote, q?: PlacedNote) => setNoteAt({ id: n.id, x0: q?.x0, x1: q?.x1 });
   const step = (d: number) => {
@@ -403,21 +454,21 @@ export function ProfilePanel() {
           )}
           <div className="pp-scroll" ref={scroller} onScroll={(e) => setScroll(e.currentTarget.scrollLeft)} onWheel={(e) => { if (wide && !e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY; }}>
             <div style={{ width: wide ? total : '100%', height: '100%' }}>
-              <svg ref={svgRef} className={`pp-svg${adding ? ' adding' : ''}`} viewBox={`0 0 ${W} ${H}`} width={W} height={H} onPointerMove={(e) => setHoverX(placeAt(e)?.x ?? null)} onPointerLeave={() => setHoverX(null)} onClick={click}>
+              <svg ref={svgRef} className={`pp-svg${adding ? ' adding' : ''}`} viewBox={`0 0 ${W} ${H}`} width={W} height={H} onPointerMove={(e) => setHoverX(placeAt(e)?.x ?? null)} onPointerLeave={() => setHoverX(null)} onClick={click} onDoubleClick={visit} onContextMenu={menu}>
                 {blocks && <StructureBlocks f={f} y={2} layout={blocks} />}
                 <Grid f={f} km />
                 <ProfileLayers f={f} p={profile} o={{
                   wires: view.wires, clearance: view.clearance, crossings: marks, lengths: mapStrip, judge: hot, at: at === 'hot' ? undefined : at, foot,
                   notes, objectGap: design.objectGap, onNote: adding ? undefined : editNote,
-                  selected: selected?.kind === 'structure' ? selected.id : null,
+                  selected: pickedIds, labels,
                   onStation: adding ? undefined : pick,
                   onCrossing: adding ? undefined : (c) => { if (c.manual) setCrossing({ id: c.manual, x: c.x, z: c.z, ground: pointAt(profile, c.x).pt.ground }); },
                 }} />
                 <ZoneBand f={f} runs={runs} onZone={adding ? undefined : (z) => setZone({ id: z.id, x0: z.x0, x1: z.x1 })} />
                 {adding === 'zone' && zoneFrom != null && <line className="pp-hover" x1={sx(zoneFrom)} x2={sx(zoneFrom)} y1={f.top} y2={f.bottom} stroke="var(--accent)" strokeWidth={2} pointerEvents="none" />}
                 {mapStrip
-                  ? <MapStrip f={f} box={{ x: PAD, y: stripY, w: W - 2 * PAD, h: stripH - 2 }} p={profile} structures={structures} spans={spans} crossings={marks} notes={notes} px={1.5} onStation={pick} onNote={adding ? undefined : editNote} />
-                  : <StraightStrip f={f} y={stripY + 26} p={profile} onStation={pick} />}
+                  ? <MapStrip f={f} box={{ x: PAD, y: stripY, w: W - 2 * PAD, h: stripH - 2 }} p={profile} structures={structures} spans={spans} crossings={marks} notes={notes} px={1.5} onStation={pick} onNote={adding ? undefined : editNote} labels={labels} selected={pickedIds} />
+                  : <StraightStrip f={f} y={stripY + 26} p={profile} onStation={pick} labels={labels} selected={pickedIds} />}
                 {hoverOn && (
                   <g className="pp-hover" pointerEvents="none">
                     <line className="pp-cursor" x1={hx} x2={hx} y1={f.top} y2={f.bottom} />

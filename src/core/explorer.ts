@@ -29,6 +29,26 @@ export interface ExplorerData {
   lines: Record<string, LineMeta>;
   /** Hidden structures, spans and crossings. Roads and drawings carry this themselves. */
   hidden: Record<string, true>;
+  /** Labels moved by hand, by object key. Left out while there are none, so other projects are saved as before. */
+  labels?: Record<string, LabelPlace>;
+}
+
+/** Where a label was put, from the top of its structure or the middle of its span (px), on the map and in the profile. */
+export interface LabelPlace { map?: [number, number]; profile?: [number, number] }
+/** A label is not kept farther away than this (px). */
+export const MAX_LABEL_PX = 600;
+const readPlace = (v: any): [number, number] | undefined =>
+  (Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && isFinite(n) && Math.abs(n) <= MAX_LABEL_PX) ? [v[0], v[1]] : undefined);
+
+/** `e` with one label moved in one view; null = placed automatically again. */
+export function moveLabel(e: ExplorerData, key: string, view: keyof LabelPlace, to: [number, number] | null): ExplorerData {
+  const { labels = {}, ...rest } = e;
+  const { [key]: was, ...others } = labels;
+  const { [view]: _old, ...kept } = was ?? {};
+  const lim = (n: number) => Math.round(Math.max(-MAX_LABEL_PX, Math.min(MAX_LABEL_PX, n)));
+  const now: LabelPlace = to ? { ...kept, [view]: [lim(to[0]), lim(to[1])] } : kept;
+  const next = Object.keys(now).length ? { ...others, [key]: now } : others;
+  return Object.keys(next).length ? { ...rest, labels: next } : rest;
 }
 
 export const EMPTY_EXPLORER = (): ExplorerData => ({ folders: {}, place: {}, lines: {}, hidden: {} });
@@ -65,6 +85,11 @@ export function readExplorer(d: any, has: (key: string) => boolean): ExplorerDat
     if (name || folder || length || insulators) out.lines[id] = { ...(name ? { name } : {}), ...(folder ? { folder } : {}), ...(length ? { length } : {}), ...(insulators ? { insulators } : {}) };
   }
   for (const [k, v] of Object.entries(d.hidden ?? {})) if (v === true && has(k)) out.hidden[k] = true;
+  for (const [k, v] of Object.entries<any>(d.labels ?? {})) {
+    const map = readPlace(v?.map);
+    const profile = readPlace(v?.profile);
+    if ((map || profile) && (k[0] === 's' || k[0] === 'c') && has(k)) (out.labels ??= {})[k] = { ...(map ? { map } : {}), ...(profile ? { profile } : {}) };
+  }
   return out;
 }
 

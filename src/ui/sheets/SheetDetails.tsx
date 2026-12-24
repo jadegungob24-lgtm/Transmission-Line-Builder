@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { MAX_REVISIONS, Revision, SheetInfo } from '../../core/sheetInfo';
 import { useStore } from '../../core/store';
 import { Modal } from '../Modal';
+import { LOGO_ERROR, LOGO_TYPES, smallLogo } from './logo';
 
 // The form for everything written around the drawing on the printed sheets.
 
@@ -14,28 +15,6 @@ const TABLES: { key: TextKey; label: string; hint: string }[] = [
   { key: 'clearances', label: 'Clearances', hint: 'Over roads | … m\nOver open ground | … m' },
   { key: 'sag', label: 'Sag template data', hint: 'Ruling span | … m\nTension | … kN' },
 ];
-
-/** Longest logo text a saved project keeps (see readSheetInfo). */
-const MAX_LOGO = 400_000;
-
-/** The picture as a small PNG, at most 400 px wide. */
-async function smallLogo(file: File): Promise<string> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    await new Promise((ok, fail) => { img.onload = ok; img.onerror = fail; img.src = url; });
-    const canvas = document.createElement('canvas');
-    for (let k = Math.min(1, 400 / img.naturalWidth, 400 / img.naturalHeight); ; k *= 0.75) {
-      canvas.width = Math.max(1, Math.round(img.naturalWidth * k));
-      canvas.height = Math.max(1, Math.round(img.naturalHeight * k));
-      canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
-      const png = canvas.toDataURL('image/png');
-      if (png.length < MAX_LOGO) return png;
-    }
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 
 export function SheetDetails({ onClose }: { onClose: () => void }) {
   const id = useId();
@@ -92,10 +71,10 @@ export function SheetDetails({ onClose }: { onClose: () => void }) {
         <span>Client logo</span>
         <div className="sheet-logo">
           {d.clientLogo && <img src={d.clientLogo} alt="Client logo" />}
-          <input ref={file} type="file" accept="image/png,image/jpeg" hidden onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
+          <input ref={file} type="file" accept={LOGO_TYPES} hidden onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
           <button className="btn" onClick={() => file.current?.click()}>{d.clientLogo ? 'Change logo…' : 'Choose logo (PNG or JPG)…'}</button>
           {d.clientLogo && <button className="btn" onClick={() => put({ clientLogo: '' })}>Remove logo</button>}
-          {logoError && <span className="bad small" role="alert">That picture could not be read. Use a PNG or JPG file.</span>}
+          {logoError && <span className="bad small" role="alert">{LOGO_ERROR}</span>}
         </div>
       </div>
 
@@ -122,7 +101,7 @@ export function SheetDetails({ onClose }: { onClose: () => void }) {
         {field('checked', 'Checked by')}
         {field('approved', 'Approved by')}
       </div>
-      <p className="muted small">The sheet leaves space above the initials for signing by hand.</p>
+      <p className="muted small">On the sheet there is space beside the initials for signing by hand.</p>
 
       <h4>Side tables</h4>
       <p className="muted small">

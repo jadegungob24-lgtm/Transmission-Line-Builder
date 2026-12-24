@@ -1,5 +1,6 @@
 import {
   ACadVersion,
+  BlockRecord,
   CadDocument,
   Circle,
   Color,
@@ -9,6 +10,7 @@ import {
   HatchBoundaryPath,
   HatchBoundaryPathPolyline,
   HatchPattern,
+  Insert,
   Layer,
   Line,
   LineType,
@@ -26,6 +28,7 @@ import {
   XYZ,
 } from '@node-projects/acad-ts';
 import { ISO_CAPS, ISO_FONT } from './isocpeur';
+import type { Art } from './trace';
 
 // A drawing made as SVG in millimetres, turned into CAD entities: what is printed is what
 // the DWG holds. Every part goes on the layer named by the nearest data-layer, its text on
@@ -47,7 +50,9 @@ export type Prim =
   | ({ k: 'line'; pts: P[]; closed: boolean } & Stroke)
   | ({ k: 'circle'; c: P; r: number } & Stroke)
   | ({ k: 'fill'; rings: P[][]; rect: boolean } & Pen)
-  | ({ k: 'text'; at: P; s: string; size: number; width: number; angle: number; anchor: string; bold: boolean; iso?: boolean } & Pen);
+  | ({ k: 'text'; at: P; s: string; size: number; width: number; angle: number; anchor: string; bold: boolean; iso?: boolean } & Pen)
+  /** A logo: its top left corner and its width. */
+  | { k: 'art'; art: Art; at: P; width: number; layer: string };
 
 export interface SheetOptions {
   /** Layer of parts that name none. */
@@ -250,7 +255,7 @@ export function sheetPrims(root: SvgTree, o: SheetOptions): Prim[] {
   /** White paper under a label hides what was drawn before it, so that is cut away here. */
   const erase = (b: Box) => {
     out = out.flatMap((q): Prim[] => {
-      if (q.k === 'text') return [q];
+      if (q.k === 'text' || q.k === 'art') return [q];
       if (q.k === 'circle') return holds(b, q.c) ? [] : [q];
       const own = boxOf(q.k === 'line' ? q.pts : q.rings[0]);
       if (own.x0 >= b.x1 || own.x1 <= b.x0 || own.y0 >= b.y1 || own.y1 <= b.y0) return [q];
@@ -432,6 +437,21 @@ const CAPS = 0.716;
 const WEIGHTS = Object.values(LineWeightType).filter((v): v is number => typeof v === 'number' && v > 0);
 const weightOf = (mm: number): LineWeightType => WEIGHTS.reduce((a, b) => (Math.abs(b - mm * 100) < Math.abs(a - mm * 100) ? b : a));
 
+/** Everything inside an odd number of the rings, filled. */
+function solid(rings: XYZ[][]): Hatch {
+  const h = new Hatch();
+  h.isSolid = true;
+  h.pattern = HatchPattern.solid;
+  h.paths = rings.map((ring) => {
+    const edge = new HatchBoundaryPathPolyline();
+    edge.isClosed = true;
+    edge.vertices = ring;
+    return new HatchBoundaryPath([edge]);
+  });
+  h.seedPoints = [new XY(rings[0][0].x, rings[0][0].y)];
+  return h;
+}
+
 /** The sheets as one DWG: side by side in model space, one unit to the millimetre on paper. */
 export function buildSheetsDwg(sheets: Prim[][], paper: { w: number; h: number; gap: number }): Uint8Array {
   const doc = new CadDocument(ACadVersion.AC1027);
@@ -474,11 +494,36 @@ export function buildSheetsDwg(sheets: Prim[][], paper: { w: number; h: number; 
     return l;
   };
 
+  // a logo is drawn once, as a block one unit wide, and placed on every sheet
+  const logos = new Map<Art, BlockRecord>();
+  const logoOf = (art: Art) => {
+    let b = logos.get(art);
+    if (!b) {
+      b = new BlockRecord(`LOGO ${logos.size + 1}`);
+      doc.blockRecords?.add(b);
+      for (const f of art.fills) {
+        const h = solid(f.rings.map((r) => r.map(([x, y]) => new XYZ(x, -y, 0))));
+        h.color = new Color(f.color >> 16, (f.color >> 8) & 255, f.color & 255);
+        b.entities.add(h);
+      }
+      logos.set(art, b);
+    }
+    return b;
+  };
+
   sheets.forEach((prims, i) => {
     const left = i * (paper.w + paper.gap);
     const xy = ([x, y]: P) => new XY(left + x, paper.h - y);
     const xyz = ([x, y]: P) => new XYZ(left + x, paper.h - y, 0);
     for (const q of prims) {
+      if (q.k === 'art') {
+        const e = new Insert(logoOf(q.art));
+        e.insertPoint = xyz(q.at);
+        e.xScale = e.yScale = e.zScale = q.width;
+        e.layer = layerOf(q.layer);
+        ms.entities.add(e);
+        continue;
+      }
       let e: Entity;
       if (q.k === 'text') {
         const t = new TextEntity(q.s);
@@ -494,17 +539,7 @@ export function buildSheetsDwg(sheets: Prim[][], paper: { w: number; h: number; 
         }
         e = t;
       } else if (q.k === 'fill') {
-        const h = new Hatch();
-        h.isSolid = true;
-        h.pattern = HatchPattern.solid;
-        h.paths = q.rings.map((ring) => {
-          const edge = new HatchBoundaryPathPolyline();
-          edge.isClosed = true;
-          edge.vertices = ring.map(xyz);
-          return new HatchBoundaryPath([edge]);
-        });
-        h.seedPoints = [xy(q.rings[0][0])];
-        e = h;
+        e = solid(q.rings.map((ring) => ring.map(xyz)));
       } else {
         if (q.k === 'circle') e = new Circle(xyz(q.c), q.r);
         else if (q.pts.length === 2) e = new Line(xyz(q.pts[0]), xyz(q.pts[1]));

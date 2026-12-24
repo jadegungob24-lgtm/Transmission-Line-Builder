@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BY_CIRCUITS, StandardId, STANDARDS } from '../catalog/clearances';
 import { groundClearance, VoltageId, VOLTAGES } from '../catalog/voltages';
-import { LoadCase, CONDITION_LABEL, LAND_USE_LABEL, LAND_USES, LandUse, LineDesign, WIRE_KEYS, WireConstants, WireDesign } from '../core/lineDesign';
+import { byStandard, LoadCase, CONDITION_LABEL, LAND_USE_LABEL, LAND_USES, LandUse, LineDesign, WIRE_KEYS, WireConstants, WireDesign } from '../core/lineDesign';
 import { autoTag, MAX_NAME, structureTag, useStore } from '../core/store';
 import { DEFAULT_SURVEY_GAP } from '../core/surveyGround';
 import type { Structure } from '../core/types';
@@ -52,7 +53,7 @@ function wireHints(v: VoltageId, t: WireText): WireText {
   return {
     C: show(VOLTAGES[v].catenaryC), gwC: show(VOLTAGES[v].catenaryC * 1.2), hotC: C, hotGwC: gwC,
     coldC: 'Not set', coldGwC: 'Not set', windC: 'Not set', windGwC: 'Not set',
-    clearance: show(groundClearance(VOLTAGES[v].kv)), rail: clearance, road: clearance, farm: clearance, pedestrian: clearance, other: clearance,
+    clearance: show(groundClearance(VOLTAGES[v].kv)), ...(Object.fromEntries(LAND_USES.map((u) => [u, clearance])) as Record<LandUse, string>),
   };
 }
 
@@ -202,9 +203,32 @@ const StructureRow = memo(function StructureRow({ st, x, i, d, errors, onChange 
   );
 });
 
-/** The constants and clearances of the lines of one voltage. */
-function WireFields({ v, t, error, onChange, children }: {
-  v: VoltageId; t: WireText; error: (key: string) => string | undefined; onChange: (t: WireText) => void; children: React.ReactNode;
+/** The clearances a standard gives for one voltage: shown, not typed. */
+function StandardFields({ v, standard, circuits, onCircuits }: { v: VoltageId; standard: StandardId; circuits: 1 | 2; onCircuits: (n: 1 | 2) => void }) {
+  const d = { standard, wires: circuits === 1 ? { [v]: { circuits } } : {} } as unknown as LineDesign;
+  const rows = [null, ...LAND_USES.filter((u) => u !== 'other')].map((u) => ({ label: u ? LAND_USE_LABEL[u] : 'Unmarked ground', ...byStandard(d, v, u)! }));
+  return (
+    <>
+      <p className="muted small">
+        Ground clearance from the {STANDARDS[standard].label} (m). A stretch with a clearance of its own keeps it.
+        {standard === 'ngcp' && rows.some((r) => r.by === 'pec') && ' Marked PEC: NGCP gives no value, or a lower one.'}
+      </p>
+      <dl className="ls-std">
+        {rows.map((r) => <div key={r.label}><dt>{r.label}</dt><dd>{r.m.toFixed(2)}{standard === 'ngcp' && r.by === 'pec' && <span className="muted"> PEC</span>}</dd></div>)}
+      </dl>
+      {standard === 'ngcp' && BY_CIRCUITS.includes(VOLTAGES[v].kv) && (
+        <label className="ls-line">
+          <span>Circuits on the towers, {VOLTAGES[v].label}</span>
+          <select value={circuits} onChange={(e) => onCircuits(e.target.value === '1' ? 1 : 2)}><option value={1}>One</option><option value={2}>Two</option></select>
+        </label>
+      )}
+    </>
+  );
+}
+
+/** The constants and clearances of the lines of one voltage. `standard` takes the place of the typed clearances. */
+function WireFields({ v, t, error, onChange, standard, children }: {
+  v: VoltageId; standard?: React.ReactNode; t: WireText; error: (key: string) => string | undefined; onChange: (t: WireText) => void; children: React.ReactNode;
 }) {
   const hints = wireHints(v, t);
   const input = (k: keyof WireText, label?: string) => (
@@ -246,9 +270,13 @@ function WireFields({ v, t, error, onChange, children }: {
       {wrong.map((w) => <p key={w} className="bad small">{w}</p>)}
       {wireWarnings(v, t).map((w) => <p key={w} className="ls-warn small" role="status">{w}</p>)}
       {children}
-      <div className="ls-fields">{field(CLEARANCES[0])}</div>
-      <p className="muted small">Ground clearance by land use, for the stretches marked with one. Empty = the clearance line's value.</p>
-      <div className="ls-fields">{CLEARANCES.slice(1).map(field)}</div>
+      {standard ?? (
+        <>
+          <div className="ls-fields">{field(CLEARANCES[0])}</div>
+          <p className="muted small">Ground clearance by land use, for the stretches marked with one. Empty = the clearance line's value.</p>
+          <div className="ls-fields">{CLEARANCES.slice(1).map(field)}</div>
+        </>
+      )}
     </fieldset>
   );
 }
@@ -270,10 +298,18 @@ export function LineSettings({ profile, onClose }: { profile: Profile; onClose: 
   const [waiting, setWaiting] = useState<Partial<Record<VoltageId, Waiting>>>({});
   const [towerRows, setTowerRows] = useState<TowerDraft[]>(() => towerDrafts(design.towers));
   const [weightAt, setWeightAt] = useState(design.weightAt);
+  const [standard, setStandard] = useState(design.standard);
+  /** The voltages with one circuit. */
+  const [single, setSingle] = useState<VoltageId[]>(() => (Object.keys(wires) as VoltageId[]).filter((v) => design.wires[v]?.circuits === 1));
   /** How often Save found something wrong; errors show from the first time on. */
   const [tried, setTried] = useState(0);
 
-  const line = useMemo(() => readLineDesign(design, wires, cross, gap, objectGap), [design, wires, cross, gap, objectGap]);
+  // a standard hides the typed clearances: a mistake left in one must not block Save unseen
+  const typed = useMemo(() => (!standard ? wires : Object.fromEntries(Object.entries(wires).map(([v, t]) => {
+    const was = wireText(design.wires[v as VoltageId]);
+    return [v, { ...t, ...Object.fromEntries(CLEARANCES.filter((c) => readClearance(t[c.key]) === null).map((c) => [c.key, was[c.key]])) }];
+  }))), [design, wires, standard]);
+  const line = useMemo(() => readLineDesign(design, typed, cross, gap, objectGap), [design, typed, cross, gap, objectGap]);
   const towers = useMemo(() => readTowers(design.towers, towerRows), [design.towers, towerRows]);
   const details = useMemo(() => readRows(structures, rows), [structures, rows]);
   const wrong = [line, towers, details].some((d) => Object.keys(d.errors).length > 0);
@@ -282,7 +318,8 @@ export function LineSettings({ profile, onClose }: { profile: Profile; onClose: 
   /** Typed in the tension window since its values were last used or saved. */
   const unused = (v: VoltageId) => !!sagDrafts[v] && sagText(sagDrafts[v]!) !== sagText(waiting[v]?.draft ?? sagDraft(design.sag[v]));
   const notUsed = (Object.keys(sagDrafts) as VoltageId[]).filter(unused);
-  const designChanged = used.length > 0 || line.changed || towers.changed || weightAt !== design.weightAt;
+  const circuitsChanged = (Object.keys(wires) as VoltageId[]).some((v) => single.includes(v) !== (design.wires[v]?.circuits === 1));
+  const designChanged = used.length > 0 || standard !== design.standard || circuitsChanged || line.changed || towers.changed || weightAt !== design.weightAt;
 
   useEffect(() => { if (tried) box.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(); }, [tried]);
   // back from the tension window: on to the button that opened it
@@ -296,7 +333,17 @@ export function LineSettings({ profile, onClose }: { profile: Profile; onClose: 
   const save = () => {
     if (wrong) return setTried((n) => n + 1);
     if (notUsed.length && !confirm(`The tension data typed for ${notUsed.map((v) => VOLTAGES[v].label).join(', ')} is not used yet and will be lost. Save the rest?`)) return;
-    const next = { ...line.next, towers: towers.towers, weightAt };
+    const next: LineDesign = { ...line.next, towers: towers.towers, weightAt, standard };
+    if (!standard) delete next.standard;
+    if (circuitsChanged) {
+      next.wires = { ...next.wires };
+      for (const v of Object.keys(wires) as VoltageId[]) {
+        const { circuits: _was, ...rest } = next.wires[v] ?? {};
+        const w: WireDesign = single.includes(v) ? { ...rest, circuits: 1 } : rest;
+        if (Object.keys(w).length) next.wires[v] = w;
+        else delete next.wires[v];
+      }
+    }
     if (used.length) {
       for (const [v, w] of Object.entries(waiting)) next.sag = { ...next.sag, [v]: w.design };
       useStore.getState().applySag(next, Object.assign({}, ...used.map((w) => w.spans)));
@@ -344,6 +391,19 @@ export function LineSettings({ profile, onClose }: { profile: Profile; onClose: 
     <Modal label="Line settings" className="line-settings" onClose={leave}>
       <div className="info-head"><b>Line settings</b><button className="x" onClick={leave} title="Close (Esc)" aria-label="Close">×</button></div>
       <div className="ls-body" ref={box}>
+        <h4>Clearance standard</h4>
+        <label className="ls-line">
+          <span>Ground clearances for this project</span>
+          <select value={standard ?? 'own'} onChange={(e) => setStandard(e.target.value === 'own' ? undefined : (e.target.value as StandardId))}>
+            <option value="own">My own values</option>
+            {(Object.keys(STANDARDS) as StandardId[]).map((k) => <option key={k} value={k}>{STANDARDS[k].label}</option>)}
+          </select>
+        </label>
+        <p className="muted small">
+          {standard
+            ? 'Used for every line in this project. Your own values are kept, and come back when you choose them again. The sources are in Project, Clearance tables.'
+            : 'The values typed below are used. NGCP asks new lines to follow its own standard; PEC is the code minimum.'}
+        </p>
         <h4>Sag and clearance</h4>
         <p className="muted small">
           The constants come from the sag-tension design: H/w at each temperature. Ground clearance is checked hot.
@@ -351,7 +411,15 @@ export function LineSettings({ profile, onClose }: { profile: Profile; onClose: 
           The wind constant is the horizontal tension with wind divided by the bare weight of the wire. It is used for weight spans only.
         </p>
         {(Object.keys(wires) as VoltageId[]).map((v) => (
-          <WireFields key={v} v={v} t={wires[v]} error={error} onChange={(t) => setWires({ ...wires, [v]: t })}>
+          <WireFields
+            key={v} v={v} t={wires[v]} error={error} onChange={(t) => setWires({ ...wires, [v]: t })}
+            standard={standard && (
+              <StandardFields
+                v={v} standard={standard} circuits={single.includes(v) ? 1 : 2}
+                onCircuits={(n) => setSingle(n === 1 ? [...single, v] : single.filter((q) => q !== v))}
+              />
+            )}
+          >
             <div className="info-actions ls-tension">
               <button data-tension={v} onClick={() => setTension(v)} aria-label={`Work out from tension, ${VOLTAGES[v].label}`}>Work out from tension</button>
               {waiting[v] && <button onClick={() => dropWaiting(v)}>Do not use</button>}

@@ -120,6 +120,39 @@ export const PEC_BUILDINGS: RefTable = {
   notes: ['Wind: 290 Pa at 15 °C, final sag. A road or railroad on a bridge also needs its own height from the table above.'],
 };
 
+// ------------------------------------------------------------------ one value for the checks
+
+/** What a clearance is looked up for; null = ground without a marked land use. */
+export type Ground = 'rail' | 'road' | 'rural' | 'farm' | 'mountain' | 'pedestrian' | 'water' | 'sail' | null;
+type Rows = Record<Exclude<Ground, null> | 'open', string | null>;
+/** Unmarked ground counts as ground vehicles can cross. */
+const PEC_ROW: Rows = {
+  rail: 'Railroad', road: 'Roads, driveways, farm land', rural: 'Roads, driveways, farm land', farm: 'Roads, driveways, farm land', mountain: 'Roads, driveways, farm land',
+  pedestrian: 'Pedestrians only', water: 'Water, no sailing', sail: 'Sailing water, over 8 km²', open: 'Roads, driveways, farm land',
+};
+const NGCP_ROW: Rows = {
+  rail: 'Railroad', road: 'Public street, highway', rural: 'Rural or district road', farm: 'Rice field, trail', mountain: 'Mountain side',
+  pedestrian: 'Rice field, trail', water: null, sail: null, open: 'Rural or district road',
+};
+const pick = (t: RefTable, row: string | null, col: string): number | null => {
+  const v = t.rows.find((r) => r.name === row)?.cells[t.cols.indexOf(col)];
+  return typeof v === 'number' ? v : null;
+};
+const pecCol = (kv: number) => (kv === 350 ? '±350 DC' : String(kv));
+const ngcpCol = (kv: number, circuits: 1 | 2) => (kv === 138 || kv === 230 ? `${kv}, ${circuits}C` : kv === 500 ? '500 (b)' : pecCol(kv));
+
+/**
+ * The height above ground a standard asks for (m), and whose value it is. NGCP falls back to
+ * PEC where it gives none (34.5 kV, water) or less (13.8 kV over a railroad).
+ */
+export function standardClearance(std: StandardId, kv: number, use: Ground, circuits: 1 | 2): { m: number; by: StandardId } {
+  const pec = pick(PEC_GROUND, PEC_ROW[use ?? 'open'], pecCol(kv))!;
+  const ngcp = std === 'ngcp' ? pick(NGCP_GROUND, NGCP_ROW[use ?? 'open'], ngcpCol(kv, circuits)) : null;
+  return ngcp != null && ngcp >= pec ? { m: ngcp, by: 'ngcp' } : { m: pec, by: 'pec' };
+}
+/** Voltages (kV) NGCP gives different heights for with one and with two circuits. */
+export const BY_CIRCUITS = [138, 230];
+
 export const STANDARDS = {
   ngcp: { label: 'NGCP standard', tables: [NGCP_GROUND, NGCP_CROSSING, NGCP_STRUCTURE, NGCP_GROUND_OLD] },
   pec: { label: 'PEC 2020 minimum', tables: [PEC_GROUND, PEC_CROSSING, PEC_BUILDINGS] },

@@ -1,3 +1,4 @@
+import { StandardId, standardClearance } from '../catalog/clearances';
 import { groundClearance, VOLTAGES, VoltageId } from '../catalog/voltages';
 import type { LL } from './geo';
 import { readSagDesign, SagDesign } from './sagTension';
@@ -31,10 +32,12 @@ export interface WireConstants {
 }
 export const WIRE_KEYS = ['C', 'gwC', 'hotC', 'hotGwC', 'coldC', 'coldGwC', 'windC', 'windGwC'] as const;
 
-export const LAND_USES = ['rail', 'road', 'farm', 'pedestrian', 'other'] as const;
+export const LAND_USES = ['rail', 'road', 'rural', 'farm', 'mountain', 'pedestrian', 'water', 'sail', 'other'] as const;
 /** Ground use under a line, which can set its own clearance. */
 export type LandUse = (typeof LAND_USES)[number];
-export const LAND_USE_LABEL: Record<LandUse, string> = { rail: 'Railway', road: 'Road or street', farm: 'Farm land', pedestrian: 'Pedestrians only', other: 'Other' };
+export const LAND_USE_LABEL: Record<LandUse, string> = {
+  rail: 'Railway', road: 'Road or street', rural: 'Rural road', farm: 'Farm land', mountain: 'Mountain side', pedestrian: 'Pedestrians only', water: 'Water, no sailing', sail: 'Water with sailing', other: 'Other',
+};
 
 /** A stretch of a line over one land use, between two places on it. */
 export interface Zone {
@@ -70,8 +73,12 @@ export interface WireDesign extends WireConstants {
   clearance?: number;
   /** Ground clearance by land use (m); a use left out keeps the line's clearance. */
   uses?: Partial<Record<LandUse, number>>;
+  /** 1 = lines of this voltage have one circuit, for the NGCP heights. Omitted = two, which ask for more. */
+  circuits?: 1;
 }
 export interface LineDesign {
+  /** Where the ground clearances come from; omitted = the project's own values in `wires`. */
+  standard?: StandardId;
   wires: Partial<Record<VoltageId, WireDesign>>;
   towers: TowerType[];
   /** The conditions the weight span limits of the tower types apply to: hot and cold, those and wind, or one. Uplift is looked for in all. */
@@ -141,8 +148,10 @@ export function readDesign(d: any): LineDesign {
     if (!w) continue;
     const v: WireDesign = { ...readConstants(w), clearance: pos(w.clearance, 50) };
     for (const u of LAND_USES) { const n = pos(w.uses?.[u], 50); if (n) v.uses = { ...v.uses, [u]: n }; }
+    if (w.circuits === 1) v.circuits = 1;
     if (Object.values(v).some((q) => q != null)) out.wires[id] = v;
   }
+  if (d?.standard === 'ngcp' || d?.standard === 'pec') out.standard = d.standard;
   if (Array.isArray(d?.towers)) out.towers = d.towers.slice(0, 40).flatMap((t: any) => readTower(t) ?? []);
   if (d?.weightAt === 'all' || d?.weightAt === 'hot' || d?.weightAt === 'cold') out.weightAt = d.weightAt;
   if (pos(d?.surveyGap, 1000)) out.surveyGap = d.surveyGap;
@@ -207,9 +216,13 @@ export const hasCondition = (sp: Span, at: LoadCase, wire: 'cond' | 'gw' = 'cond
 /** Whether hot or cold constants were entered for lines of this voltage. */
 export const conditionSet = (v: VoltageId, at: Condition) => at === 'everyday' || active.wires[v]?.[at === 'hot' ? 'hotC' : 'coldC'] != null;
 export const surveyGap = () => active.surveyGap;
-/** Clearance set for a land use under this voltage (m), or null if none is set. */
-export const useClearance = (v: VoltageId, use: LandUse): number | null => active.wires[v]?.uses?.[use] ?? null;
+/** The height a design's standard asks for under this voltage, and whose value it is; null when the project keeps its own values. */
+export const byStandard = (d: LineDesign, v: VoltageId, use: LandUse | null) =>
+  (d.standard ? standardClearance(d.standard, VOLTAGES[v].kv, use === 'other' ? null : use, d.wires[v]?.circuits ?? 2) : null);
+/** Clearance for a land use under this voltage (m), or null if none is set. */
+export const useClearance = (v: VoltageId, use: LandUse): number | null =>
+  (active.standard ? (use === 'other' ? null : byStandard(active, v, use)!.m) : active.wires[v]?.uses?.[use] ?? null);
 /** Clearance the lowest conductor must keep above the ground (m). */
-export const clearanceTarget = (v: VoltageId) => active.wires[v]?.clearance ?? groundClearance(VOLTAGES[v].kv);
+export const clearanceTarget = (v: VoltageId) => byStandard(active, v, null)?.m ?? active.wires[v]?.clearance ?? groundClearance(VOLTAGES[v].kv);
 /** Smallest allowed gap to a crossing line of this voltage (m), or null if none is set. */
 export const crossingMin = (kv: number): number | null => active.crossMin[String(kv)] || null;

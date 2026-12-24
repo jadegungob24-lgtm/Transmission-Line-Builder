@@ -1,6 +1,7 @@
 import { VOLTAGES } from '../../catalog/voltages';
 import { clearanceTarget, LAND_USE_LABEL, LAND_USES, LineDesign, TowerType, useClearance, WireConstants } from '../../core/lineDesign';
 import { sagConstants, SagWire } from '../../core/sagTension';
+import { STANDARDS } from '../../catalog/clearances';
 import { chainage, Profile } from '../../network/profile';
 import { zoneRuns } from '../profile/zones';
 
@@ -8,15 +9,19 @@ import { zoneRuns } from '../profile/zones';
 // only where the engineer has not typed a table.
 
 /** The clearances this line is checked with. */
-export function clearanceRows(profile: Profile, crossMin: LineDesign['crossMin']): string[][] {
+export function clearanceRows(profile: Profile, { crossMin, standard }: Pick<LineDesign, 'crossMin' | 'standard'>): string[][] {
   const volts = [...new Set(profile.spans.map((s) => s.voltage))];
+  // a standard has a value for every land use: only the ones along this line are printed
+  const along = new Set(profile.spans.flatMap((s) => s.zones.map((z) => z.use)));
+  const uses = standard ? LAND_USES.filter((u) => along.has(u)) : LAND_USES;
   const rows = volts.flatMap((v) => {
     const by = volts.length > 1 ? `, ${VOLTAGES[v].label}` : '';
     return [
       [`Ground clearance, ${VOLTAGES[v].label}`, `${clearanceTarget(v)} m`],
-      ...LAND_USES.flatMap((u) => { const c = useClearance(v, u); return c == null ? [] : [[`${LAND_USE_LABEL[u]}${by}`, `${c} m`]]; }),
+      ...uses.flatMap((u) => { const c = useClearance(v, u); return c == null ? [] : [[`${LAND_USE_LABEL[u]}${by}`, `${c} m`]]; }),
     ];
   });
+  if (standard) rows.unshift(['Ground clearance from', STANDARDS[standard].label]);
   // zones that keep a clearance of their own
   const usual = new Map(profile.spans.flatMap((s) => s.zones.map((z) => [z.id, useClearance(s.voltage, z.use) ?? clearanceTarget(s.voltage)] as const)));
   for (const z of zoneRuns(profile, 1)) {

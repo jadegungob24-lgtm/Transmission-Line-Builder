@@ -33,7 +33,7 @@ const LANE = 1.6;
 /** Height of the band, in text heights. */
 export const bandRows = (runs: ZoneRun[]) => (runs.length ? (Math.max(...runs.map((z) => z.lane)) + 1) * LANE + 0.3 : 0);
 
-const SHORT: Record<LandUse, string> = { rail: 'Rail', road: 'Road', farm: 'Farm', pedestrian: 'Walk', other: 'Other' };
+const SHORT: Record<LandUse, string> = { rail: 'Rail', road: 'Road', rural: 'Rural road', farm: 'Farm', mountain: 'Mountain', pedestrian: 'Walk', water: 'Water', sail: 'Sailing', other: 'Other' };
 
 /** The pattern of a land use, so uses can be told apart without colour or text. */
 function UsePattern({ id, use, u, pal }: { id: string; use: LandUse; u: number; pal: Palette }) {
@@ -44,6 +44,10 @@ function UsePattern({ id, use, u, pal }: { id: string; use: LandUse; u: number; 
       {use === 'rail' && <path d={`M${s / 2} 0 V${s} M0 ${s / 2} H${s}`} {...ink} />}
       {use === 'road' && <rect width={s} height={s} fill={pal.muted} opacity={0.4} />}
       {use === 'farm' && <path d={`M0 ${s} L${s} 0 M${-s / 4} ${s / 4} L${s / 4} ${-s / 4} M${s * 0.75} ${s * 1.25} L${s * 1.25} ${s * 0.75}`} {...ink} />}
+      {use === 'rural' && <rect width={s} height={s} fill={pal.muted} opacity={0.18} />}
+      {use === 'mountain' && <path d={`M0 ${s * 0.8} L${s / 2} ${s * 0.25} L${s} ${s * 0.8}`} {...ink} />}
+      {use === 'water' && <path d={`M0 ${s / 2} H${s}`} {...ink} />}
+      {use === 'sail' && <path d={`M0 ${s * 0.3} H${s} M0 ${s * 0.75} H${s}`} {...ink} />}
       {use === 'pedestrian' && <circle cx={s / 2} cy={s / 2} r={s * 0.17} fill={pal.muted} />}
     </pattern>
   );

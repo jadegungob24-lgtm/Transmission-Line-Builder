@@ -31,7 +31,7 @@ function Table({ corner, cols, rows, label }: Pick<RefTable, 'corner' | 'cols' |
 
 export function Clearances() {
   const [std, setStd] = useState<StandardId>('ngcp');
-  useStore((s) => s.design); // the project's own values below follow Line settings
+  const { standard } = useStore((s) => s.design);
   const close = () => setLayout({ clearances: false });
   const project = [
     { name: 'General', cells: ids.map((v) => clearanceTarget(v)) },
@@ -67,7 +67,8 @@ export function Clearances() {
         <section>
           <h4>This project checks with</h4>
           <Table corner="Ground clearance" cols={cols} rows={project} label="Ground clearance this project checks with" />
-          <p className="muted small">Change these in Line settings, in the Plan and profile view. A dash uses the general value. They can be lower than the standard above.</p>
+          <p className="small">From: {standard ? `${STANDARDS[standard].label}, chosen in Line settings` : 'this project\'s own values. They can be lower than the standards above'}.</p>
+          <p className="muted small">Change this in Line settings, in the Plan and profile view. General is for ground without a marked land use; a dash uses it too.</p>
         </section>
         <section>
           <h4>Documents</h4>

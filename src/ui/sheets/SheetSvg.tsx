@@ -164,7 +164,7 @@ function SidePanel({ info, profile, design, hot, uses, kinds, close }: { info: S
   const sections: Section[] = [
     { title: 'CONDUCTOR DETAILS', rows: typed(info.conductor, () => conductorRows(profile, design)), ruled: true },
     { title: 'TOWER SPOTTING DATA', rows: typed(info.spotting, () => towerRows(design.towers)), ruled: true, head: true },
-    { title: 'CLEARANCES', rows: typed(info.clearances, () => clearanceRows(profile, design.crossMin)), ruled: false },
+    { title: 'CLEARANCES', rows: typed(info.clearances, () => clearanceRows(profile, design)), ruled: false },
     { title: 'SAG TEMPLATE DATA', rows: typed(info.sag, () => sagRows(profile, design)), ruled: false },
   ].filter((s) => s.rows.length > 0);
 

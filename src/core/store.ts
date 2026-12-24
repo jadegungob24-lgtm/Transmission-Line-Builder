@@ -6,6 +6,7 @@ import { EMPTY_EXPLORER, ExplorerData, Folder, folderName, foldersIn, keyOf, lin
 import { bearingDeg, distanceM, enuOffset, LL } from './geo';
 import { itemsBounds, OverlayItem } from './kmlImport';
 import { CrsId, isCrsId, setActiveCrs, setNet } from './crs';
+import { readOverlays } from './drawings';
 import { Crossing, LineDesign, EMPTY_DESIGN, readConstants, readCrossings, readDesign, readZones, setActiveDesign, WireConstants, Zone } from './lineDesign';
 import { migrateRoadClass, roadId, ROAD_CLASSES } from './roads';
 import { EMPTY_SHEET, readSheetInfo, SheetInfo } from './sheetInfo';
@@ -1156,15 +1157,18 @@ export const useStore = create<State>()((set, get) => ({
     set({ structures: {}, spans: {}, roads: {}, crossings: {}, zones: {}, ground: [], notes: {}, roadSel: null, pick: null, picks: [], network: computeNetwork({}, {}), selected: null, multi: [], chainFrom: null, movingId: null });
   },
 
-  exportSave: () => JSON.stringify({ version: 1, structures: get().structures, spans: get().spans, roads: get().roads, crs: get().crs, design: get().design, crossings: get().crossings, sheet: get().sheet, zones: get().zones, ground: get().ground, notes: get().notes, explorer: get().explorer, treeOpen: get().treeOpen }, null, 1),
+  exportSave: () => JSON.stringify({ version: 1, structures: get().structures, spans: get().spans, roads: get().roads, crs: get().crs, design: get().design, crossings: get().crossings, sheet: get().sheet, zones: get().zones, ground: get().ground, notes: get().notes, explorer: get().explorer, treeOpen: get().treeOpen, overlays: get().overlays }),
 
   importSave: (json) => {
     try {
-      const d = sanitize(JSON.parse(json));
+      const file = JSON.parse(json);
+      const d = sanitize(file);
+      // backups made before drawings were in them leave the project's own drawings as they are
+      const overlays = Array.isArray(file.overlays) ? readOverlays(file.overlays) : get().overlays;
       activate(d);
       // an open panel edit belongs to the old structures: closing it later must not put them back
       set({
-        ...d, network: computeNetwork(d.structures, d.spans), selected: null, multi: [], edit: null, alignUndo: null,
+        ...d, overlays, network: computeNetwork(d.structures, d.spans), selected: null, multi: [], edit: null, alignUndo: null,
         chainFrom: null, roadSel: null, pick: null, picks: [], movingId: null, moveOrigin: null,
       });
       return true;
@@ -1180,6 +1184,8 @@ if (import.meta.env.DEV) (window as unknown as { __store: typeof useStore }).__s
 
 // autosave into the current project (debounced)
 let saveTimer: number | undefined;
+/** False when the browser had no room for the project's drawings. */
+let drawingsSaved = true;
 
 function saveNow() {
   window.clearTimeout(saveTimer);
@@ -1189,7 +1195,7 @@ function saveNow() {
   // unsaved info-panel edits are not written: closing the app discards them too
   const saved = writeJson(projectKey(s.projectId), { version: 1, structures: committed(s), spans: s.spans, roads: s.roads, crs: s.crs, design: s.design, crossings: s.crossings, sheet: s.sheet, zones: s.zones, ground: s.ground, notes: s.notes, explorer: s.explorer, treeOpen: s.treeOpen });
   const projects = storedList().map((p) => (p.id === s.projectId ? { ...p, updated: Date.now() } : p));
-  useStore.setState({ projects, saveFailed: !saved });
+  useStore.setState({ projects, saveFailed: !saved || !drawingsSaved });
   writeJson(PROJECTS_KEY, { current: s.projectId, list: projects });
 }
 
@@ -1243,6 +1249,7 @@ function switchTo(id: string, projects: ProjectMeta[], data: Saved) {
   window.clearTimeout(saveTimer);
   saveTimer = undefined;
   switching = true;
+  drawingsSaved = true;
   past.length = 0;
   future.length = 0;
   activate(data);
@@ -1508,13 +1515,20 @@ useStore.subscribe((s, p) => {
 // imported drawings are saved as soon as they change (they are not part of panel edits)
 useStore.subscribe((s, p) => {
   if (switching || s.held || s.overlays === p.overlays) return;
-  if (s.overlays.length) writeJson(overlayKey(s.projectId), s.overlays);
+  const before = drawingsSaved;
+  drawingsSaved = true;
+  if (s.overlays.length) drawingsSaved = writeJson(overlayKey(s.projectId), s.overlays);
   else {
     try {
       localStorage.removeItem(overlayKey(s.projectId));
     } catch {
       /* storage unavailable */
     }
+  }
+  if (before !== drawingsSaved) {
+    // the title bar says whether everything is saved
+    window.clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(saveNow, 600);
   }
 });
 

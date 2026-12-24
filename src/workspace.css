@@ -408,3 +408,21 @@ button, .rcheck, .toggle, .proj-item, .xt-tools > * { transition: background-col
 @keyframes to-right { to { transform: translateX(100%); } }
 @keyframes busy { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* account */
+.tb-account { flex: none; height: 28px; padding: 0 12px; margin: 0 4px; background: var(--bar2); color: inherit; border: 1px solid var(--bar-line); border-radius: var(--r); font-weight: 600; white-space: nowrap; }
+.tb-account:hover { border-color: var(--bar-muted); }
+.tb-user { width: 28px; padding: 0; border-radius: 50%; }
+.acc-google { min-height: 44px; margin: 12px 0; color-scheme: light; }
+.acc-list { display: grid; gap: 6px; max-height: 40vh; overflow: auto; margin: 8px 0; }
+.acc-two button { display: grid; gap: 3px; flex: 1 1 180px; text-align: left; padding: 10px 12px; }
+@media (max-width: 600px) {
+  /* room for the account button */
+  .titlebar:has(.tb-account) .tb-logo, .titlebar:has(.tb-account) .tb-help { display: none; }
+  .tb-account { margin: 0 2px; padding: 0 8px; }
+  .tb-user { padding: 0; }
+}
+.privacy { width: min(620px, calc(100vw - 32px)); }
+.privacy ul { margin: 4px 0; padding-left: 18px; }
+.privacy li { margin: 4px 0; }
+.modal .small button.link { font-size: inherit; }

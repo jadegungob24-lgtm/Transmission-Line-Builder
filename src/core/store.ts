@@ -33,6 +33,7 @@ const PROJECTS_KEY = 'phgrid.projects.v1';
 const projectKey = (id: string) => `phgrid.project.${id}`;
 /** Imported Google Earth drawings of a project, kept apart from its network. */
 const overlayKey = (id: string) => `phgrid.overlays.${id}`;
+const rulerKey = (id: string) => `phgrid.rulers.${id}`;
 let idSeq = 0;
 export const newId = (p: string) => `${p}${Date.now().toString(36)}${(idSeq++).toString(36)}`;
 
@@ -962,6 +963,7 @@ export const useStore = create<State>()((set, get) => ({
     try {
       localStorage.removeItem(projectKey(id));
       localStorage.removeItem(overlayKey(id));
+      localStorage.removeItem(rulerKey(id));
     } catch {
       /* storage unavailable */
     }
@@ -1243,6 +1245,51 @@ export function resumeProject() {
 /** Write any pending autosave right away (before switching projects). */
 function flushSave() {
   if (saveTimer !== undefined) saveNow();
+}
+
+// ---------------------------------------------------------------- stored projects, for the account (core/cloud.ts)
+
+export const savePending = flushSave;
+/** The three texts a project is stored as in this browser. */
+export interface Parts { project: string; overlays: string | null; rulers: string | null }
+export function storedParts(id: string): Parts | null {
+  try {
+    const project = localStorage.getItem(projectKey(id));
+    return project == null ? null : { project, overlays: localStorage.getItem(overlayKey(id)), rulers: localStorage.getItem(rulerKey(id)) };
+  } catch {
+    return null;
+  }
+}
+/** Store a project, and list it if it is new. False (and everything as it was) when there is no room. */
+export function storeParts(id: string, name: string, parts: Parts): boolean {
+  const was = storedParts(id);
+  const write = (p: Parts | null) => {
+    for (const [key, v] of [[projectKey(id), p?.project], [overlayKey(id), p?.overlays], [rulerKey(id), p?.rulers]] as const) {
+      if (v == null) localStorage.removeItem(key);
+      else localStorage.setItem(key, v);
+    }
+  };
+  try {
+    write(parts);
+  } catch {
+    try { write(null); write(was); } catch { /* storage unavailable */ }
+    return false;
+  }
+  const now = Date.now();
+  const list = storedList();
+  const projects = list.some((p) => p.id === id) ? list.map((p) => (p.id === id ? { ...p, name, updated: now } : p)) : [...list, { id, name, created: now, updated: now }];
+  useStore.setState({ projects });
+  return writeJson(PROJECTS_KEY, { current: useStore.getState().projectId, list: projects });
+}
+/** Whether the open project can be replaced now: nothing is being moved, edited or waiting in another tab. */
+export function canReload() {
+  const s = useStore.getState();
+  return !s.held && !s.movingId && !s.chainFrom && !editDirty(s);
+}
+/** Show the open project again as it is stored. */
+export function reloadProject() {
+  const { projectId } = useStore.getState();
+  switchTo(projectId, storedList(), loadProjectData(projectId));
 }
 
 function switchTo(id: string, projects: ProjectMeta[], data: Saved) {

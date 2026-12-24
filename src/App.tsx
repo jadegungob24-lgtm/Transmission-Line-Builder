@@ -8,6 +8,7 @@ import { setView } from './map/views';
 import { NavWidget } from './ui/NavWidget';
 import { Dock } from './ui/Dock';
 import { setLayout, useLayout } from './ui/layout';
+import { AccountDialogs } from './ui/Account';
 import { OtherTab } from './ui/OtherTab';
 import { ask, nodesOf } from './ui/explorer/actions';
 import { ExplorerDialogs } from './ui/explorer/Dialogs';
@@ -213,6 +214,7 @@ export default function App() {
       <SurveyImportHost />
       {settings && <Settings onClose={() => setLayout({ settings: false })} />}
       {shortcuts && <Shortcuts />}
+      <AccountDialogs />
       <OtherTab />
       {showWelcome && <Welcome onClose={() => set({ showWelcome: false })} />}
       <Tooltips />

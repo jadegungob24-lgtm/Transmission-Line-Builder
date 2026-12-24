@@ -9,6 +9,7 @@ import type { Road, RoadClass, RoadPt, Structure } from '../core/types';
 import { useRoadDraft } from '../map/roadTools';
 import { runtime } from '../map/runtime';
 import { flyToBounds } from './ImportDialog';
+import { Icon } from './Icons';
 
 // Access roads: the on-map legend (toggle each classification) and the Access Road
 // manager (the road tool's panel): the list of the project's roads, the selected
@@ -54,7 +55,7 @@ export function RoadLegend() {
   return (
     <div className="road-legend-map panel">
       <div className="road-legend-head">
-        <button className="link" onClick={() => setOpen(!open)} title={open ? 'Collapse' : 'Expand'}>{open ? '▾' : '▸'} Access roads</button>
+        <button className="link" onClick={() => setOpen(!open)} title={open ? 'Collapse' : 'Expand'}><Icon name="chevron" turn={open ? 'down' : undefined} /> Access roads</button>
         {tool !== 'road' && <button className="link" onClick={() => useStore.getState().setTool('road')} title="Open the Access Road manager (G)">Manage</button>}
       </div>
       {open && ROAD_CLASSES.map((c) => (
@@ -269,7 +270,7 @@ export function RoadPanel() {
     <div className="draw-panel panel road-panel">
       <div className="info-head">
         <b>Access roads</b>
-        <button className="x" onClick={() => s.setTool('select')} title="Close (Esc)">×</button>
+        <button className="x" onClick={() => s.setTool('select')} title="Close (Esc)"><Icon name="close" /></button>
       </div>
 
       {importing ? <ImportRoads onClose={() => setImporting(false)} /> : sel ? <RoadProps sel={sel} /> : (
@@ -314,7 +315,7 @@ export function RoadPanel() {
                     <td className="r">{fmtRoadLen(pathLengthM(roadPath(r, structures)))}</td>
                     <td className="r">{r.widthM} m</td>
                     <td className="road-cell-conn">{conn.length ? conn.join(', ') : <span className="muted">—</span>}</td>
-                    <td onClick={(e) => e.stopPropagation()}><button className="proj-icon danger" onClick={() => s.removeRoad(r.id)} title="Delete this road">×</button></td>
+                    <td onClick={(e) => e.stopPropagation()}><button className="proj-icon danger" onClick={() => s.removeRoad(r.id)} title="Delete this road"><Icon name="close" /></button></td>
                   </tr>
                 );
               })}

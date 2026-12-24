@@ -24,6 +24,7 @@ import { CONDITIONS, Flag, setProfileView, useProfileView, ZOOMS } from './profi
 import { bandRows, ZoneBand, zoneRuns } from './profile/zones';
 import { SheetsView } from './sheets/Sheets';
 import { ZoneDialog } from './ZoneDialog';
+import { Icon } from './Icons';
 
 // Plan and profile panel: the ground along the whole line with every structure and wire,
 // the clearance line and the lines it crosses, over a map or straight plan strip. Hover
@@ -336,7 +337,7 @@ export function ProfilePanel() {
         <div className="seg pp-mode" role="group" aria-label="Show">
           {(['profile', 'sheets'] as const).map((m) => (
             <button key={m} className={view.mode === m ? 'on' : ''} aria-pressed={view.mode === m} onClick={() => { setAdding(null); setProfileView({ mode: m }); }} title={m === 'sheets' ? 'A3 sheets to print or save as PDF' : 'The whole line on screen'}>
-              {m === 'profile' ? 'Profile' : 'Sheets'}
+              <Icon name={m === 'profile' ? 'profile' : 'structureList'} /> {m === 'profile' ? 'Profile' : 'Sheets'}
             </button>
           ))}
         </div>
@@ -373,7 +374,7 @@ export function ProfilePanel() {
             />
           </>
         )}
-        <button className="btn" onClick={() => setSettings(true)} title="Sag constants, clearances, structure heights and surveyed elevations">Line settings</button>
+        <button className="btn" onClick={() => setSettings(true)} title="Sag constants, clearances, structure heights and surveyed elevations"><Icon name="settings" /> Line settings</button>
         <button className="btn" onClick={close} title="Clear this profile">Clear</button>
       </div>
       <p className="pp-stats muted">
@@ -508,7 +509,7 @@ function AddMenu({ adding, add, cancel }: { adding: Adding | null; add: (what: A
     <span ref={ref}>
       {adding
         ? <button ref={button} className="btn on" onClick={cancel}>Cancel adding</button>
-        : <button ref={button} className="btn" aria-haspopup="menu" aria-expanded={!!at} onClick={open}>Add ▾</button>}
+        : <button ref={button} className="btn" aria-haspopup="menu" aria-expanded={!!at} onClick={open}><Icon name="plus" /> Add <Icon name="chevron" turn="down" /></button>}
       {at && (
         <div className="pp-show pp-add panel" style={at} role="menu" aria-label="Add to the drawing" onKeyDown={key}>
           {ADD.map((a) => <button key={a.id} type="button" role="menuitem" tabIndex={-1} className="btn" title={a.title} onClick={() => drop(a.id)}>{a.label}</button>)}
@@ -524,7 +525,7 @@ function ViewMenu({ tall, refresh, download }: { tall: boolean; refresh: () => v
   const { ref, at, open, close } = useDrop(325);
   return (
     <span ref={ref}>
-      <button className="btn" aria-expanded={!!at} onClick={open}>View ▾</button>
+      <button className="btn" aria-expanded={!!at} onClick={open}><Icon name="eye" /> View <Icon name="chevron" turn="down" /></button>
       {at && (
         <div className="pp-show panel" style={at}>
           {SHOW.map((s) => (
@@ -535,7 +536,7 @@ function ViewMenu({ tall, refresh, download }: { tall: boolean; refresh: () => v
           ))}
           {!tall && <p className="muted small">Structure data and the map strip need a taller panel. Open the Plan and profile view tab to see them.</p>}
           <div className="pp-show-do">
-            <button className="btn" onClick={() => { close(); refresh(); }} title="Read the terrain along the line again">Refresh terrain</button>
+            <button className="btn" onClick={() => { close(); refresh(); }} title="Read the terrain along the line again"><Icon name="terrain" /> Refresh terrain</button>
             <button className="btn" onClick={() => { close(); download(); }} title="Download the drawing as an SVG image">Download SVG</button>
           </div>
         </div>

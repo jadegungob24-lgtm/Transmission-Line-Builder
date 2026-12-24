@@ -4,6 +4,7 @@ import { useStore } from '../core/store';
 import { runtime } from '../map/runtime';
 import { withBusy } from './busy';
 import { showMap } from './layout';
+import { Icon } from './Icons';
 
 // Import a Google Earth .kmz / .kml as a drawing on the map: its pins, lines and
 // areas exactly as they are in the file, in their own colours. Nothing is turned into
@@ -103,7 +104,7 @@ export function ImportDialog() {
           <div className="modal panel import-dlg" role="dialog" aria-modal="true" aria-label="Import from Google Earth">
             <div className="info-head">
               <b>Import from Google Earth</b>
-              <button className="x" onClick={close} title="Close (Esc)">×</button>
+              <button className="x" onClick={close} title="Close (Esc)"><Icon name="close" /></button>
             </div>
             {err && <p className="bad small">{err}</p>}
             {file && (

@@ -14,6 +14,7 @@ import { lineTakeoff, spansOf, typedFor } from '../network/lineTakeoff';
 import { runtime } from '../map/runtime';
 import { runExport } from './actions';
 import { CrsSelect } from './Ribbon';
+import { Icon } from './Icons';
 
 // Tower schedule: every structure in the current project, numbered in the order it
 // was plotted, with PRS92 coordinates. Updates live and exports to Excel (.xlsx).
@@ -214,7 +215,7 @@ export function SchedulePanel() {
       {nameErr && <p className="bad small">{nameErr}</p>}
       {outsideCount > 0 && (
         <p className="crs-warn small">
-          ⚠ {outsideCount} {outsideCount === 1 ? 'structure is' : 'structures are'} outside the valid area of {crs === 'auto' ? (outsideCount === 1 ? 'the PTM zone used for its line' : 'the PTM zone used for their line') : CRS_BY_ID[crs].name}.
+          <Icon name="warning" /> {outsideCount} {outsideCount === 1 ? 'structure is' : 'structures are'} outside the valid area of {crs === 'auto' ? (outsideCount === 1 ? 'the PTM zone used for its line' : 'the PTM zone used for their line') : CRS_BY_ID[crs].name}.
           {' Easting / Northing are still exact, but distortion grows outside the zone'}{crs === 'auto' ? '. A line keeps one zone, so its coordinates do not jump.' : '; pick the zone that covers the project.'}
         </p>
       )}
@@ -253,7 +254,7 @@ export function SchedulePanel() {
                         <button
                           className="rename-btn" title="Rename"
                           onClick={(e) => { e.stopPropagation(); setNameErr(null); setCoordEdit(null); setRenaming({ id: r.id, name: st.name ?? '' }); }}
-                        >✎</button>
+                        ><Icon name="edit" /></button>
                       </>
                     )}
                   </td>
@@ -274,7 +275,7 @@ export function SchedulePanel() {
                     )}
                   </td>
                   <td>{r.voltage}</td>
-                  <td className={r.outside ? 'bad' : ''} title={r.outside ? `${r.zoneLabel}: outside the zone's valid area` : r.zoneLabel}>{r.zone}{r.outside && ' ⚠'}</td>
+                  <td className={r.outside ? 'bad' : ''} title={r.outside ? `${r.zoneLabel}: outside the zone's valid area` : r.zoneLabel}>{r.zone}{r.outside && <> <Icon name="warning" /></>}</td>
                   <td
                     className={`r coord-cell${editingCoord ? ' editing' : ''}`}
                     onClick={(e) => (editingCoord ? e.stopPropagation() : startCoordEdit(r, 'e', e))}
@@ -310,8 +311,8 @@ export function SchedulePanel() {
                           onChange={(e) => setCoordEdit({ ...coordEdit, n: e.target.value })}
                           onKeyDown={(e) => { if (e.key === 'Enter') saveCoord(); if (e.key === 'Escape') { setCoordEdit(null); setNameErr(null); } }}
                         />
-                        <button className="coord-act ok" disabled={coordBusy} onClick={saveCoord} title="Apply coordinates (Enter)">✓</button>
-                        <button className="coord-act" disabled={coordBusy} onClick={() => { setCoordEdit(null); setNameErr(null); }} title="Cancel (Esc)">×</button>
+                        <button className="coord-act ok" disabled={coordBusy} onClick={saveCoord} title="Apply coordinates (Enter)"><Icon name="check" /></button>
+                        <button className="coord-act" disabled={coordBusy} onClick={() => { setCoordEdit(null); setNameErr(null); }} title="Cancel (Esc)"><Icon name="close" /></button>
                       </span>
                     ) : (
                       <span className="coord-val">{f3(r.northing)}</span>
@@ -324,7 +325,7 @@ export function SchedulePanel() {
                   <td className={`r${r.remark ? ' bad' : ''}`}>{r.angle == null ? '—' : `${r.angle.toFixed(1)}°`}</td>
                   <td className="links">{r.links}</td>
                   <td className="links">{r.roads || <span className="muted">—</span>}</td>
-                  <td className="remark-cell">{r.remark ? <span className="bad">⚠ {r.remark}</span> : <span className="muted">—</span>}</td>
+                  <td className="remark-cell">{r.remark ? <span className="bad"><Icon name="warning" /> {r.remark}</span> : <span className="muted">—</span>}</td>
                 </tr>
                 );
               })}

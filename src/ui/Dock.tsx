@@ -17,6 +17,8 @@ import { clampDock, DockTab, setLayout, showMap, useLayout } from './layout';
 import { ProfilePanel } from './Profile';
 import { QuantitiesPanel } from './Quantities';
 import { SchedulePanel } from './Schedule';
+import type { IconName } from './iconData';
+import { Icon } from './Icons';
 
 // The bottom dock: tower schedule, line quantities, plan and profile, and the design checks. The same
 // panel fills the workspace when it is opened from the view tabs.
@@ -65,7 +67,7 @@ export function Dock() {
             );
           })}
         </div>
-        <button className="dock-shut" onClick={() => setLayout({ dock: !dock })} title={dock ? 'Hide this panel' : 'Show this panel'} aria-label={dock ? 'Hide the bottom panel' : 'Show the bottom panel'}>{dock ? '▾' : '▴'}</button>
+        <button className="dock-shut" onClick={() => setLayout({ dock: !dock })} title={dock ? 'Hide this panel' : 'Show this panel'} aria-label={dock ? 'Hide the bottom panel' : 'Show the bottom panel'}><Icon name="chevron" turn={dock ? 'down' : 'up'} /></button>
       </div>
       {tabs.map((t) => opened.current.has(t.id) && (
         <div key={t.id} className="dock-body" hidden={showing !== t.id}>
@@ -83,6 +85,7 @@ export function Dock() {
 
 interface CheckItem {
   key: string;
+  icon: IconName;
   what: string;
   detail: string;
   action: string;
@@ -186,7 +189,7 @@ function useChecks(low: Low[] | null): CheckItem[] {
     const flat = Object.values(structures).filter((s) => !hasElev(s));
     if (flat.length && !busy) {
       out.push({
-        key: 'elev', what: `${flat.length} structure${flat.length === 1 ? ' has' : 's have'} no ground elevation`,
+        key: 'elev', icon: 'missing', what: `${flat.length} structure${flat.length === 1 ? ' has' : 's have'} no ground elevation`,
         detail: failed ? 'The terrain could not be loaded. Check your connection.' : `Starting with ${structureTag(flat[0])}.`,
         action: 'Load terrain', run: () => void fillElevations(),
       });
@@ -194,7 +197,7 @@ function useChecks(low: Low[] | null): CheckItem[] {
     for (const l of low ?? []) {
       if (l.incomplete) {
         out.push({
-          key: 'incomplete-' + l.span, what: l.label + ' · Ground clearance incomplete',
+          key: 'incomplete-' + l.span, icon: 'missing', what: l.label + ' · Ground clearance incomplete',
           detail: 'Missing ground or wire data. Any warnings for this span cover known points only.',
           action: 'Retry terrain', run: () => { void fillElevations(); retryClearance(); },
         });
@@ -203,7 +206,7 @@ function useChecks(low: Low[] | null): CheckItem[] {
       if (!spans[l.span]) continue;
       const sel: Selection = { kind: 'span', id: l.span };
       out.push({
-        key: `low-${l.span}`, what: `${l.label}: ${l.clear.toFixed(1)} m ground clearance`,
+        key: `low-${l.span}`, icon: 'clearance', what: `${l.label}: ${l.clear.toFixed(1)} m ground clearance`,
         detail: l.clear <= 0 ? `The conductor meets the ground, ${l.at} from the first tower. Target ${l.target} m.` : `Below the ${l.target} m target, ${l.at} from the first tower.`,
         action: 'Show in profile', run: () => { showOnMap(sel); useStore.getState().set({ profileOf: sel }); },
       });
@@ -212,7 +215,7 @@ function useChecks(low: Low[] | null): CheckItem[] {
       const sel: Selection = { kind: 'span', id: n.span };
       if (!spans[n.span] || !notes[n.id]) continue;
       out.push({
-        key: `note-${n.id}`, what: n.gap <= 0 ? `${n.label}: reaches the conductor` : `${n.label}: ${n.gap.toFixed(1)} m below the conductor`,
+        key: `note-${n.id}`, icon: 'clearance', what: n.gap <= 0 ? `${n.label}: reaches the conductor` : `${n.label}: ${n.gap.toFixed(1)} m below the conductor`,
         detail: n.gap <= 0 ? `${n.gap < -0.05 ? `Its top is ${(-n.gap).toFixed(1)} m above the lowest conductor` : "Its top touches the lowest conductor"}, at ${n.at}. Minimum ${design.objectGap} m.` : `Closer than the ${design.objectGap} m minimum, at ${n.at}.`,
         action: 'Show in profile', run: () => { showOnMap(sel); useStore.getState().set({ profileOf: sel }); },
       });
@@ -222,7 +225,7 @@ function useChecks(low: Low[] | null): CheckItem[] {
       const lost = n.kind === 'underground' ? ends !== 1 || !structures[n.st!] : !Object.values(spans).some((sp) => structures[sp.a] && structures[sp.b] && noteOnSpan(structures[sp.a], structures[sp.b], n));
       if (!lost) continue;
       out.push({
-        key: `notelost-${n.id}`, what: `${noteTitle(n)} is not on any line`,
+        key: `notelost-${n.id}`, icon: 'warning', what: `${noteTitle(n)} is not on any line`,
         detail: n.kind === 'underground' ? 'It has to go on from the first or last structure of a line.' : `It is more than ${SNAP_M} m from every span, so it is not drawn.`,
         action: 'Remove', run: () => { if (confirm(`Remove "${noteTitle(n)}"?`)) useStore.getState().removeNote(n.id); },
       });
@@ -248,7 +251,7 @@ function useChecks(low: Low[] | null): CheckItem[] {
       const sp = spans[c.span];
       const sel: Selection = { kind: 'span', id: c.span };
       out.push({
-        key: `cross-${c.key}`, what: `${structureTag(structures[sp.a])} – ${structureTag(structures[sp.b])}: ${c.gap.toFixed(2)} m from the ${c.comm ? 'communication line' : crossingName(c)}`,
+        key: `cross-${c.key}`, icon: 'crossing', what: `${structureTag(structures[sp.a])} – ${structureTag(structures[sp.b])}: ${c.gap.toFixed(2)} m from the ${c.comm ? 'communication line' : crossingName(c)}`,
         detail: `Below the ${c.min} m minimum${gapSource(c.minBy)}, ${chainage(alongSpan(c, sp, structures, sp.a))} from the first structure. Measured to the ${c.gw?.gap === c.gap ? 'OPGW' : 'conductor'}${c.toGw ? ' from the OPGW of the other line' : ''}${cold ? `, ${CONDITION_LABEL[c.when].toLowerCase()}` : ''}.`,
         action: 'Show in profile', run: () => { showOnMap(sel); useStore.getState().set({ profileOf: sel }); },
       });
@@ -257,7 +260,7 @@ function useChecks(low: Low[] | null): CheckItem[] {
     for (const c of Object.values(crossings)) {
       if (built.some((sp) => nearestOnSpan(structures[sp.a], structures[sp.b], c).d <= SNAP_M)) continue;
       out.push({
-        key: `off-${c.id}`, what: `${crossingName(c)} crossing is not on any line`,
+        key: `off-${c.id}`, icon: 'warning', what: `${crossingName(c)} crossing is not on any line`,
         detail: `${c.note ? `${c.note}. ` : ''}It is more than ${SNAP_M} m from every span, so its gap is not checked.`,
         action: 'Remove', run: () => { if (confirm(`Remove the ${c.comm ? 'communication line' : crossingName(c)} crossing${c.note ? ` "${c.note}"` : ''}?`)) useStore.getState().removeCrossing(c.id); },
       });
@@ -265,7 +268,7 @@ function useChecks(low: Low[] | null): CheckItem[] {
     for (const id of zonesOnSpans(structures, spans, zones).lost) {
       const z = zones[id];
       out.push({
-        key: `zone-${id}`, what: `${LAND_USE_LABEL[z.use]} zone is not on any line`, detail: `${z.note ? `${z.note}. ` : ''}The line has moved away from it, so its clearance is not checked.`,
+        key: `zone-${id}`, icon: 'warning', what: `${LAND_USE_LABEL[z.use]} zone is not on any line`, detail: `${z.note ? `${z.note}. ` : ''}The line has moved away from it, so its clearance is not checked.`,
         action: 'Remove', run: () => { if (confirm('Remove this land use zone?')) useStore.getState().removeZone(id); },
       });
     }
@@ -289,7 +292,7 @@ function useChecks(low: Low[] | null): CheckItem[] {
           const over = checkLimits(l, type, design.weightAt);
           if (over.length) {
             out.push({
-              key: `load-${l.id}`, what: `${structureTag(st)}: ${over.some((o) => o.keys.includes('suspension')) ? 'uplift on a suspension tower' : type ? `past the limits of type ${type.code}` : 'uplift'}`, detail: `${over.map((o) => o.text).join('. ')}.`,
+              key: `load-${l.id}`, icon: 'windSpan', what: `${structureTag(st)}: ${over.some((o) => o.keys.includes('suspension')) ? 'uplift on a suspension tower' : type ? `past the limits of type ${type.code}` : 'uplift'}`, detail: `${over.map((o) => o.text).join('. ')}.`,
               action: 'Show in profile', run: () => { const sel: Selection = { kind: 'structure', id: l.id }; showOnMap(sel); useStore.getState().set({ profileOf: sel }); },
             });
           }
@@ -301,13 +304,13 @@ function useChecks(low: Low[] | null): CheckItem[] {
       // a structure of an entered tower type is judged by that type's own angle
       if (!st || typed.has(id)) continue;
       out.push({
-        key: `ang-${id}`, what: `${structureTag(st)}: line angle ${a.toFixed(1)}°`, detail: `${DEF_BY_ID[st.defId].short}. ${angleRemark(st, a) ?? ''}`,
+        key: `ang-${id}`, icon: 'lineAngle', what: `${structureTag(st)}: line angle ${a.toFixed(1)}°`, detail: `${DEF_BY_ID[st.defId].short}. ${angleRemark(st, a) ?? ''}`,
         action: 'Show on map', run: () => { showMap(); showOnMap({ kind: 'structure', id }); },
       });
     }
     for (const h of findTowersInRow(spans, structures, minM)) {
       out.push({
-        key: `row-${h.structure}`, what: h.text, detail: minM > 0 ? `Tower centres must be at least ${minM} m from another line.` : "The tower stands inside the other line's right-of-way.",
+        key: `row-${h.structure}`, icon: 'row', what: h.text, detail: minM > 0 ? `Tower centres must be at least ${minM} m from another line.` : "The tower stands inside the other line's right-of-way.",
         action: 'Show on map', run: () => { showMap(); showOnMap({ kind: 'structure', id: h.structure }); },
       });
     }
@@ -318,14 +321,14 @@ function useChecks(low: Low[] | null): CheckItem[] {
 function ChecksPanel({ checks, pending }: { checks: CheckItem[]; pending: boolean }) {
   const empty = useStore((s) => !Object.keys(s.structures).length);
   if (!pending && !checks.length) {
-    return <p className="dock-empty">{empty ? 'Nothing to check yet. Structures and spans are checked as you build.' : 'No problems found. Elevations, ground clearance, line crossings, line angles and right-of-way are checked as you build.'}</p>;
+    return <p className="dock-empty">{!empty && <Icon name="done" className="ok" />} {empty ? 'Nothing to check yet. Structures and spans are checked as you build.' : 'No problems found. Elevations, ground clearance, line crossings, line angles and right-of-way are checked as you build.'}</p>;
   }
   return (
     <div className="checks">
       {pending && <p role="status">Calculating ground clearance…</p>}
       {checks.map((c) => (
         <div key={c.key} className="check">
-          <span className="check-mark" aria-hidden>!</span>
+          <span className="check-mark"><Icon name={c.icon} /></span>
           <span className="check-what">{c.what}</span>
           <span className="muted">{c.detail}</span>
           <button onClick={c.run}>{c.action}</button>

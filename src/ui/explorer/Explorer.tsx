@@ -11,6 +11,7 @@ import { Menu } from './Menu';
 import { useSelectedNodes } from './Properties';
 import { TreeIcon } from './TreeIcon';
 import './explorer.css';
+import { Icon } from '../Icons';
 
 // The Project Explorer: the project's objects as a tree beside the map. Only the rows in
 // sight are drawn, so thousands of structures scroll freely.
@@ -242,16 +243,16 @@ export function Explorer() {
                 if (e.key === 'Escape') { stopFinding(); box.current?.focus(); }
               }} />
             <span className="xt-n" role="status">{word ? (hits.length ? `${Math.min(hit, hits.length - 1) + 1}/${hits.length}` : 'None') : ''}</span>
-            <button onClick={() => step(-1)} disabled={!hits.length} title="Previous match (↑)" aria-label="Previous match">▴</button>
-            <button onClick={() => step(1)} disabled={!hits.length} title="Next match (↓)" aria-label="Next match">▾</button>
-            <button onClick={stopFinding} title="Close the search (Esc)" aria-label="Close the search">×</button>
+            <button onClick={() => step(-1)} disabled={!hits.length} title="Previous match (↑)" aria-label="Previous match"><Icon name="chevron" turn="up" /></button>
+            <button onClick={() => step(1)} disabled={!hits.length} title="Next match (↓)" aria-label="Next match"><Icon name="chevron" turn="down" /></button>
+            <button onClick={stopFinding} title="Close the search (Esc)" aria-label="Close the search"><Icon name="close" /></button>
           </div>
         ) : (
           <>
-            <button onClick={() => setFinding(true)} title="Find by name" aria-label="Find by name"><TreeIcon name="search" /></button>
-            <button onClick={() => newFolder(selFolder)} title={selFolder ? 'New folder inside the selected folder' : 'New folder'} aria-label="New folder"><TreeIcon name="newFolder" /></button>
-            <button onClick={openKmlImport} title="Import a Google Earth .kmz / .kml" aria-label="Import a Google Earth file"><TreeIcon name="importFile" /></button>
-            <button className="xt-several" aria-pressed={several} onClick={() => setSeveral(!several)} title={several ? 'Stop selecting several' : 'Select several: each click adds or takes out (or use Ctrl+click and Shift+click)'} aria-label="Select several"><TreeIcon name="several" /></button>
+            <button onClick={() => setFinding(true)} title="Find by name" aria-label="Find by name"><Icon name="search" /></button>
+            <button onClick={() => newFolder(selFolder)} title={selFolder ? 'New folder inside the selected folder' : 'New folder'} aria-label="New folder"><Icon name="newFolder" /></button>
+            <button onClick={openKmlImport} title="Import a Google Earth .kmz / .kml" aria-label="Import a Google Earth file"><Icon name="importFile" /></button>
+            <button className="xt-several" aria-pressed={several} onClick={() => setSeveral(!several)} title={several ? 'Stop selecting several' : 'Select several: each click adds or takes out (or use Ctrl+click and Shift+click)'} aria-label="Select several"><Icon name="several" /></button>
           </>
         )}
       </div>
@@ -279,7 +280,7 @@ export function Explorer() {
             />
           ))}
           {fade?.gone.map(({ n, depth, y }) => (
-            <div key={`gone-${n.key}`} className="xt-row gone" aria-hidden style={{ top: y, height: ROW, paddingLeft: 2 + depth * 13 }}><span className="xt-fold" /><TreeIcon name={n.file ? 'folder' : n.kind} color={n.color} /><span className="xt-name">{n.name}</span></div>
+            <div key={`gone-${n.key}`} className="xt-row gone" aria-hidden style={{ top: y, height: ROW, paddingLeft: 2 + depth * 13 }}><span className="xt-fold" /><TreeIcon kind={n.file ? 'folder' : n.kind} color={n.color} /><span className="xt-name">{n.name}</span></div>
           ))}
         </div>
       </div>
@@ -296,17 +297,18 @@ function SelectionBar({ nodes, onClear }: { nodes: TreeNode[]; onClear: () => vo
   return (
     <div className="xt-sel" role="toolbar" aria-label="Selected objects">
       <span role="status">{nodes.length.toLocaleString()} selected</span>
-      {vis && <button onClick={() => toggleShown(nodes)} title={eye} aria-label={eye}><TreeIcon name={EYE[vis]} /></button>}
-      <button onClick={() => zoomTo(nodes)} title="Zoom to them" aria-label="Zoom to them"><TreeIcon name="target" /></button>
-      <button disabled={!nodes.every(canMove)} onClick={() => ask('move', nodes)} title="Move them to a folder" aria-label="Move them to a folder"><TreeIcon name="folderMove" /></button>
-      <button disabled={!nodes.every(canDelete)} onClick={() => ask('delete', nodes)} title="Delete them" aria-label="Delete them"><TreeIcon name="trash" /></button>
-      <button onClick={onClear} title="Clear the selection (Esc)" aria-label="Clear the selection">×</button>
+      {vis && <button onClick={() => toggleShown(nodes)} title={eye} aria-label={eye}><Eye vis={vis} /></button>}
+      <button onClick={() => zoomTo(nodes)} title="Zoom to them" aria-label="Zoom to them"><Icon name="target" /></button>
+      <button disabled={!nodes.every(canMove)} onClick={() => ask('move', nodes)} title="Move them to a folder" aria-label="Move them to a folder"><Icon name="moveToFolder" /></button>
+      <button disabled={!nodes.every(canDelete)} onClick={() => ask('delete', nodes)} title="Delete them" aria-label="Delete them"><Icon name="trash" /></button>
+      <button onClick={onClear} title="Clear the selection (Esc)" aria-label="Clear the selection"><Icon name="close" /></button>
     </div>
   );
 }
 
 const rowId = (key: string) => `xt-${key}`;
-const EYE = { all: 'eye', some: 'eyeSome', none: 'eyeOff' } as const;
+/** Open and crossed eye on top of each other: one fades into the other. */
+const Eye = ({ vis }: { vis: 'all' | 'some' | 'none' }) => <span className={`eyes ${vis}`}><Icon name={vis === 'some' ? 'eyeSome' : 'eye'} /><Icon name="eyeOff" /></span>;
 const EYE_TITLE = { all: 'Hide on the map', some: 'Some of it is hidden: show all', none: 'Show on the map' };
 
 function TreeRow({ n, depth, y, open, selected, cursor, word, now, fresh, drop, renaming, several, onFold, onPick, onMenu, onEye, onDrag, onDragEnd, onOver, onDrop, onDone }: {
@@ -330,18 +332,18 @@ function TreeRow({ n, depth, y, open, selected, cursor, word, now, fresh, drop, 
       onDragEnd={onDragEnd} onDragOver={onOver} onDrop={onDrop}
     >
       {n.children?.length
-        ? <button className="xt-fold" tabIndex={-1} onClick={(e) => { stop(e); onFold(); }} onDoubleClick={stop} aria-label={open ? 'Close' : 'Open'}>{open ? '▾' : '▸'}</button>
+        ? <button className="xt-fold" tabIndex={-1} onClick={(e) => { stop(e); onFold(); }} onDoubleClick={stop} aria-label={open ? 'Close' : 'Open'}><Icon name="chevron" turn={open ? 'down' : undefined} /></button>
         : <span className="xt-fold" />}
-      {several && <span className={`xt-check${selected ? ' on' : ''}`} aria-hidden>{selected ? '✓' : ''}</span>}
-      <TreeIcon name={n.kind === 'folder' && open ? 'folderOpen' : n.file ? (open ? 'folderOpen' : 'folder') : n.kind} color={n.color} />
+      {several && <span className={`xt-check${selected ? ' on' : ''}`} aria-hidden>{selected && <Icon name="check" />}</span>}
+      <TreeIcon kind={n.file ? 'folder' : n.kind} open={open} color={n.color} />
       {renaming ? <NameBox n={n} onDone={onDone} /> : (
         <span className="xt-name">{at < 0 ? n.name : <>{n.name.slice(0, at)}<mark className={now ? 'now' : ''}>{n.name.slice(at, at + word.length)}</mark>{n.name.slice(at + word.length)}</>}</span>
       )}
       {!renaming && n.children && <span className="xt-count">{n.count.toLocaleString()}</span>}
       {!renaming && (
         <span className="xt-tools">
-          <button tabIndex={-1} className="xt-more" onClick={(e) => { stop(e); const r = e.currentTarget.getBoundingClientRect(); onMenu({ x: r.left, y: r.bottom }); }} onDoubleClick={stop} title="More" aria-label={`Actions for ${n.name}`}><TreeIcon name="dots" /></button>
-          {vis ? <button tabIndex={-1} className={`xt-eye ${vis}`} onClick={(e) => { stop(e); onEye(); }} onDoubleClick={stop} title={EYE_TITLE[vis]} aria-label={EYE_TITLE[vis]}><TreeIcon name={EYE[vis]} /></button> : <span className="xt-eye" />}
+          <button tabIndex={-1} className="xt-more" onClick={(e) => { stop(e); const r = e.currentTarget.getBoundingClientRect(); onMenu({ x: r.left, y: r.bottom }); }} onDoubleClick={stop} title="More" aria-label={`Actions for ${n.name}`}><Icon name="dots" /></button>
+          {vis ? <button tabIndex={-1} className={`xt-eye ${vis}`} onClick={(e) => { stop(e); onEye(); }} onDoubleClick={stop} title={EYE_TITLE[vis]} aria-label={EYE_TITLE[vis]}><Eye vis={vis} /></button> : <span className="xt-eye" />}
         </span>
       )}
     </div>

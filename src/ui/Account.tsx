@@ -3,20 +3,21 @@ import { addable, addProjects, deleteAccount, downloadAll, settle, signIn, signO
 import { useStore } from '../core/store';
 import { Modal } from './Modal';
 import { Privacy } from './Privacy';
+import { Icon } from './Icons';
 
 // The account button in the title bar and its windows: sign in, add projects, account, and
 // which version to keep when a project changed on two devices.
 
 const close = () => useCloud.setState({ dialog: null });
 const Head = ({ children }: { children: React.ReactNode }) => (
-  <div className="info-head"><b>{children}</b><button className="x" onClick={close} title="Close (Esc)" aria-label="Close">×</button></div>
+  <div className="info-head"><b>{children}</b><button className="x" onClick={close} title="Close (Esc)" aria-label="Close"><Icon name="close" /></button></div>
 );
 
 export function AccountButton() {
   const ready = useCloud((s) => s.ready);
   const user = useCloud((s) => s.user);
   if (!ready) return null;
-  if (!user) return <button className="tb-account" onClick={() => useCloud.setState({ dialog: 'sign-in' })}>Sign in</button>;
+  if (!user) return <button className="tb-account" onClick={() => useCloud.setState({ dialog: 'sign-in' })}><Icon name="account" /> Sign in</button>;
   return <button className="tb-account tb-user" onClick={() => useCloud.setState({ dialog: 'account' })} title={`Account: ${user.email}`} aria-label={`Account: ${user.email}`}>{user.name.trim().charAt(0).toUpperCase() || '?'}</button>;
 }
 

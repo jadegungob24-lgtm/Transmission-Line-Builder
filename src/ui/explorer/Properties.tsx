@@ -14,6 +14,7 @@ import { Row } from '../Panels';
 import { RoadProps, TextField } from '../RoadPanel';
 import { useShallow } from 'zustand/react/shallow';
 import { ask, canDelete, canMove, countWords, maxName, ownName, parentsOf, rename, renameProblem, shownOf, toggleShown, zoomTo } from './actions';
+import { Icon } from '../Icons';
 
 // Properties of what is selected in the Project Explorer and has no panel of its own.
 // Everything shown is what the project already stores.
@@ -70,7 +71,7 @@ export function ExplorerProperties({ empty }: { empty: React.ReactNode }) {
   const tree = useStore(() => currentTree());
   const several = useSelectedNodes();
   const n = pick ? tree.byKey.get(pick) : several[0];
-  const close = <button className="x" onClick={() => useStore.getState().choose(null)} title="Close" aria-label="Close">×</button>;
+  const close = <button className="x" onClick={() => useStore.getState().choose(null)} title="Close" aria-label="Close"><Icon name="close" /></button>;
   if (roadSel) return <div className="info panel"><div className="info-head"><b>Access road</b>{close}</div><RoadProps sel={roadSel} /></div>;
   if (several.length > 1) return <SeveralProperties nodes={several} close={close} />;
   if (!n) return <>{empty}</>;
@@ -99,7 +100,7 @@ function SeveralProperties({ nodes, close }: { nodes: TreeNode[]; close: React.R
       <Row k="Together" v={countWords(objects) || 'Nothing yet'} />
       <div className="multi-tags">
         {nodes.slice(0, LISTED).map((n) => (
-          <button key={n.key} onClick={() => useStore.getState().toggleKey(n.key)} title="Take out of the selection">{n.name} <span className="muted">×</span></button>
+          <button key={n.key} onClick={() => useStore.getState().toggleKey(n.key)} title="Take out of the selection">{n.name} <span className="muted"><Icon name="close" /></span></button>
         ))}
         {nodes.length > LISTED && <span className="muted small">and {(nodes.length - LISTED).toLocaleString()} more</span>}
       </div>

@@ -9,7 +9,7 @@ import { flyHome } from '../map/navigation';
 import { runtime } from '../map/runtime';
 import { setView } from '../map/views';
 import { backupJson, clearMap, restoreJson, runExport } from './actions';
-import { StructureIcon, ToolIcon } from './Icons';
+import { StructureIcon, Icon } from './Icons';
 import { openKmlImport } from './ImportDialog';
 import { isDark, RibbonTab, setLayout, showMap, useLayout } from './layout';
 import { isStringingActive, startStringingTool, STRINGING_TOOLS } from './stringingTools';
@@ -86,7 +86,7 @@ export function Ribbon() {
   if (!tools) return null;
   return (
     <div className="ribbon-row">
-      {more.left && <button className="ribbon-more left-end" tabIndex={-1} aria-hidden title="More tools" onClick={() => along(-1)}>◂</button>}
+      {more.left && <button className="ribbon-more left-end" tabIndex={-1} aria-hidden title="More tools" onClick={() => along(-1)}><Icon name="chevron" turn="left" /></button>}
       <div ref={row} className="ribbon" id="ribbon" role="tabpanel" aria-labelledby={`rtab-${tab}`}>
         {tab === 'project' && <ProjectTab />}
         {tab === 'build' && <BuildTab />}
@@ -96,7 +96,7 @@ export function Ribbon() {
         {tab === 'view' && <ViewTab />}
         {tab === 'export' && <ExportTab />}
       </div>
-      {more.right && <button className="ribbon-more right-end" tabIndex={-1} aria-hidden title="More tools" onClick={() => along(1)}>▸</button>}
+      {more.right && <button className="ribbon-more right-end" tabIndex={-1} aria-hidden title="More tools" onClick={() => along(1)}><Icon name="chevron" /></button>}
     </div>
   );
 }
@@ -219,7 +219,7 @@ function DefMenu({ cat, label, icon }: { cat: Category; label: string; icon: str
     <>
       <button ref={m.btn} data-cat={cat} className={`rtool menu${active ? ' on' : ''}`} aria-haspopup="menu" aria-expanded={!!m.at} title={active ? active.name : `Choose from ${defs.length} types`} onClick={m.toggle}>
         <span className="rtool-icon"><StructureIcon icon={active?.icon ?? icon} /></span>
-        <span className="rtool-name">{active?.short ?? label} ▾</span>
+        <span className="rtool-name">{active?.short ?? label} <Icon name="chevron" turn="down" /></span>
       </button>
       {m.at && createPortal(
         <div ref={m.box} className="rmenu panel" role="menu" style={{ left: m.at.x, top: m.at.y }}>
@@ -263,23 +263,23 @@ function ProjectTab() {
   return (
     <>
       <Group label="Project">
-        <Tool icon={<ToolIcon name="folder" />} label="New or open" title="Create, open, rename or delete a project" onClick={() => document.querySelector<HTMLButtonElement>('.proj-btn')?.click()} />
-        <Tool icon={<ToolIcon name="trash" />} label="Clear map" danger title="Remove every structure and line" onClick={clearMap} />
+        <Tool icon={<Icon name="folderOpen" />} label="New or open" title="Create, open, rename or delete a project" onClick={() => document.querySelector<HTMLButtonElement>('.proj-btn')?.click()} />
+        <Tool icon={<Icon name="trash" />} label="Clear map" danger title="Remove every structure and line" onClick={clearMap} />
       </Group>
       <Group label="Backup file">
-        <Tool icon={<ToolIcon name="save" />} label="Save backup" title="Download the whole project, with its drawings and ruler lines, as a .json file" onClick={backupJson} />
-        <Tool icon={<ToolIcon name="open" />} label="Restore" title="Load a .json backup into this project" onClick={restoreJson} />
+        <Tool icon={<Icon name="save" />} label="Save backup" title="Download the whole project, with its drawings and ruler lines, as a .json file" onClick={backupJson} />
+        <Tool icon={<Icon name="restore" />} label="Restore" title="Load a .json backup into this project" onClick={restoreJson} />
       </Group>
       <Group label="Import">
-        <Tool icon={<ToolIcon name="import" />} label="Import KMZ" title="Show a Google Earth .kmz / .kml drawing on the map" onClick={openKmlImport} />
-        <Tool icon={<ToolIcon name="table" />} label="Survey (Excel/CSV)" title="Read a survey from an Excel or CSV file" onClick={openSurveyImport} />
+        <Tool icon={<Icon name="importFile" />} label="Import KMZ" title="Show a Google Earth .kmz / .kml drawing on the map" onClick={openKmlImport} />
+        <Tool icon={<Icon name="survey" />} label="Survey (Excel/CSV)" title="Read a survey from an Excel or CSV file" onClick={openSurveyImport} />
       </Group>
       <Group label="Reference">
-        <Tool icon={<ToolIcon name="list" />} label="Clearance tables" title="NGCP and PEC clearances, right-of-way widths, and the documents they come from" onClick={() => setLayout({ clearances: true })} />
+        <Tool icon={<Icon name="clearanceTables" />} label="Clearance tables" title="NGCP and PEC clearances, right-of-way widths, and the documents they come from" onClick={() => setLayout({ clearances: true })} />
       </Group>
       <Group label="App">
-        <Tool icon={<ToolIcon name="settings" />} label="Settings" onClick={() => setLayout({ settings: true })} />
-        <Tool icon={<ToolIcon name="help" />} label="Help" title="How to start, with every keyboard and mouse control" onClick={() => useStore.getState().set({ showWelcome: true })} />
+        <Tool icon={<Icon name="settings" />} label="Settings" onClick={() => setLayout({ settings: true })} />
+        <Tool icon={<Icon name="help" />} label="Help" title="How to start, with every keyboard and mouse control" onClick={() => useStore.getState().set({ showWelcome: true })} />
       </Group>
       <p className="rnote">This project saves itself in this browser. A backup file has everything in it, drawings and ruler lines too: keep a copy elsewhere, or open it on another computer with Restore.</p>
     </>
@@ -293,9 +293,9 @@ function BuildTab() {
   return (
     <>
       <Group label="Edit">
-        <Tool icon={<ToolIcon name="select" />} label="Select" on={tool === 'select'} title="Select and inspect (V)" onClick={() => setTool('select')} />
-        <Tool icon={<ToolIcon name="move" />} label="Move" on={tool === 'move'} title="Move a structure (M)" onClick={() => flip('move')} />
-        <Tool icon={<ToolIcon name="bulldoze" />} label="Demolish" danger on={tool === 'bulldoze'} title="Remove structures and conductors (X)" onClick={() => flip('bulldoze')} />
+        <Tool icon={<Icon name="select" />} label="Select" on={tool === 'select'} title="Select and inspect (V)" onClick={() => setTool('select')} />
+        <Tool icon={<Icon name="move" />} label="Move" on={tool === 'move'} title="Move a structure (M)" onClick={() => flip('move')} />
+        <Tool icon={<Icon name="demolish" />} label="Demolish" danger on={tool === 'bulldoze'} title="Remove structures and conductors (X)" onClick={() => flip('bulldoze')} />
       </Group>
       <Group label="Transmission towers" cat="tower">
         {STRUCTURE_DEFS.filter((d) => d.category === 'tower' && !d.hidden).map((d) => <DefTool key={d.id} d={d} />)}
@@ -327,7 +327,7 @@ function StringingTab() {
     const on = isStringingActive(tool, buildDefId, t);
     return (
       <Tool
-        key={t.id} icon={t.icon === 'unstring' ? <ToolIcon name="unstring" /> : <StructureIcon icon={t.icon} />} label={label} on={on}
+        key={t.id} icon={<StructureIcon icon={t.icon} />} label={label} on={on}
         title={`${t.desc}${t.key ? ` (${t.key})` : ''}`} onClick={() => (on ? useStore.getState().setTool('select') : startStringingTool(t))}
       />
     );
@@ -363,7 +363,7 @@ function RoadsTab() {
   return (
     <>
       <Group label="Access roads">
-        <Tool icon={<ToolIcon name="road" />} label="Draw and edit" on={tool === 'road'} title="Draw, edit, import and list access roads (G)" onClick={() => useStore.getState().setTool(tool === 'road' ? 'select' : 'road')} />
+        <Tool icon={<Icon name="road" />} label="Draw and edit" on={tool === 'road'} title="Draw, edit, import and list access roads (G)" onClick={() => useStore.getState().setTool(tool === 'road' ? 'select' : 'road')} />
       </Group>
       <Group label="Show on the map">
         <div className="rchecks">
@@ -381,10 +381,10 @@ function MeasureTab() {
   return (
     <>
       <Group label="Measure">
-        <Tool icon={<ToolIcon name="ruler" />} label="Ruler" on={tool === 'ruler'} title="Measure distances (L)" onClick={() => flip('ruler')} />
+        <Tool icon={<Icon name="ruler" />} label="Ruler" on={tool === 'ruler'} title="Measure distances (L)" onClick={() => flip('ruler')} />
       </Group>
       <Group label="Draw">
-        <Tool icon={<ToolIcon name="draw" />} label="Shapes" on={tool === 'draw'} title="Draw lines, areas, rectangles and circles (P)" onClick={() => flip('draw')} />
+        <Tool icon={<Icon name="draw" />} label="Shapes" on={tool === 'draw'} title="Draw lines, areas, rectangles and circles (P)" onClick={() => flip('draw')} />
       </Group>
       <p className="rnote">Drawn shapes are kept with the project and listed in the Project Explorer.</p>
     </>
@@ -399,10 +399,10 @@ function ViewTab() {
   return (
     <>
       <Group label="Camera">
-        <Tool icon={<ToolIcon name="top" />} label="Top" title="Look straight down (1)" onClick={() => setView('top')} />
-        <Tool icon={<ToolIcon name="iso" />} label="3D" title="Oblique 3D view (2)" onClick={() => setView('iso')} />
-        <Tool icon={<ToolIcon name="ground" />} label="Ground" title="Ground-level view (3)" onClick={() => setView('ground')} />
-        <Tool icon={<ToolIcon name="fit" />} label="Fit line" title="Fit the whole network in view" onClick={() => { showMap(); runtime.nav?.forgetReturn(); if (runtime.map) flyHome(runtime.map); }} />
+        <Tool icon={<Icon name="plan" />} label="Top" title="Look straight down (1)" onClick={() => setView('top')} />
+        <Tool icon={<Icon name="view3d" />} label="3D" title="Oblique 3D view (2)" onClick={() => setView('iso')} />
+        <Tool icon={<Icon name="groundView" />} label="Ground" title="Ground-level view (3)" onClick={() => setView('ground')} />
+        <Tool icon={<Icon name="fit" />} label="Fit line" title="Fit the whole network in view" onClick={() => { showMap(); runtime.nav?.forgetReturn(); if (runtime.map) flyHome(runtime.map); }} />
       </Group>
       <Group label="Base map">
         <div className="rchecks">
@@ -437,8 +437,8 @@ function ViewTab() {
         </div>
       </Group>
       <Group label="Theme">
-        <Tool icon={<ToolIcon name="sun" />} label="Light" on={!isDark(theme)} onClick={() => setLayout({ theme: 'light' })} />
-        <Tool icon={<ToolIcon name="moon" />} label="Dark" on={isDark(theme)} onClick={() => setLayout({ theme: 'dark' })} />
+        <Tool icon={<Icon name="sun" />} label="Light" on={!isDark(theme)} onClick={() => setLayout({ theme: 'light' })} />
+        <Tool icon={<Icon name="moon" />} label="Dark" on={isDark(theme)} onClick={() => setLayout({ theme: 'dark' })} />
       </Group>
     </>
   );
@@ -454,13 +454,13 @@ function ExportTab() {
   return (
     <>
       <Group label="Export this project">
-        <Tool icon={<ToolIcon name="table" />} label={busy === 'xlsx' ? 'Exporting…' : 'Excel'} disabled={none || !!busy} title="Tower schedule as an Excel workbook (.xlsx)" onClick={() => go('xlsx')} />
-        <Tool icon={<ToolIcon name="globe" />} label={busy === 'kmz' ? 'Exporting…' : 'Google Earth'} disabled={none || !!busy} title="Structures, lines and ROW corridors (.kmz)" onClick={() => go('kmz')} />
-        <Tool icon={<ToolIcon name="cad" />} label={busy === 'dwg' ? 'Exporting…' : 'AutoCAD'} disabled={none || !!busy} title="Structures, lines and ROW corridors in PRS92 / PTM (.dwg)" onClick={() => go('dwg')} />
+        <Tool icon={busy === 'xlsx' ? <Icon name="loading" className="spin" /> : <Icon name="excel" />} label={busy === 'xlsx' ? 'Exporting…' : 'Excel'} disabled={none || !!busy} title="Tower schedule as an Excel workbook (.xlsx)" onClick={() => go('xlsx')} />
+        <Tool icon={busy === 'kmz' ? <Icon name="loading" className="spin" /> : <Icon name="googleEarth" />} label={busy === 'kmz' ? 'Exporting…' : 'Google Earth'} disabled={none || !!busy} title="Structures, lines and ROW corridors (.kmz)" onClick={() => go('kmz')} />
+        <Tool icon={busy === 'dwg' ? <Icon name="loading" className="spin" /> : <Icon name="autocad" />} label={busy === 'dwg' ? 'Exporting…' : 'AutoCAD'} disabled={none || !!busy} title="Structures, lines and ROW corridors in PRS92 / PTM (.dwg)" onClick={() => go('dwg')} />
       </Group>
       <Group label="Structure list">
-        <Tool icon={<ToolIcon name="list" />} label={busy === 'list' ? 'Exporting…' : 'Structure list (Excel)'} disabled={noLine || !!busy} title="Stations, spans, angles, coordinates and hardware of every line (.xlsx)" onClick={() => go('list')} />
-        <Tool icon={<ToolIcon name="props" />} label="List details" disabled={noLine} title="Enter extensions, soil class, remarks and hardware for the structure list" onClick={() => setDetails(true)} />
+        <Tool icon={busy === 'list' ? <Icon name="loading" className="spin" /> : <Icon name="structureList" />} label={busy === 'list' ? 'Exporting…' : 'Structure list (Excel)'} disabled={noLine || !!busy} title="Stations, spans, angles, coordinates and hardware of every line (.xlsx)" onClick={() => go('list')} />
+        <Tool icon={<Icon name="properties" />} label="List details" disabled={noLine} title="Enter extensions, soil class, remarks and hardware for the structure list" onClick={() => setDetails(true)} />
       </Group>
       <Group label="Coordinate system">
         <CrsSelect value={crs} />

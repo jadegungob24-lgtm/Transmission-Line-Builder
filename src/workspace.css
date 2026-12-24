@@ -109,8 +109,6 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .rtool:disabled { opacity: 0.4; cursor: default; }
 .rtool-icon { width: 28px; height: 28px; flex: none; }
 .rtool-name { font-size: var(--fs-s); line-height: 1.2; white-space: nowrap; }
-/* the same weight for every icon, at any size */
-.ico path, .ico rect, .ico circle { vector-effect: non-scaling-stroke; }
 .rvolts { display: grid; grid-template-columns: repeat(4, 76px); gap: 4px; align-content: center; }
 /* a light edge beside the colour, so the dark official ones show on the dark theme */
 .rvolt {
@@ -178,7 +176,6 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .lsec { border-bottom: 1px solid var(--line); }
 .lsec-head { width: 100%; padding: 7px 10px; background: none; border: 0; text-align: left; font-weight: 600; }
 .lsec-head:hover { background: var(--wash); }
-.lsec-head span { color: var(--muted); display: inline-block; width: 12px; }
 .lsec-body { padding: 0 12px 10px; }
 .lsec-body .row { border-bottom-color: var(--hair); }
 .lsec-body .toggle { padding: 4px 0; }
@@ -264,8 +261,8 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .probe-tag .ok { color: #6fe39a; }
 .probe-tag .bad { color: #ff9d90; }
 .checks { overflow-y: auto; padding: 4px 10px; }
-.check { display: grid; grid-template-columns: 20px minmax(200px, 1.1fr) 2fr auto; gap: 10px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--hair); }
-.check-mark { width: 18px; height: 18px; border-radius: 50%; text-align: center; line-height: 18px; font-weight: 700; font-size: var(--fs-s); background: var(--warn-bg); color: var(--warn-text); box-shadow: inset 0 0 0 1px var(--warn-line); }
+.check { display: grid; grid-template-columns: 26px minmax(200px, 1.1fr) 2fr auto; gap: 10px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--hair); }
+.check-mark { width: 26px; height: 26px; display: grid; place-items: center; border-radius: var(--r); background: var(--warn-bg); color: var(--warn-text); box-shadow: inset 0 0 0 1px var(--warn-line); }
 .check-what { font-weight: 600; }
 .check button { background: var(--bg2); border: 1px solid var(--line); border-radius: var(--r); padding: 4px 10px; white-space: nowrap; }
 .check button:hover { border-color: var(--accent); }
@@ -346,7 +343,6 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .psec { display: flex; align-items: center; gap: 6px; width: calc(100% + 24px); margin: 8px -12px 2px; padding: 5px 12px; background: var(--head); border: 0; border-block: 1px solid var(--line); font-weight: 600; text-align: left; }
 .psec:hover { background: var(--sel); }
 .psec:focus-visible { outline-offset: -2px; }
-.psec > span { width: 10px; color: var(--muted); }
 .psec-body[hidden] + .psec { margin-top: -1px; }
 .psec-flag { display: none; margin-left: auto; font-style: normal; font-weight: 400; font-size: var(--fs-s); color: var(--bad); }
 .psec:has(+ .psec-body[hidden] .bad) .psec-flag { display: inline; }
@@ -428,3 +424,25 @@ button, .rcheck, .toggle, .proj-item, .xt-tools > * { transition: background-col
 .privacy ul { margin: 4px 0; padding-left: 18px; }
 .privacy li { margin: 4px 0; }
 .modal .small button.link { font-size: inherit; }
+
+/* icons (ui/Icons.tsx): 16 px beside words, 20 px in the title bar and on the map, 28 px in the tools */
+.icon { width: 16px; height: 16px; flex: none; display: inline-block; vertical-align: -3px; transition: transform 160ms var(--ease); }
+.icon.down { transform: rotate(90deg); }
+.icon.up { transform: rotate(-90deg); }
+.icon.left { transform: rotate(180deg); }
+.icon.flip { transform: scaleX(-1); }
+.rtool-icon .icon, .rmenu-icon .icon, .tb-btn .icon, .vtab-icon .icon { display: block; width: 100%; height: 100%; }
+.navw-col button .icon, .x .icon { display: block; width: 20px; height: 20px; }
+.navw-col button .icon { margin: 0 auto; }
+.side-hide .icon, .search-clear .icon { width: 18px; height: 18px; }
+.rtool-name .icon, .proj-btn .icon, .btn .icon.down { width: 12px; height: 12px; vertical-align: -2px; }
+.psec > .icon, .lsec-head > .icon { width: 14px; height: 14px; color: var(--muted); }
+.check-mark .icon { display: block; width: 18px; height: 18px; }
+.spin { animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+/* the tick after copying draws itself once */
+.icon.drawn path { stroke-dasharray: 30; animation: draw 260ms var(--ease); }
+@keyframes draw { from { stroke-dashoffset: 30; } }
+.eyes { display: grid; }
+.eyes .icon { grid-area: 1 / 1; transition: opacity var(--t1); }
+.eyes.none .icon:first-child, .eyes:not(.none) .icon:last-child { opacity: 0; }

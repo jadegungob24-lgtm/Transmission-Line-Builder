@@ -1,6 +1,7 @@
 import { useStore } from '../core/store';
 import { DRAW_COLORS, DrawMode, fmtLen, removeDrawnItem, removeRulers, selectRuler, useDraw } from '../map/drawTools';
 import type { LL } from '../core/geo';
+import { Icon } from './Icons';
 
 function rulerBounds(pts: LL[]): [number, number, number, number] {
   const lngs = pts.map((p) => p.lng);
@@ -33,7 +34,7 @@ export function DrawPanel() {
       <div className="draw-panel panel">
         <div className="info-head">
           <b>Ruler</b>
-          <button className="x" onClick={close} title="Close (Esc)">×</button>
+          <button className="x" onClick={close} title="Close (Esc)"><Icon name="close" /></button>
         </div>
         <div className="ruler-total">
           <span className="muted">{d.points.length ? 'Measuring' : 'New ruler line'}</span>
@@ -80,7 +81,7 @@ export function DrawPanel() {
     <div className="draw-panel panel">
       <div className="info-head">
         <b>Draw</b>
-        <button className="x" onClick={close} title="Close (Esc)">×</button>
+        <button className="x" onClick={close} title="Close (Esc)"><Icon name="close" /></button>
       </div>
       <div className="seg draw-modes">
         {MODES.map((m) => (
@@ -114,7 +115,7 @@ export function DrawPanel() {
             <div key={i} className="kmz-layer">
               <i className={`kmz-sw ${it.kind === 'line' ? 'line' : 'area'}`} style={it.kind === 'line' ? { background: it.color } : { borderColor: it.color, background: it.fill ? it.fillColor : 'transparent' }} />
               <button className="link draw-item" onClick={() => flyToBounds(itemsBounds([it]))} title="Zoom to it">{it.name}</button>
-              <button className="proj-icon danger" onClick={() => removeDrawnItem(i)} title="Delete this shape">×</button>
+              <button className="proj-icon danger" onClick={() => removeDrawnItem(i)} title="Delete this shape"><Icon name="close" /></button>
             </div>
           ))}
         </div>

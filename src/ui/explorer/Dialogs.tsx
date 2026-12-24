@@ -5,6 +5,7 @@ import { useStore } from '../../core/store';
 import { withBusy } from '../busy';
 import { Modal } from '../Modal';
 import { canDrop, countWords, deletePlan, nodesOf, setOpen, useExplorerUi } from './actions';
+import { Icon } from '../Icons';
 
 // The explorer's two windows: confirm a deletion, and choose a folder to move things to.
 
@@ -32,7 +33,7 @@ function DeleteDialog({ keys }: { keys: string[] }) {
   const list = [countWords(plan.objects), inner > 0 ? `${inner} folder${inner > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ');
   return (
     <Modal label="Delete" className="xt-dlg" onClose={close}>
-      <div className="info-head"><b>Delete {what(nodes)}?</b><button className="x" onClick={close} title="Close (Esc)" aria-label="Close">×</button></div>
+      <div className="info-head"><b>Delete {what(nodes)}?</b><button className="x" onClick={close} title="Close (Esc)" aria-label="Close"><Icon name="close" /></button></div>
       {folder && !more ? <p>The folder is empty.</p> : <p>{folder ? 'It contains' : 'This deletes'} {list || 'nothing else'}{folder ? '.' : ' from the project.'}</p>}
       {plan.extra > 0 && <p>{plan.extra} more span{plan.extra > 1 ? 's' : ''} strung to {plan.extra > 1 ? 'these structures go' : 'it goes'} too.</p>}
       {plan.kept > 0 && <p>{plan.kept} structure{plan.kept > 1 ? 's' : ''} shared with another line stay{plan.kept > 1 ? '' : 's'}.</p>}
@@ -72,7 +73,7 @@ function MoveDialog({ keys }: { keys: string[] }) {
   };
   return (
     <Modal label="Move to folder" className="xt-dlg" onClose={close}>
-      <div className="info-head"><b>Move {what(nodes)}</b><button className="x" onClick={close} title="Close (Esc)" aria-label="Close">×</button></div>
+      <div className="info-head"><b>Move {what(nodes)}</b><button className="x" onClick={close} title="Close (Esc)" aria-label="Close"><Icon name="close" /></button></div>
       <form onSubmit={move}>
         <label className="xt-field"><span>To folder</span>
           <select value={to} onChange={(e) => setTo(e.target.value)}>

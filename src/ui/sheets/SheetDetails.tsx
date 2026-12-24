@@ -4,6 +4,7 @@ import { MAX_REVISIONS, Revision, SheetInfo } from '../../core/sheetInfo';
 import { useStore } from '../../core/store';
 import { Modal } from '../Modal';
 import { LOGO_ERROR, LOGO_TYPES, smallLogo } from './logo';
+import { Icon } from '../Icons';
 
 // The form for everything written around the drawing on the printed sheets.
 
@@ -87,7 +88,7 @@ export function SheetDetails({ onClose }: { onClose: () => void }) {
               <input aria-label={`Revision ${i + 1} number`} maxLength={6} value={r.rev} onChange={(e) => putRev(i, { rev: e.target.value })} />
               <input aria-label={`Revision ${i + 1} description`} maxLength={60} placeholder="Issued for review" value={r.text} onChange={(e) => putRev(i, { text: e.target.value })} />
               <input aria-label={`Revision ${i + 1} date`} maxLength={20} placeholder="YYYY-MM-DD" value={r.date} onChange={(e) => putRev(i, { date: e.target.value })} />
-              <button className="btn" aria-label={`Remove revision ${i + 1}`} title="Remove" onClick={() => put({ revisions: d.revisions.filter((_, j) => j !== i) })}>×</button>
+              <button className="btn" aria-label={`Remove revision ${i + 1}`} title="Remove" onClick={() => put({ revisions: d.revisions.filter((_, j) => j !== i) })}><Icon name="close" /></button>
             </div>
           ))}
         </div>

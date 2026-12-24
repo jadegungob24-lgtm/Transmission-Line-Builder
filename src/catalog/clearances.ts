@@ -63,7 +63,7 @@ export const NGCP_CROSSING: RefTable = {
     { name: '230 kV', cells: [null, null, null, 5, 8.08] },
     { name: '500 kV', cells: [null, null, null, null, 11.16] },
   ],
-  notes: ['Columns: the upper line.'],
+  notes: ['Columns: the upper line. For 34.5 kV and other voltages not listed, the checks use the formula these values follow: 0.60 m + 0.01 m for each kV between phases above 22 kV, for each line.'],
 };
 
 export const NGCP_STRUCTURE: RefTable = {
@@ -152,6 +152,30 @@ export function standardClearance(std: StandardId, kv: number, use: Ground, circ
 }
 /** Voltages (kV) NGCP gives different heights for with one and with two circuits. */
 export const BY_CIRCUITS = [138, 230];
+
+/** A wire at a crossing: a conductor by its line's kV, a shield wire or OPGW, or a communication line. */
+export type CrossWire = number | 'gw' | 'comm';
+/** Whose value a crossing gap is; `calc` = NGCP's formula, for a voltage its table leaves out. */
+export type GapFrom = StandardId | 'calc';
+export const GAP_FROM: Record<GapFrom, string> = { ngcp: 'NGCP', calc: 'NGCP formula', pec: 'PEC' };
+const highest = (kv: number) => (kv === 500 ? 550 : kv === 350 ? 350 : kv * 1.05);
+/** The part added for one line: PEC counts its voltage to ground, the NGCP table the voltage between phases. The DC line counts to ground in both. */
+const pecPart = (w: CrossWire) => (typeof w !== 'number' ? 0 : Math.max(0, 0.01 * (highest(w) / (w === 350 ? 1 : Math.sqrt(3)) - 22)));
+const ngcpPart = (kv: number) => Math.max(0, 0.01 * (highest(kv) - 22));
+
+/**
+ * The vertical gap a standard asks for between two wires that cross (m), and whose value it
+ * is. NGCP has none for shield wires and communication lines, so PEC is used there.
+ */
+export function standardGap(std: StandardId, a: CrossWire, b: CrossWire): { m: number; by: GapFrom } {
+  if (std === 'ngcp' && typeof a === 'number' && typeof b === 'number') {
+    const printed = pick(NGCP_CROSSING, `${Math.min(a, b)} kV`, String(Math.max(a, b)));
+    return printed != null ? { m: printed, by: 'ngcp' } : { m: round(0.6 + ngcpPart(a) + ngcpPart(b)), by: 'calc' };
+  }
+  // a communication line keeps 1.50 m from open conductors, 0.60 m from other grounded wires
+  const far = (a === 'comm' && typeof b === 'number') || (b === 'comm' && typeof a === 'number');
+  return { m: round((far ? 1.5 : 0.6) + pecPart(a) + pecPart(b)), by: 'pec' };
+}
 
 export const STANDARDS = {
   ngcp: { label: 'NGCP standard', tables: [NGCP_GROUND, NGCP_CROSSING, NGCP_STRUCTURE, NGCP_GROUND_OLD] },

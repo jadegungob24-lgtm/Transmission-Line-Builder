@@ -73,7 +73,7 @@ export const SheetSvg = memo(function SheetSvg({ i, plan, info, crs, design, hot
       <text data-layer={CAD.scales} x={(DRAW.left + DRAW.right) / 2} y={DRAW.mapBottom + 7.8} fontSize={U} textAnchor="middle">{GROUND[groundSource(profile, f.x0, f.x1)]}</text>
       <text data-layer={CAD.scales} x={(DRAW.left + DRAW.right) / 2} y={DRAW.mapBottom + 10.6} fontSize={U} textAnchor="middle">{DRAWN[hot]}</text>
       <SidePanel
-        info={info} profile={profile} design={design} hot={hot} uses={LAND_USES.filter((u) => zones.some((z) => z.use === u))} kinds={kindsOf(profile.notes)}
+        info={info} profile={profile} crossings={crossings} design={design} hot={hot} uses={LAND_USES.filter((u) => zones.some((z) => z.use === u))} kinds={kindsOf(profile.notes)}
         close={profile.notes?.placed.some((q) => tooClose(q, design.objectGap)) ? design.objectGap : undefined}
       />
       <TitleBlock info={info} no={i + 1} of={plan.sheets.length} />
@@ -158,13 +158,13 @@ interface Used {
   close?: number;
 }
 
-function SidePanel({ info, profile, design, hot, uses, kinds, close }: { info: SheetInfo; profile: Profile; design: LineDesign; hot: HotValues } & Used) {
+function SidePanel({ info, profile, crossings, design, hot, uses, kinds, close }: { info: SheetInfo; profile: Profile; crossings: PlacedCrossing[]; design: LineDesign; hot: HotValues } & Used) {
   // what the engineer typed always wins; without it the sheet lists the project's own values
   const typed = (s: string, own: () => string[][]) => { const rows = tableRows(s); return rows.length ? rows : own(); };
   const sections: Section[] = [
     { title: 'CONDUCTOR DETAILS', rows: typed(info.conductor, () => conductorRows(profile, design)), ruled: true },
     { title: 'TOWER SPOTTING DATA', rows: typed(info.spotting, () => towerRows(design.towers)), ruled: true, head: true },
-    { title: 'CLEARANCES', rows: typed(info.clearances, () => clearanceRows(profile, design)), ruled: false },
+    { title: 'CLEARANCES', rows: typed(info.clearances, () => clearanceRows(profile, design, crossings)), ruled: false },
     { title: 'SAG TEMPLATE DATA', rows: typed(info.sag, () => sagRows(profile, design)), ruled: false },
   ].filter((s) => s.rows.length > 0);
 

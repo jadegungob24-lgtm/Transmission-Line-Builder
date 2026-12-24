@@ -1,4 +1,4 @@
-import { StandardId, standardClearance } from '../catalog/clearances';
+import { CrossWire, GAP_FROM, GapFrom, StandardId, standardClearance, standardGap } from '../catalog/clearances';
 import { groundClearance, VOLTAGES, VoltageId } from '../catalog/voltages';
 import type { LL } from './geo';
 import { readSagDesign, SagDesign } from './sagTension';
@@ -77,7 +77,7 @@ export interface WireDesign extends WireConstants {
   circuits?: 1;
 }
 export interface LineDesign {
-  /** Where the ground clearances come from; omitted = the project's own values in `wires`. */
+  /** Where the clearances come from; omitted = the project's own values in `wires` and `crossMin`. */
   standard?: StandardId;
   wires: Partial<Record<VoltageId, WireDesign>>;
   towers: TowerType[];
@@ -89,7 +89,7 @@ export interface LineDesign {
   sag: Partial<Record<VoltageId, SagDesign>>;
   /** Smallest gap from the conductors down to trees and buildings (m); omitted = not checked. */
   objectGap?: number;
-  /** Minimum vertical gap to a crossing line, by its kV; 0 = no minimum set. */
+  /** The project's own minimum vertical gap to a crossing line, by its kV; 0 = no minimum set. Not used with a standard. */
   crossMin: Record<string, number>;
   /** Rules for the line quantities; omitted = they are not worked out. */
   takeoff?: TakeoffRules;
@@ -98,11 +98,17 @@ export interface LineDesign {
 /** Another line that ours passes under or over, at a surveyed height. */
 export interface Crossing extends LL {
   id: string;
+  /** 0 for a communication line. */
   kv: number;
+  comm?: true;
+  /** Its own minimum gap (m); omitted = the project's. */
+  min?: number;
   /** Elevation of the crossing wire above sea level (m). */
   z: number;
   note?: string;
 }
+
+export const crossingName = (c: Pick<Crossing, 'kv' | 'comm'>) => (c.comm ? 'Communication line' : `${c.kv} kV line`);
 
 export const DEFAULT_CROSS_MIN: Record<string, number> = { '34.5': 0.8, '138': 2.34 };
 /** A new project keeps 8.5 m below a 69 kV line; projects saved before this setting existed keep the class standard. */
@@ -172,7 +178,7 @@ export function readCrossings(d: any): Record<string, Crossing> {
   const out: Record<string, Crossing> = {};
   for (const c of Object.values<any>(d ?? {})) {
     if (!c || typeof c.id !== 'string' || ![c.lng, c.lat, c.z, c.kv].every((v) => typeof v === 'number' && isFinite(v))) continue;
-    out[c.id] = { id: c.id, lng: c.lng, lat: c.lat, z: c.z, kv: c.kv, ...(typeof c.note === 'string' && c.note.trim() ? { note: c.note.trim().slice(0, 60) } : {}) };
+    out[c.id] = { id: c.id, lng: c.lng, lat: c.lat, z: c.z, kv: c.comm === true ? 0 : c.kv, ...(c.comm === true && { comm: true as const }), ...(pos(c.min, 50) && { min: c.min }), ...(typeof c.note === 'string' && c.note.trim() ? { note: c.note.trim().slice(0, 60) } : {}) };
   }
   return out;
 }
@@ -224,5 +230,15 @@ export const useClearance = (v: VoltageId, use: LandUse): number | null =>
   (active.standard ? (use === 'other' ? null : byStandard(active, v, use)!.m) : active.wires[v]?.uses?.[use] ?? null);
 /** Clearance the lowest conductor must keep above the ground (m). */
 export const clearanceTarget = (v: VoltageId) => byStandard(active, v, null)?.m ?? active.wires[v]?.clearance ?? groundClearance(VOLTAGES[v].kv);
-/** Smallest allowed gap to a crossing line of this voltage (m), or null if none is set. */
-export const crossingMin = (kv: number): number | null => active.crossMin[String(kv)] || null;
+/** Smallest allowed gap to a crossing line of this voltage (m) among the project's own values, or null if none is set. */
+const crossingMin = (kv: number): number | null => active.crossMin[String(kv)] || null;
+/** Smallest allowed gap between a wire of our line and a wire of a crossing one (m), and whose value it is; null if none is set. */
+export function gapNeed(ours: { kv: number; gw: boolean }, other: { kv: number; gw: boolean; comm?: boolean }): { m: number; by: GapFrom | 'own' } | null {
+  const wire = (w: { kv: number; gw: boolean; comm?: boolean }): CrossWire => (w.comm ? 'comm' : w.gw ? 'gw' : w.kv);
+  if (active.standard) return standardGap(active.standard, wire(ours), wire(other));
+  const m = Math.max(crossingMin(other.kv) ?? 0, crossingMin(ours.kv) ?? 0);
+  return m ? { m, by: 'own' } : null;
+}
+
+/** ` (NGCP)` and so on, after a minimum gap; nothing for the project's own. */
+export const gapSource = (by: GapFrom | 'own' | null) => (by && by !== 'own' ? ` (${GAP_FROM[by]})` : '');

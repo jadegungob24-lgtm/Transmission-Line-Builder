@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BY_CIRCUITS, StandardId, STANDARDS } from '../catalog/clearances';
+import { BY_CIRCUITS, GAP_FROM, standardGap, StandardId, STANDARDS } from '../catalog/clearances';
 import { groundClearance, VoltageId, VOLTAGES } from '../catalog/voltages';
 import { byStandard, LoadCase, CONDITION_LABEL, LAND_USE_LABEL, LAND_USES, LandUse, LineDesign, WIRE_KEYS, WireConstants, WireDesign } from '../core/lineDesign';
 import { autoTag, MAX_NAME, structureTag, useStore } from '../core/store';
@@ -226,6 +226,23 @@ function StandardFields({ v, standard, circuits, onCircuits }: { v: VoltageId; s
   );
 }
 
+const CROSSED = [...Object.values(VOLTAGES).map((q) => ({ label: q.label, wire: q.kv as number | 'gw' | 'comm' })), { label: 'Shield wire or OPGW', wire: 'gw' as const }, { label: 'Communication line', wire: 'comm' as const }];
+
+/** The gaps a standard asks for between the conductors of one voltage and the lines they cross. */
+function StandardGaps({ v, standard }: { v: VoltageId; standard: StandardId }) {
+  return (
+    <>
+      <b>{VOLTAGES[v].label} conductors to</b>
+      <dl className="ls-std">
+        {CROSSED.map((c) => {
+          const { m, by } = standardGap(standard, VOLTAGES[v].kv, c.wire);
+          return <div key={c.label}><dt>{c.label}</dt><dd>{m.toFixed(2)}{by !== standard && <span className="muted"> {GAP_FROM[by]}</span>}</dd></div>;
+        })}
+      </dl>
+    </>
+  );
+}
+
 /** The constants and clearances of the lines of one voltage. `standard` takes the place of the typed clearances. */
 function WireFields({ v, t, error, onChange, standard, children }: {
   v: VoltageId; standard?: React.ReactNode; t: WireText; error: (key: string) => string | undefined; onChange: (t: WireText) => void; children: React.ReactNode;
@@ -309,7 +326,8 @@ export function LineSettings({ profile, onClose }: { profile: Profile; onClose: 
     const was = wireText(design.wires[v as VoltageId]);
     return [v, { ...t, ...Object.fromEntries(CLEARANCES.filter((c) => readClearance(t[c.key]) === null).map((c) => [c.key, was[c.key]])) }];
   }))), [design, wires, standard]);
-  const line = useMemo(() => readLineDesign(design, typed, cross, gap, objectGap), [design, typed, cross, gap, objectGap]);
+  const typedCross = useMemo(() => (!standard ? cross : Object.fromEntries(Object.entries(cross).map(([kv, t]) => [kv, readNum(t, 0, 50) === null ? crossText(design.crossMin[kv]) : t]))), [design, cross, standard]);
+  const line = useMemo(() => readLineDesign(design, typed, typedCross, gap, objectGap), [design, typed, typedCross, gap, objectGap]);
   const towers = useMemo(() => readTowers(design.towers, towerRows), [design.towers, towerRows]);
   const details = useMemo(() => readRows(structures, rows), [structures, rows]);
   const wrong = [line, towers, details].some((d) => Object.keys(d.errors).length > 0);
@@ -393,7 +411,7 @@ export function LineSettings({ profile, onClose }: { profile: Profile; onClose: 
       <div className="ls-body" ref={box}>
         <h4>Clearance standard</h4>
         <label className="ls-line">
-          <span>Ground clearances for this project</span>
+          <span>Clearances for this project</span>
           <select value={standard ?? 'own'} onChange={(e) => setStandard(e.target.value === 'own' ? undefined : (e.target.value as StandardId))}>
             <option value="own">My own values</option>
             {(Object.keys(STANDARDS) as StandardId[]).map((k) => <option key={k} value={k}>{STANDARDS[k].label}</option>)}
@@ -447,6 +465,16 @@ export function LineSettings({ profile, onClose }: { profile: Profile; onClose: 
         </label>
         <TowerTypes rows={towerRows} errors={tried ? towers.errors : {}} weightAt={weightAt} onRows={setTowerRows} onWeightAt={setWeightAt} />
         <h4>Minimum gap to crossing lines</h4>
+        {standard ? (
+          <>
+            <p className="muted small">
+              Vertical gap from the {STANDARDS[standard].label} (m), by the voltages of both lines. A crossing with a minimum of its own keeps it.
+              {standard === 'ngcp' && ' NGCP formula: worked out the way its table is, for a voltage it leaves out. PEC: NGCP gives no value.'}
+            </p>
+            {(Object.keys(wires) as VoltageId[]).map((v) => <StandardGaps key={v} v={v} standard={standard} />)}
+          </>
+        ) : (
+        <>
         <p className="muted small">Vertical gap to keep to a crossing line of each voltage, in the whole project. Empty or 0 = no minimum.</p>
         <div className="ls-fields">
           {Object.keys(cross).sort((a, b) => Number(a) - Number(b)).map((kv) => (
@@ -460,6 +488,8 @@ export function LineSettings({ profile, onClose }: { profile: Profile; onClose: 
             </label>
           ))}
         </div>
+        </>
+        )}
         <h4>Structures</h4>
         <p className="muted small">
           OPGW, top, middle and bottom are where the wires attach, above ground: fill in all four or none.

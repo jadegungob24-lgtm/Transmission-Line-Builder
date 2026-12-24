@@ -4,7 +4,7 @@ import { gridLine } from '../../core/crs';
 import { MAX_FOLDER_NAME } from '../../core/explorer';
 import { currentTree, findItem, objectsOf, TreeNode } from '../../core/explorerTree';
 import type { LL } from '../../core/geo';
-import { LAND_USE_LABEL } from '../../core/lineDesign';
+import { crossingName, LAND_USE_LABEL } from '../../core/lineDesign';
 import { fmtRoadLen, pathLengthM } from '../../core/roads';
 import { selectedKeys, structureTag, useStore } from '../../core/store';
 import { nearestOnSpan } from '../../network/crossings';
@@ -188,7 +188,7 @@ function Facts({ n }: { n: TreeNode }) {
   }
   if (n.kind === 'crossing' && s.crossings[id]) {
     const c = s.crossings[id];
-    return <><Row k="Voltage" v={`${c.kv} kV`} /><Row k="Wire elevation" v={`${c.z.toFixed(2)} m`} /><Coord k="Lat, long" p={c} />{inProfile}</>;
+    return <>{c.comm ? <Row k="Type" v={crossingName(c)} /> : <Row k="Voltage" v={`${c.kv} kV`} />}{c.min != null && <Row k="Own minimum gap" v={`${c.min} m`} />}<Row k="Wire elevation" v={`${c.z.toFixed(2)} m`} /><Coord k="Lat, long" p={c} />{inProfile}</>;
   }
   if (n.kind === 'zone' && s.zones[id]) {
     const z = s.zones[id];

@@ -2,11 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEF_BY_ID } from '../catalog/structures';
 import { fillElevations, useTerrain } from '../core/elevations';
 import { structureTag, useStore } from '../core/store';
-import { Condition, CONDITION_LABEL, conditionSet, LAND_USE_LABEL, Zone } from '../core/lineDesign';
+import { Condition, CONDITION_LABEL, conditionSet, crossingName, gapSource, LAND_USE_LABEL, Zone } from '../core/lineDesign';
 import { hasElev, loadTerrain, pointsBetween, sampleTerrain } from '../core/terrain';
 import type { Selection, Span, Structure } from '../core/types';
 import { angleRemark } from '../network/connectivity';
-import { alongSpan, CrossPoint, findCrossings, nearestOnSpan, SNAP_M } from '../network/crossings';
+import { alongSpan, CrossPoint, findCrossings, nearestOnSpan, SNAP_M, spare } from '../network/crossings';
 import { noteOnSpan, noteTitle, placeNotes } from '../network/lineNotes';
 import { checkLimits, loadSpans, towerTypeOf, withoutWeights } from '../network/loadSpans';
 import { chainage, computeProfile, lineRoute } from '../network/profile';
@@ -235,7 +235,7 @@ function useChecks(): CheckItem[] {
     for (const when of cold ? (['hot', 'cold'] as const) : (['hot'] as const)) {
       for (const c of findCrossings(structures, spans, crossings, when)) {
         const had = worst.get(c.key);
-        if (!had || c.gap < had.gap) worst.set(c.key, { ...c, when });
+        if (!had || spare(c) < spare(had)) worst.set(c.key, { ...c, when });
       }
     }
     for (const c of worst.values()) {
@@ -249,8 +249,8 @@ function useChecks(): CheckItem[] {
       const sp = spans[c.span];
       const sel: Selection = { kind: 'span', id: c.span };
       out.push({
-        key: `cross-${c.key}`, what: `${structureTag(structures[sp.a])} – ${structureTag(structures[sp.b])}: ${c.gap.toFixed(2)} m from the ${c.kv} kV line`,
-        detail: `Below the ${c.min} m minimum, ${chainage(alongSpan(c, sp, structures, sp.a))} from the first structure. Measured to the ${c.gw?.gap === c.gap ? 'OPGW' : 'conductor'}${cold ? `, ${CONDITION_LABEL[c.when].toLowerCase()}` : ''}.`,
+        key: `cross-${c.key}`, what: `${structureTag(structures[sp.a])} – ${structureTag(structures[sp.b])}: ${c.gap.toFixed(2)} m from the ${c.comm ? 'communication line' : crossingName(c)}`,
+        detail: `Below the ${c.min} m minimum${gapSource(c.minBy)}, ${chainage(alongSpan(c, sp, structures, sp.a))} from the first structure. Measured to the ${c.gw?.gap === c.gap ? 'OPGW' : 'conductor'}${c.toGw ? ' from the OPGW of the other line' : ''}${cold ? `, ${CONDITION_LABEL[c.when].toLowerCase()}` : ''}.`,
         action: 'Show in profile', run: () => { showOnMap(sel); useStore.getState().set({ profileOf: sel }); },
       });
     }
@@ -258,9 +258,9 @@ function useChecks(): CheckItem[] {
     for (const c of Object.values(crossings)) {
       if (built.some((sp) => nearestOnSpan(structures[sp.a], structures[sp.b], c).d <= SNAP_M)) continue;
       out.push({
-        key: `off-${c.id}`, what: `${c.kv} kV line crossing is not on any line`,
+        key: `off-${c.id}`, what: `${crossingName(c)} crossing is not on any line`,
         detail: `${c.note ? `${c.note}. ` : ''}It is more than ${SNAP_M} m from every span, so its gap is not checked.`,
-        action: 'Remove', run: () => { if (confirm(`Remove the ${c.kv} kV line crossing${c.note ? ` "${c.note}"` : ''}?`)) useStore.getState().removeCrossing(c.id); },
+        action: 'Remove', run: () => { if (confirm(`Remove the ${c.comm ? 'communication line' : crossingName(c)} crossing${c.note ? ` "${c.note}"` : ''}?`)) useStore.getState().removeCrossing(c.id); },
       });
     }
     for (const id of zonesOnSpans(structures, spans, zones).lost) {

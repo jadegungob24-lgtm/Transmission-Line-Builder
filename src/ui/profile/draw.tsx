@@ -297,7 +297,7 @@ function CrossingMark({ c, f, free, at, onClick }: { c: PlacedCrossing; f: Frame
   const x = sxOf(f)(c.x);
   const sy = syOf(f);
   const y = sy(c.z);
-  const near = c.gw && (!c.cond || c.gw.gap <= c.cond.gap) ? c.gw : c.cond!;
+  const near = c.gw && (!c.cond || c.gw.gap === c.gap) ? c.gw : c.cond!;
   const y2 = sy(near.z);
   const up = y < y2; // the other line passes above
   const ink = c.low ? f.pal.bad : f.pal.text;

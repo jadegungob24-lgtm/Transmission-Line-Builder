@@ -1,5 +1,6 @@
 import maplibregl, { Map as MLMap } from 'maplibre-gl';
 import { keyOf } from '../core/explorer';
+import { crossingName } from '../core/lineDesign';
 import { useStore } from '../core/store';
 import { kvColor } from '../ui/profile/draw';
 import '../ui/crossings.css';
@@ -46,7 +47,7 @@ export function attachCrossingMarkers(map: MLMap): () => void {
       const dot = m.getElement().firstElementChild as HTMLDivElement;
       dot.style.background = kvColor(c.kv);
       dot.classList.toggle('on', pick === keyOf('x', c.id) || picks.includes(keyOf('x', c.id)));
-      dot.firstElementChild!.textContent = c.note || `${c.kv} kV line`;
+      dot.firstElementChild!.textContent = c.note || crossingName(c);
       m.setLngLat([c.lng, c.lat]);
     });
   };

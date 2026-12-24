@@ -91,7 +91,7 @@ export function buildKml(project: string, structures: Record<string, Structure>,
       ['Total ROW width', `${(c.halfWidthM * 2).toFixed(1)} m`],
       ['Alignment length', `${(c.lengthM / 1000).toFixed(3)} km`],
       ['Corridor area', `${(c.areaM2 / 10000).toFixed(2)} ha (${Math.round(c.areaM2).toLocaleString('en-US')} m²)`],
-      ['Standard', 'NGCP Circular No. 2010-17'],
+      ['Standard', VOLTAGES[c.voltage].kv >= 69 ? 'NGCP Circular No. 2010-17' : 'TransCo draft ROW guideline (2012), p. 9'],
     ];
     const table = `<table>${rows.map(([k, v]) => `<tr><td><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join('')}</table>`;
     const ringCoords = c.polygon.map((p) => `${p.lng.toFixed(8)},${p.lat.toFixed(8)},0`).join(' ');

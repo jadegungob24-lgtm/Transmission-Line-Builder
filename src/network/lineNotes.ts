@@ -138,12 +138,12 @@ export function placeNotes(p: Profile, structures: Record<string, Structure>, no
     const off = nearest.d;
     // the profile between its samples, at both ends and at every sample inside
     let worst: { x: number; ground: number; clear: number } | null = null;
-    let half = 0;
+    let near = 0; // checked this far to the side: further than the right-of-way
     let known = true;
     const middle = (x0 + x1) / 2;
     for (const s of p.spans) {
       if (s.x0 > x1 || s.x0 + s.length < x0) continue;
-      half = Math.max(half, VOLTAGES[s.voltage].rowHalfWidthM);
+      near = Math.max(near, VOLTAGES[s.voltage].objectReachM);
       known &&= hasElev(structures[s.from]) && hasElev(structures[s.to]);
       const read = (x: number) => {
         const i = Math.max(1, s.pts.findIndex((q) => q.x >= x));
@@ -158,8 +158,8 @@ export function placeNotes(p: Profile, structures: Record<string, Structure>, no
     }
     if (!worst) continue;
     out.push({
-      note, x0, x1, off, at: worst.x, ground: worst.ground, beside: off > half,
-      ...(note.height ? { top: worst.ground + note.height, ...(off <= half && known ? { gap: worst.clear - note.height } : {}) } : {}),
+      note, x0, x1, off, at: worst.x, ground: worst.ground, beside: off > near,
+      ...(note.height ? { top: worst.ground + note.height, ...(off <= near && known ? { gap: worst.clear - note.height } : {}) } : {}),
     });
   }
   return out.sort((q, r) => q.x0 - r.x0);

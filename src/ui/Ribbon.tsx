@@ -274,6 +274,9 @@ function ProjectTab() {
         <Tool icon={<ToolIcon name="import" />} label="Import KMZ" title="Show a Google Earth .kmz / .kml drawing on the map" onClick={openKmlImport} />
         <Tool icon={<ToolIcon name="table" />} label="Survey (Excel/CSV)" title="Read a survey from an Excel or CSV file" onClick={openSurveyImport} />
       </Group>
+      <Group label="Reference">
+        <Tool icon={<ToolIcon name="list" />} label="Clearance tables" title="NGCP and PEC clearances, right-of-way widths, and the documents they come from" onClick={() => setLayout({ clearances: true })} />
+      </Group>
       <Group label="App">
         <Tool icon={<ToolIcon name="settings" />} label="Settings" onClick={() => setLayout({ settings: true })} />
         <Tool icon={<ToolIcon name="help" />} label="Help" title="How to start, with every keyboard and mouse control" onClick={() => useStore.getState().set({ showWelcome: true })} />

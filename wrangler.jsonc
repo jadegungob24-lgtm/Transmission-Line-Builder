@@ -1,12 +1,20 @@
 // Cloudflare Workers configuration.
-// The site is static: `npm run build` writes it to ./dist and Cloudflare serves
-// those files. The "previews" block lets non-main branches deploy as previews.
+// `npm run build` writes the site to ./dist and Cloudflare serves those files. Only
+// /api/ runs code (worker/index.ts): sign-in and each person's own projects, kept in
+// the D1 database. New files in worker/migrations have to be applied by hand first:
+// `npx wrangler d1 migrations apply tlb-accounts-trial --remote`. The "previews" block lets non-main branches deploy as previews.
 {
   "name": "transmission-line-builder",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-11-18",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
   },
+  // the accounts are on trial: at most MAX_USERS of them
+  "d1_databases": [{ "binding": "DB", "database_name": "tlb-accounts-trial", "database_id": "e75abf5a-b89a-4934-9aa3-bc4f907282bf", "migrations_dir": "worker/migrations" }],
+  "vars": { "GOOGLE_CLIENT_ID": "891034469312-sdhhrnkfvamrqiq76e6anhss02s1gi7m.apps.googleusercontent.com", "MAX_USERS": "20" },
   "previews": {}
 }

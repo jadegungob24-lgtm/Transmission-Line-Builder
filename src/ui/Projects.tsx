@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { addProjects, deleteProject, openOnline, useCloud } from '../core/cloud';
 import { useStore } from '../core/store';
 import { flyHome } from '../map/navigation';
 import { runtime } from '../map/runtime';
@@ -11,6 +12,9 @@ export function ProjectMenu() {
   const projects = useStore((s) => s.projects);
   const projectId = useStore((s) => s.projectId);
   const count = useStore((s) => Object.keys(s.structures).length);
+  const { user, online, linked } = useCloud();
+  /** In the account, but not on this device yet. */
+  const away = user ? online.filter((o) => !projects.some((p) => p.id === o.id)) : [];
   const current = projects.find((p) => p.id === projectId);
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState<string | null>(null);
@@ -42,17 +46,18 @@ export function ProjectMenu() {
   const create = () => {
     if (creating == null) return;
     useStore.getState().newProject(creating || `Project ${projects.length + 1}`);
+    addProjects([useStore.getState().projectId]);
     close();
   };
-  const openP = (id: string) => {
-    useStore.getState().openProject(id);
+  const openP = async (id: string) => {
     close();
-    goHome();
+    if (await openOnline(id)) goHome();
   };
   const remove = (id: string, name: string) => {
-    if (!confirm(`Delete the project "${name}" and everything in it? This cannot be undone.`)) return;
+    const everywhere = user && (linked[id] || online.some((o) => o.id === id));
+    if (!confirm(`Delete the project "${name}" and everything in it${everywhere ? ', here and in your account' : ''}? This cannot be undone.`)) return;
     const wasCurrent = id === useStore.getState().projectId;
-    useStore.getState().deleteProject(id);
+    deleteProject(id);
     if (wasCurrent) goHome();
   };
   const saveRename = () => {
@@ -93,14 +98,24 @@ export function ProjectMenu() {
                     onBlur={saveRename}
                   />
                 ) : (
-                  <button className="proj-open" onClick={() => openP(p.id)} title={p.id === projectId ? 'Current project' : 'Open this project'}>
+                  <button className="proj-open" onClick={() => void openP(p.id)} title={p.id === projectId ? 'Current project' : 'Open this project'}>
                     <b>{p.name}</b>
                     <span className="muted small">
-                      {p.id === projectId ? `Open · ${count} structures` : `Edited ${new Date(p.updated).toLocaleDateString()}`}
+                      {p.id === projectId ? `Open · ${count} structures` : `Edited ${new Date(p.updated).toLocaleDateString()}`}{user && !linked[p.id] ? ' · this device only' : ''}
                     </span>
                   </button>
                 )}
+                {user && !linked[p.id] && <button className="proj-icon" onClick={() => addProjects([p.id])} title="Add to my account" aria-label={`Add ${p.name} to my account`}>＋</button>}
                 <button className="proj-icon" onClick={() => setRenaming({ id: p.id, name: p.name })} title="Rename" aria-label={`Rename ${p.name}`}>✎</button>
+                <button className="proj-icon danger" onClick={() => remove(p.id, p.name)} title="Delete project" aria-label={`Delete ${p.name}`}>×</button>
+              </div>
+            ))}
+            {away.map((p) => (
+              <div key={p.id} className="proj-item">
+                <button className="proj-open" onClick={() => void openP(p.id)} title="Open this project from your account">
+                  <b>{p.name}</b>
+                  <span className="muted small">In your account · {new Date(p.updated).toLocaleDateString()}</span>
+                </button>
                 <button className="proj-icon danger" onClick={() => remove(p.id, p.name)} title="Delete project" aria-label={`Delete ${p.name}`}>×</button>
               </div>
             ))}

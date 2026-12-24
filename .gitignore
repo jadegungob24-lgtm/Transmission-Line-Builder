@@ -16,3 +16,5 @@ Thumbs.db
 # Environment files
 .env
 .env.*
+.wrangler
+.trial

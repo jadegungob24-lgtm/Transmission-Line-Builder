@@ -28,6 +28,19 @@ docker run -p 8080:80 transmission-line-builder   # http://localhost:8080
 
 Step-by-step GitHub + Northflank instructions are in [DEPLOY.md](DEPLOY.md).
 
+## Accounts (trial)
+
+People can sign in with Google to continue their projects on another device. Without an
+account the app works as before, with everything saved in the browser.
+
+- `src/core/cloud.ts` keeps the browser and the account in step. The browser stays the working
+  copy; when a project changed on two devices, the person chooses and the other version is kept.
+- `worker/` is the online part (Cloudflare Worker + D1 database). It checks Google's signed
+  proof itself, so only the Client ID is needed and there is no secret in this repository.
+- `npm run trial` runs the app with a local stand-in for the online part, on port 5173.
+- A site without the online part (the Docker image, `npm run dev`) does not show the button.
+- `src/ui/Privacy.tsx` says what is stored. Change it together with the code.
+
 ## Technical plan
 
 | Concern | Choice | Why |

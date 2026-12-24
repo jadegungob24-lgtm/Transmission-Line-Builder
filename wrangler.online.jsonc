@@ -1,0 +1,10 @@
+// A second address to try changes before they go live: `npx wrangler deploy -c wrangler.online.jsonc`.
+// It shares the accounts and projects of the live site (wrangler.jsonc).
+{
+  "name": "transmission-line-builder-trial",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-18",
+  "assets": { "directory": "./dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "tlb-accounts-trial", "database_id": "e75abf5a-b89a-4934-9aa3-bc4f907282bf", "migrations_dir": "worker/migrations" }],
+  "vars": { "GOOGLE_CLIENT_ID": "891034469312-sdhhrnkfvamrqiq76e6anhss02s1gi7m.apps.googleusercontent.com", "MAX_USERS": "20" }
+}

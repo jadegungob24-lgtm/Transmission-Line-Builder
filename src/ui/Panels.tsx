@@ -11,7 +11,7 @@ import { autoTag, editDirty, MAX_NAME, nameProblem, structureTag, useHud, useSto
 import { hasElev, loadTerrain, pointsBetween, sampleTerrain } from '../core/terrain';
 import type { Span, Structure } from '../core/types';
 import { angleRemark, lineAngle, neighbours } from '../network/connectivity';
-import { attachmentTotal, negativeSpan, spanText, bySide, checkLimits, loadSpans, towerTypeOf, WEIGHT_CASES, WeightCase, withoutWeights } from '../network/loadSpans';
+import { attachmentTotal, negativeSpan, overWeight, spanText, bySide, checkLimits, loadSpans, towerTypeOf, WEIGHT_CASES, WeightCase, withoutWeights } from '../network/loadSpans';
 import { computeProfile, lineRoute } from '../network/profile';
 import { findTowersInRow } from '../network/rowOverlap';
 import { zonesOnSpans } from '../network/zones';
@@ -337,7 +337,9 @@ function LoadRows({ st }: { st: Structure }) {
     const v = from?.[k];
     // the conductor has a value but the OPGW has none: there is no OPGW
     if (v == null) return <span className="muted">{k === 'gw' && load.hot.gw == null ? 'No OPGW' : 'Not set'}</span>;
-    return <span className={negativeSpan(v) ? 'bad' : undefined}>{spanText(v)} m</span>;
+    // the limit is for both sides together
+    const red = negativeSpan(v) || (!side && overWeight(v, when, k, type, design.weightAt));
+    return <span className={red ? 'bad' : undefined}>{spanText(v)} m</span>;
   };
   return (
     <>
@@ -378,7 +380,7 @@ function LoadRows({ st }: { st: Structure }) {
           <tbody>{(['wind', ...WEIGHT_CASES] as const).map(k =>
             <tr key={k}><th scope="row">{k === 'wind' ? 'Wind' : WEIGHT_ROW[k]}</th>
               {[row.back?.[k], row.ahead?.[k], attachmentTotal(row,k)].map((v,i) =>
-                <td key={i} className={negativeSpan(v) ? 'bad' : undefined}>{v == null ? '-' : spanText(v)}</td>)}
+                <td key={i} className={negativeSpan(v) || (i === 2 && k !== 'wind' && overWeight(v, k, row.name.startsWith('OPGW') ? 'gw' : 'cond', type, design.weightAt)) ? 'bad' : undefined}>{v == null ? '-' : spanText(v)}</td>)}
             </tr>)}</tbody>
         </table>)}
       </details>}

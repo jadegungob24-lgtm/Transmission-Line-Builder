@@ -151,6 +151,13 @@ export interface LimitIssue { keys: string[]; text: string }
 
 const LIMITS_IN: Record<LineDesign['weightAt'], WeightCase[]> = { both: ['hot', 'cold'], all: WEIGHT_CASES, hot: ['hot'], cold: ['cold'] };
 
+const over = (v: number, max: number) => v > max + 0.5;
+/** Is this weight span above the limit of the tower type, in a condition the limit applies to? */
+export function overWeight(v: number | null | undefined, when: WeightCase, wire: 'cond' | 'gw', type: TowerType | null, weightAt: LineDesign['weightAt']): boolean {
+  const max = wire === 'gw' ? type?.weightGw : type?.weight;
+  return v != null && max != null && LIMITS_IN[weightAt].includes(when) && over(v, max);
+}
+
 /**
  * Where a structure goes past the limits of its tower type, and any uplift. Uplift is
  * looked for in every condition, with or without a tower type, and on a tension structure
@@ -159,7 +166,6 @@ const LIMITS_IN: Record<LineDesign['weightAt'], WeightCase[]> = { both: ['hot', 
 export function checkLimits(load: LoadSpan, type: TowerType | null, weightAt: LineDesign['weightAt']): LimitIssue[] {
   const out: LimitIssue[] = [];
   const m = (v: number) => `${v.toFixed(0)} m`;
-  const over = (v: number, max: number) => v > max + 0.5;
   if (type?.wind != null && over(load.wind, type.wind)) out.push({ keys: ['wind'], text: `Wind span ${m(load.wind)}, limit ${m(type.wind)}` });
   if (type && load.angle != null) {
     const a = Math.abs(load.angle);
@@ -179,8 +185,8 @@ export function checkLimits(load: LoadSpan, type: TowerType | null, weightAt: Li
       const total = attachmentTotal(row, when);
       const label = `${row.name} ${WEIGHT_CASE_TEXT[when]}`;
       const field = `${when}-${key}`;
-      if (total != null && max != null && LIMITS_IN[weightAt].includes(when) && over(total, max))
-        out.push({ keys: [field], text: `${label} weight span ${m(total)}, limit ${m(max)}` });
+      if (overWeight(total, when, key, type, weightAt))
+        out.push({ keys: [field], text: `${label} weight span ${m(total!)}, limit ${m(max!)}` });
       for (const side of ['total', 'back', 'ahead'] as const) {
         if (side !== 'total' && !(row.back && row.ahead)) continue;
         const v = side === 'total' ? total : row[side]?.[when];

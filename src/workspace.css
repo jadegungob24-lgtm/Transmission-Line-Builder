@@ -198,6 +198,8 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 /* bottom dock */
 .dock { flex: none; position: relative; display: flex; flex-direction: column; background: var(--bg); border-top: 1px solid var(--line); }
 .dock.full { position: absolute; inset: 0; z-index: 7; border-top: 0; }
+/* a window opened from the full view lies over the title bar too */
+.dock.full:has(.modal-bg) { z-index: 20; }
 .dock-grip { position: absolute; top: -4px; left: 0; right: 0; height: 8px; cursor: ns-resize; z-index: 3; touch-action: none; }
 .dock-grip:hover, .dock-grip:focus-visible { background: var(--accent); opacity: 0.5; outline: none; }
 .dock-tabs { height: 30px; flex: none; display: flex; justify-content: space-between; background: var(--head); border-bottom: 1px solid var(--line); }

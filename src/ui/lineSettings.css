@@ -68,3 +68,8 @@
   .ls-wires input { width: 100%; }
   .ls-scroll input.wide { width: 92px; }
 }
+.ls-line select { font: inherit; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: var(--r); padding: 3px 6px; }
+.ls-std { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 2px 24px; margin: 6px 0 10px; font-size: var(--fs-s); }
+.ls-std > div { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--hair); }
+.ls-std dt { color: var(--muted); }
+.ls-std dd { margin: 0; font-variant-numeric: tabular-nums; }

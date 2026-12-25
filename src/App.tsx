@@ -8,6 +8,7 @@ import { setView } from './map/views';
 import { NavWidget } from './ui/NavWidget';
 import { Dock, FullView, RunChecks } from './ui/Dock';
 import { DragLayer } from './ui/dock/DragLayer';
+import { useGlide } from './ui/dock/glide';
 import { Floats } from './ui/dock/Floats';
 import { PanelBodies } from './ui/dock/Panels';
 import { setLayout, useLayout } from './ui/layout';
@@ -30,6 +31,7 @@ import { Toast } from './ui/Toast';
 import { MenuHost, openMenu } from './ui/ContextMenu';
 import { mapItems, objectItems } from './ui/objectMenu';
 import { Tooltips } from './ui/Tooltip';
+import { useCovered } from './ui/viewLayers';
 import { ViewTabs } from './ui/ViewTabs';
 
 runtime.menu = (at, key, p) => openMenu(at, key ? objectItems(key, 'map') : mapItems(p));
@@ -43,7 +45,9 @@ const HELD_KEYS = new Set([
 export default function App() {
   const settings = useLayout((s) => s.settings);
   const max = useLayout((s) => s.max);
-  const full = useLayout((s) => s.full);
+  const narrow = useLayout((s) => s.narrow);
+  const covered = useCovered();
+  useGlide();
   const shortcuts = useLayout((s) => s.shortcuts);
   const clearances = useLayout((s) => s.clearances);
   const showWelcome = useStore((s) => s.showWelcome);
@@ -197,24 +201,28 @@ export default function App() {
     <div className={`app${max ? ' max' : ''}`}>
       <TitleBar />
       <Ribbon />
-      <ViewTabs />
+      {narrow && <ViewTabs />}
       <div className="work">
         <Side side="left" />
-        <main className="centre">
-          <Dock side="top" />
-          <div className={`stage${full ? ' covered' : ''}`}>
-            <MapView />
-            <Rain />
-            <NavWidget />
-            <Hint />
-            <DrawPanel />
-            <RoadPanel />
-            <RoadLegend />
-          </div>
-          <Toast />
-          <Dock side="bottom" />
-          <FullView />
-        </main>
+        {/* the tabs belong to the drawing: one column with it */}
+        <div className="centre-col">
+          {!narrow && <ViewTabs />}
+          <main className="centre">
+            <Dock side="top" />
+            <div className={`stage${covered ? ' covered' : ''}`}>
+              <MapView />
+              <Rain />
+              <NavWidget />
+              <Hint />
+              <DrawPanel />
+              <RoadPanel />
+              <RoadLegend />
+            </div>
+            <Toast />
+            <Dock side="bottom" />
+            <FullView />
+          </main>
+        </div>
         <Side side="right" />
         <Floats />
       </div>

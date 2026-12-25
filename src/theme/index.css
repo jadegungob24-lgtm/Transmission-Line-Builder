@@ -1,0 +1,10 @@
+/* The look of the app, part by part. The colours, depth, glass and sizes it uses are the tokens at the top of
+   workspace.css. Loaded last: it dresses the layout that workspace.css and the panels' own files make. */
+@import './type.css';
+@import './controls.css';
+@import './header.css';
+@import './tabs.css';
+@import './panels.css';
+@import './tables.css';
+@import './map.css';
+@import './motion.css';

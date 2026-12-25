@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { DEF_BY_ID } from '../catalog/structures';
 import { fillElevations, retryClearance, useClearanceRefresh, useTerrain } from '../core/elevations';
@@ -18,7 +18,9 @@ import { startDrag } from './dock/drag';
 import { MenuButton, PanelTabs, tabMenu } from './dock/Head';
 import { PANEL_NAME } from './dock/model';
 import { Slot } from './dock/Slot';
-import { clampDock, drawnTree, setLayout, showMap, toggleGroup, useLayout } from './layout';
+import { letGo, useLeaving } from './dock/glide';
+import { clampDock, DockTab, drawnTree, setLayout, showMap, toggleGroup, useLayout } from './layout';
+import { moveLayers, useCovered, useIsLayer, useLayers } from './viewLayers';
 import type { IconName } from './iconData';
 import { Icon } from './Icons';
 
@@ -32,14 +34,18 @@ const DOCK_LEAST = 100;
 
 export function Dock({ side }: { side: 'top' | 'bottom' }) {
   const s = useLayout();
-  const { tabs, on, open } = drawnTree(s).places[side];
-  if (!tabs.length) return null;
+  const { tabs, on, open: set } = drawnTree(s).places[side];
+  // folded or put aside, it slides away first with what is in it
+  const [open, going] = useLeaving(set && !s.max);
+  const box = useRef<HTMLElement>(null);
+  useLayoutEffect(() => { if (!going) letGo(box.current); }, [going]);
+  const isLayer = useIsLayer();
+  const covered = useCovered();
+  if (!tabs.length || (s.max && !going)) return null;
   const key = side === 'top' ? 'topH' : 'dockH';
   const up = side === 'bottom' ? 1 : -1; // the way the edge moves to make it higher
   const height = s[key];
   const front = on ?? tabs[0];
-  // under a view that fills the workspace it waits, out of reach
-  const covered = s.full != null;
   /** Its height now, and the way to change it: the drawing and the panel opposite keep their room. */
   const sizer = (grip: Element) => {
     const box = grip.parentElement!;
@@ -67,7 +73,7 @@ export function Dock({ side }: { side: 'top' | 'bottom' }) {
   };
   const words = `the ${side} panel`;
   return (
-    <section className={`dock ${side}-dock${open ? '' : ' shut'}${covered ? ' covered' : ''}`} data-group={covered ? undefined : side} style={open ? { height } : undefined} aria-label={side === 'top' ? 'Top panel' : 'Bottom panel'}>
+    <section ref={box} className={`dock ${side}-dock${open ? '' : ' shut'}${going ? ' going' : ''}${covered ? ' covered' : ''}`} data-group={s.full ? undefined : side} style={open ? { height } : undefined} aria-label={side === 'top' ? 'Top panel' : 'Bottom panel'}>
       {open && (
         <div className="dock-grip" role="separator" aria-orientation="horizontal" aria-label="Resize the panel" tabIndex={0} onPointerDown={drag}
           onKeyDown={(e) => {
@@ -76,21 +82,31 @@ export function Dock({ side }: { side: 'top' | 'bottom' }) {
           }} />
       )}
       <div className="dock-tabs" data-head onPointerDown={(e) => { if (!(e.target as Element).closest('button')) startDrag(e, tabs); }} onContextMenu={(e) => { if (!s.narrow) { e.preventDefault(); tabMenu(e, front); } }}>
-        <PanelTabs tabs={tabs} on={open ? on : null} label={side === 'top' ? 'Top panel' : 'Bottom panel'} />
+        <PanelTabs tabs={tabs} on={set ? on : null} label={side === 'top' ? 'Top panel' : 'Bottom panel'} />
         <div>
           <MenuButton id={front} />
-          <button className="dock-shut" onClick={() => toggleGroup(side, !open)} title={open ? 'Hide this panel' : 'Show this panel'} aria-label={`${open ? 'Hide' : 'Show'} ${words}`}><Icon name="chevron" turn={open === (side === 'bottom') ? 'down' : 'up'} /></button>
+          <button className="dock-shut" onClick={() => toggleGroup(side, !set)} title={set ? 'Hide this panel' : 'Show this panel'} aria-label={`${set ? 'Hide' : 'Show'} ${words}`}><Icon name="chevron" turn={set === (side === 'bottom') ? 'down' : 'up'} /></button>
         </div>
       </div>
-      {open && <Slot tabs={tabs.filter((id) => id !== s.full)} on={covered ? null : on} tabbed />}
+      {open && <Slot tabs={tabs.filter((id) => !isLayer(id))} on={covered || (on && isLayer(on)) ? null : on} tabbed />}
     </section>
   );
 }
 
-/** The panel that fills the workspace as a view. */
+/** The panel that fills the workspace as a view, and for a moment the one it takes over from (ui/viewLayers.ts). */
 export function FullView() {
-  const full = useLayout((s) => s.full);
-  return full && <section className="dock full" aria-label={PANEL_NAME[full]}><Slot tabs={[full]} on={full} /></section>;
+  const layers = useLayers((s) => s.layers);
+  const els = useRef(new Map<DockTab, HTMLElement>());
+  useLayoutEffect(() => {
+    // what is going, or lies under another layer, can no longer be clicked or reached by keyboard
+    layers.forEach((q, i) => { const el = els.current.get(q.id); if (el) el.inert = q.out || layers.slice(i + 1).some((r) => !r.out); });
+    moveLayers(els.current);
+  }, [layers]);
+  return <>{layers.map((q) => (
+    <section key={q.id} ref={(el) => { if (el) els.current.set(q.id, el); else els.current.delete(q.id); }} className={`dock full${q.out ? ' out' : ''}`} aria-label={PANEL_NAME[q.id]}>
+      <Slot tabs={[q.id]} on={q.id} />
+    </section>
+  ))}</>;
 }
 
 // ------------------------------------------------------------------ checks
@@ -349,7 +365,7 @@ export function ChecksPanel() {
   }
   return (
     <div className="checks">
-      {pending && <p role="status">Calculating ground clearance…</p>}
+      {pending && <p className="waiting" role="status">Calculating ground clearance…</p>}
       {checks.map((c) => (
         <div key={c.key} className="check">
           <span className="check-mark"><Icon name={c.icon} /></span>

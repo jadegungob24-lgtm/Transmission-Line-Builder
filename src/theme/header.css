@@ -1,0 +1,50 @@
+/* Title bar, tool tabs and ribbon */
+/* title bar 40, tools 80, view tabs 30: the same 150 px as before */
+.titlebar { background: var(--bar); border-bottom: 1px solid var(--s0); gap: 6px; }
+.tb-btn { border-radius: var(--r); }
+.tb-btn:hover:not(:disabled), .tb-btn[aria-pressed='true'] { background: var(--bar2); box-shadow: inset 0 0 0 1px var(--bar-line); }
+.proj-btn { background: var(--bar2); border-color: var(--bar-line); border-radius: var(--r); box-shadow: var(--e1); }
+.proj-btn:hover { border-color: var(--bar-muted); }
+
+/* the open tool tab is part of the plate below it */
+.rtabs { margin-left: 10px; align-self: flex-end; height: 34px; }
+.rtab { position: relative; padding: 0 12px 5px; border: 0; border-radius: var(--r-m) var(--r-m) 0 0; font-weight: 500; }
+.rtab:hover:not(.on) { background: color-mix(in srgb, var(--bar2) 55%, transparent); }
+.rtab.on { background: var(--s2); color: var(--text); font-weight: 600; box-shadow: inset 0 1px 0 var(--hi), 0 1px 0 var(--s2); }
+.rtab.on::after { content: ''; position: absolute; left: 12px; right: 12px; top: 0; height: 2px; background: var(--accent); }
+
+/* the faceplate */
+.ribbon { background: var(--s2); border-bottom: 1px solid var(--s0); box-shadow: inset 0 1px 0 var(--hi); padding: 0 5px; }
+.rgroup { border: 0; padding: 5px 4px 2px; }
+/* each group of tools is a well milled into the plate: dark upper inner edge, light lower lip */
+.rgroup-body { background: var(--sunk); border-radius: var(--r-m); box-shadow: var(--inset); padding: 2px; gap: 1px; }
+.rgroup-label { color: var(--muted); line-height: 15px; }
+
+.rtool { position: relative; border-radius: var(--r); padding: 2px 6px 3px; border: 1px solid transparent; }
+.rtool-icon { width: 27px; height: 27px; }
+.rtool:hover:not(:disabled):not(.on) { background: var(--s3); box-shadow: var(--e1); }
+.rtool:active:not(:disabled):not(.on) { background: var(--press); box-shadow: none; }
+/* the tool in use: a lit push-button */
+.rtool.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, var(--sunk)); color: var(--text); }
+.rtool.on .rtool-icon { color: var(--accent); }
+.rtool.on .rtool-name { font-weight: 600; }
+.rtool.on::after { content: ''; position: absolute; left: 7px; right: 7px; bottom: 0; height: 3px; background: var(--accent); box-shadow: 0 0 7px color-mix(in srgb, var(--accent) 55%, transparent); }
+.rtool.danger.on { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); }
+.rtool.danger.on .rtool-icon { color: inherit; }
+.rtool.danger.on::after { background: var(--bad); box-shadow: none; }
+
+.rvolts { gap: 3px 3px; padding: 0 1px; }
+.rvolt { height: 25px; --face: var(--s3); overflow: hidden; border: 1px solid var(--edge); border-radius: var(--r); font-variant-numeric: tabular-nums; font-weight: 500; }
+/* the official colour is a block cut square: it reads as a code, not as a rounded glow */
+.rvolt, .rvolt:hover:not(:disabled) { background: linear-gradient(90deg, var(--vc) 6px, var(--dot) 6px 7px, transparent 7px), var(--face); }
+.rvolt:hover:not(:disabled) { --face: color-mix(in srgb, var(--s3) 90%, var(--text)); border-color: var(--edge2); }
+.rvolt.on, .rvolt.on:hover:not(:disabled) { --face: linear-gradient(0deg, var(--accent) 2px, transparent 2px), var(--accent-soft); border-color: var(--accent); font-weight: 600; }
+.rchecks, .rspec, .rslide { padding-inline: 8px; }
+.rslide { width: 126px; }
+.ws, .rgroup-body > .crs-select { margin-inline: 5px; }
+.ribbon-more { background: var(--s3); }
+@media (max-width: 1500px) {
+  .rtool { min-width: 48px; padding-inline: 3px; }
+  .rgroup { padding-inline: 3px; }
+}
+@media (max-width: 1240px) { .titlebar .rtabs { align-self: auto; margin-left: 0; } }

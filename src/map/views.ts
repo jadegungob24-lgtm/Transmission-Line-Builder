@@ -35,8 +35,8 @@ const moved = (map: MLMap) => !flying && !(arrived && same(arrived, here(map)));
 
 /** Remember where a view is being left. */
 function leave(map: MLMap, view: MapViewId) {
-  if (flying && arrived) place[view] = arrived;
-  else if (moved(map) || !place[view]) place[view] = here(map);
+  // not moved by hand, it is where it was sent: also when it followed the other view there
+  place[view] = moved(map) || !arrived ? here(map) : arrived;
 }
 
 function settle(map: MLMap) {
@@ -58,7 +58,9 @@ function enter(to: MapViewId, cam: Place & Angle, duration: number) {
   const map = runtime.map;
   if (!map) return;
   runtime.nav?.interrupt();
-  const from = useLayout.getState().mapView;
+  const { mapView: from, full } = useLayout.getState();
+  // under another view nobody sees it fly: it is there when the view gives way
+  if (full) duration = 0;
   if (from !== to) leave(map, from);
   arrived = { lng: cam.lng, lat: cam.lat, zoom: cam.zoom };
   setLayout({ mapView: to, full: null });
@@ -89,7 +91,7 @@ export function openMapView(to: MapViewId, at?: Place) {
   const kept = follow ? undefined : place[to];
   let dest = at ?? kept ?? (flying && arrived ? arrived : here(map));
   if (to === '3d' && !kept && !at) dest = nearLine(map, dest);
-  enter(to, { ...dest, ...(angle[to] ?? { bearing: map.getBearing() || -30, pitch: OBLIQUE_PITCH }) }, 800);
+  enter(to, { ...dest, ...(angle[to] ?? { bearing: map.getBearing() || -30, pitch: OBLIQUE_PITCH }) }, 600);
 }
 
 /** Top-down ↔ oblique about the screen centre, keeping the heading (the 2D / 3D button). */

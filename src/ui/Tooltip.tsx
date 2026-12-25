@@ -8,6 +8,8 @@ import { createPortal } from 'react-dom';
 const WAIT_MS = 350;
 /** Rows pass under the pointer all the time, so theirs wait longer. */
 const WAIT_ROW_MS = 700;
+/** What opens under a button; its tip would lie over the first choice. */
+const OPEN = '.xt-menu, .rmenu, .proj-menu, .pp-show, .sg-cols, .search-drop';
 const KEY = '(?:(?:Ctrl|Shift|Alt)\\+)?(?:[A-Z0-9?/]|F\\d\\d?|Esc|Enter|Delete|Del|Space|\\[ and \\]|[↑↓−+](?: / Page (?:Up|Down))?)';
 const SHORTCUT = new RegExp(`\\s*\\(\\s*(${KEY})(?: to change)?\\s*\\)`);
 
@@ -44,6 +46,8 @@ export function Tooltips() {
       t.removeAttribute('title');
       timer = window.setTimeout(() => {
         if (!t.isConnected) return off();
+        const menu = document.querySelector(OPEN);
+        if (menu && !menu.contains(t)) return off();
         const r = t.getBoundingClientRect();
         // beside the pointer on something large, else beside the button
         const box = at && (r.width > 320 || r.height > 80) ? new DOMRect(at.x, at.y - 4, 1, 18) : r;

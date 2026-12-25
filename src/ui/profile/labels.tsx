@@ -46,7 +46,7 @@ export function useProfileLabels(p: Profile | null, structures: Record<string, S
   const crs = useStore((s) => s.crs);
   const theme = useLayout((s) => s.theme);
   return useMemo(() => {
-    const paper = isDark(theme) ? '#26282a' : '#f6f6f5';
+    const paper = isDark(theme) ? '#1e2831' : '#ffffff' /* --bg */;
     const texts = new Map<ProfileStation, string[]>();
     const wind = new Map(p?.stations.map((s, i) => [s, windHalf(p.spans[i - 1]?.length ?? 0) + windHalf(p.spans[i]?.length ?? 0)]));
     return {

@@ -46,13 +46,14 @@ export function ViewTabs() {
             key={v.id} role="tab" aria-selected={active === v.id} className={`vtab${active === v.id ? ' on' : ''}`} title={v.title}
             onClick={() => (isMap(v.id) ? openMapView(v.id) : setLayout({ full: v.id }))}
           >
-            <span className="vtab-icon" aria-hidden><Icon name={v.icon} /></span>{v.label}
+            <span className="vtab-icon" aria-hidden><Icon name={v.icon} /></span><span className="vtab-name" data-name={v.label}>{v.label}</span>
           </button>
         ))}
         {mark && <i className="vmark" aria-hidden style={mark} />}
       </div>
-      {full && <button className="vtabs-with" onClick={() => setLayout({ full: null, dock: true, dockTab: full })} title="Show this below the map instead"><Icon name="splitView" /> Show with map</button>}
       {!narrow && <button className="vtabs-max" aria-pressed={max} onClick={() => setLayout({ max: !max })} title={max ? 'Bring the panels back' : 'Maximize this view: hide the panels'} aria-label={max ? 'Bring the panels back' : 'Maximize this view'}><Icon name={max ? 'unmaximize' : 'maximize'} /></button>}
+      {/* at the far end of the row: the tabs and the button beside them are the same in every view */}
+      <span className="vtabs-more"><button className="vtabs-with" disabled={!full} onClick={() => { if (full) setLayout({ full: null, dock: true, dockTab: full }); }} title="Show this below the map instead"><Icon name="splitView" /> Show with map</button></span>
     </nav>
   );
 }

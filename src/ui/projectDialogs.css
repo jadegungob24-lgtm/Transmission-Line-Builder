@@ -1,0 +1,39 @@
+/* Project templates, project information and backup windows; the frame is that of the line settings. */
+.modal.line-settings.pd-win { width: min(720px, calc(100vw - 24px)); }
+.pd-win .ls-body input, .pd-win .ls-body textarea, .pd-win .ls-body select {
+  background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: var(--r); padding: 5px 8px; font: inherit; text-align: left; min-width: 0;
+}
+.pd-win .ls-body textarea { resize: vertical; }
+.pd-win .ls-body textarea:focus, .pd-win .ls-body select:focus { outline: none; border-color: var(--accent); }
+.pd-win .ls-body input[aria-invalid='true'] { border-color: var(--bad); background: var(--bad-bg); }
+.pd-grid { grid-template-columns: 170px 1fr; }
+.pd-grid input, .pd-grid select { width: 100%; box-sizing: border-box; }
+.pd-grid .small { margin: 3px 0 0; }
+.pd-notes { width: 100%; box-sizing: border-box; }
+.pd-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pd-row input { flex: 1 1 200px; }
+.pd-parts { display: grid; gap: 5px; margin: 10px 0; padding: 0; border: 0; min-width: 0; font-size: var(--fs-s); }
+.pd-parts legend { padding: 0 0 4px; font-weight: 600; }
+.pd-parts label { display: flex; align-items: flex-start; gap: 8px; line-height: 1.35; }
+.pd-parts input { flex: none; margin: 1px 0 0; }
+.pd-list { list-style: none; margin: 0 0 8px; padding: 0; border: 1px solid var(--line); border-radius: var(--r); }
+.pd-list > li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; padding: 10px; }
+.pd-list > li + li { border-top: 1px solid var(--hair); }
+.pd-what { flex: 1 1 280px; min-width: 0; overflow-wrap: anywhere; }
+.pd-what > b { margin-right: 8px; }
+.pd-what ul { margin: 4px 0 0; padding-left: 18px; }
+.pd-acts { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; }
+.pd-plain { margin: 4px 0 8px; padding-left: 18px; }
+.pd-result { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+.pd-win .ls-scroll .pd-th { position: static; background: none; color: var(--text); font-weight: 400; padding: 4px 6px; border-bottom: 1px solid var(--hair); }
+.pd-win .ls-scroll td { padding: 4px 6px; }
+
+/* project menu: what a new project starts from */
+.proj-from { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: var(--fs-s); }
+.proj-from select { flex: 1; min-width: 0; background: var(--bg2); color: var(--text); border: 1px solid var(--line); border-radius: var(--r); padding: 5px 6px; font: inherit; }
+.proj-from select:focus { outline: none; border-color: var(--accent); }
+
+@media (max-width: 560px) {
+  .pd-grid { grid-template-columns: 1fr; gap: 3px; }
+  .pd-grid > label { margin-top: 6px; }
+}

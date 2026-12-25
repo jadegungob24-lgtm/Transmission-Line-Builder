@@ -166,13 +166,15 @@ The status bar at the bottom shows the cursor position, ground elevation, **eye 
 
 Select a tower, pole or span and open the **Plan and profile** tab to see the whole line from the side.
 
-- **Line settings:** enter the catenary constants and ground clearance from your sag-tension design, so the wires hang as designed. A clearance line is drawn below the lowest conductor. Anything left out uses a standard value.
+- **Line settings:** enter the catenary constants from your sag-tension design, so the wires hang as designed. A clearance line is drawn below the lowest conductor. Without a hot constant, the hot clearance is **Not evaluated**.
+- **Design criteria:** **Project** tab → **Design criteria** holds the clearance standard, clearances, gaps and weather cases, with their source and whether they are confirmed.
+- **Ground line:** solid where the ground is surveyed, dashed where it comes from the satellite terrain model.
 - **Heights and elevations:** enter structure heights and surveyed ground elevations where you have them.
 - **The drawing:** shows all wires, a 20 m × 2 m grid (coarser when zoomed out), a data block for each structure and a satellite map strip. Pick a scale, or fit the whole line to the width.
-- **Line crossings:** add another line that yours passes under or over. The profile shows the gap, and **Checks** lists the gaps below the minimum.
+- **Line crossings:** add another line that yours passes under or over. The profile shows the gap, and **Checks** lists the gaps below the minimum. In **Checks**, **Go to** marks the exact place on the map and the profile.
 - **Hot, everyday, cold:** enter the constants for each in **Line settings** and switch the drawing between them. Ground clearance is always judged hot; line crossings are checked hot and cold.
 - **Land use:** mark a road, railway, farm or other stretch under the line with **Add** → **Add land use**. It keeps its own clearance.
-- **Trees, roads and notes:** **Add** → **Add note** marks a tree, building, road, river or underground part. Give a tree or building its height to see the gap to the conductor. Set the smallest gap allowed in **Line settings**.
+- **Trees, roads and notes:** **Add** → **Add note** marks a tree, building, road, river or underground part. Give a tree or building its height to see the gap to the conductor. Set the smallest gap allowed in **Design criteria**.
 - **Sag from tension:** **Line settings** → **Work out from tension**. Enter the wire data and one known tension, then use the constants for the whole line or by section. Check them against PLS-CADD before a final design.
 - **Tower types:** list each type's angle, wind, weight and uplift limits in **Line settings**. Structures past a limit appear in **Checks**.
 - **Survey:** **Project** tab → **Survey (Excel/CSV)** reads structures or ground points. Import the structures first. Ground points within 10 m of the line replace the satellite terrain.

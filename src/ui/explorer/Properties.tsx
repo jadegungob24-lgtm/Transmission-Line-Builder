@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { DEF_BY_ID } from '../../catalog/structures';
 import { VOLTAGES } from '../../catalog/voltages';
+import { conductorName } from '../../core/criteria';
 import { gridLine } from '../../core/crs';
 import { MAX_FOLDER_NAME } from '../../core/explorer';
 import { currentTree, findItem, objectsOf, TreeNode } from '../../core/explorerTree';
@@ -158,7 +159,7 @@ function Facts({ n }: { n: TreeNode }) {
         <Row calc k="Spans" v={String(n.spans!.length)} />
         <Row calc k="Shortest / longest span" v={`${Math.min(...lens).toFixed(1)} / ${Math.max(...lens).toFixed(1)} m`} />
         <Row calc k="Average span" v={`${(length / lens.length).toFixed(1)} m`} />
-        {v && <Row k="Conductor" v={v.conductor} title="The conductor of its voltage class" />}
+        {v && <Row k="Conductor" v={conductorName(s.design, v.id)} title="The one chosen in the wire library, or else the usual one of its voltage class" />}
         {v && <Row k="ROW corridor" v={`±${v.rowHalfWidthM} m from CL (${v.rowHalfWidthM * 2} m total)`} title="Right-of-way width of its voltage class" />}
         {v && <Row k="Colour" v={<><i className="cl-dot" style={{ background: v.color }} />set by the voltage class</>} />}
         {profile(n.spans![0], 'Plan and profile')}

@@ -89,8 +89,8 @@ export function nearestOnSpan(A: LL, B: LL, p: LL): { t: number; d: number } {
   return { t, d: Math.hypot(px - bx * t, py - by * t) };
 }
 
-/** `cond` = the condition both lines are taken at (one entered by hand stays at its height). */
-export function findCrossings(structures: Record<string, Structure>, spans: Record<string, Span>, manual: Record<string, Crossing>, cond: Condition = 'hot'): CrossPoint[] {
+/** `cond` = the condition both lines are taken at (one entered by hand stays at its height); `theirs` = another one for the line that is crossed. */
+export function findCrossings(structures: Record<string, Structure>, spans: Record<string, Span>, manual: Record<string, Crossing>, cond: Condition = 'hot', theirs: Condition = cond): CrossPoint[] {
   const out: CrossPoint[] = [];
   const list = Object.values(spans).filter((s) => structures[s.a] && structures[s.b]);
 
@@ -129,7 +129,7 @@ export function findCrossings(structures: Record<string, Structure>, spans: Reco
       for (const [me, tt, other, ot] of [[P.sp, t, Q.sp, u], [Q.sp, u, P.sp, t]] as const) {
         const kv = VOLTAGES[other.voltage].kv;
         const known = hasElev(structures[other.a]) && hasElev(structures[other.b]);
-        const p = make({ key: `${me.id}×${other.id}`, manual: null, kv, label: crossingName({ kv }), ...at, t: tt }, me, structures, wiresAt(other, structures, ot, cond), known, cond);
+        const p = make({ key: `${me.id}×${other.id}`, manual: null, kv, label: crossingName({ kv }), ...at, t: tt }, me, structures, wiresAt(other, structures, ot, theirs), known, cond);
         if (p) out.push(p);
       }
     }

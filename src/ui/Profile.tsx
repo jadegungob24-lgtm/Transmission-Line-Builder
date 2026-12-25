@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { VOLTAGES } from '../catalog/voltages';
-import { Condition, CONDITION_LABEL, hasCondition } from '../core/lineDesign';
+import { Condition, CONDITION_LABEL, hasCondition, hotKnown } from '../core/lineDesign';
 import { keyOf } from '../core/explorer';
 import { selectedKeys, useStore } from '../core/store';
 import { retryClearance, useClearanceRefresh } from '../core/elevations';
@@ -13,19 +13,24 @@ import { alongSpan, findCrossings } from '../network/crossings';
 import { spansAt } from '../network/connectivity';
 import { LineNote, NOTE_LABEL, NotedProfile, noteTitle, PlacedNote, tooClose, withNotes } from '../network/lineNotes';
 import { chainage, computeProfile, lineRoute, pointOnLine, Profile } from '../network/profile';
+import { pctText, surveyCoverage } from '../network/surveyed';
 import { zonesOnSpans } from '../network/zones';
 import { CrossingDialog } from './CrossingDialog';
 import { openMenu } from './ContextMenu';
 import { usePanelShown, useStoreWhile } from './dock/shown';
 import { showMap, useLayout } from './layout';
 import { useAim } from './locate';
+import { setMark, useMark } from './mark';
 import { objectItems } from './objectMenu';
 import { LineSettings } from './LineSettings';
 import { NoteDialog } from './NoteDialog';
-import { conditionTitle, hotValues, pointAt } from './profile/at';
+import { conditionTitle, hotValues, markStation, pointAt } from './profile/at';
+import { lineToOpen, selectionKey, stillCleared } from './profile/autoOpen';
+import './profile/coverage.css';
 import { blocksHeight, Frame, Grid, heightRange, layoutBlocks, OnStation, PlacedCrossing, ProfileLayers, SCREEN, StraightStrip, StructureBlocks, sxOf, syOf, textW } from './profile/draw';
 import { labelHead, useProfileLabels } from './profile/labels';
 import { MapStrip } from './profile/MapStrip';
+import { MarkLine } from './profile/mark';
 import { DEEP, kindsOf, NoteSwatch, undergroundText } from './profile/notes';
 import './profile/profile.css';
 import { CONDITIONS, Flag, setProfileView, useProfileView, ZOOMS } from './profile/view';
@@ -63,6 +68,9 @@ const ADD: { id: Adding; label: string; title: string }[] = [
   { id: 'zone', label: 'Add land use', title: 'Mark a road, railway, farm or other land use under the line' },
   { id: 'note', label: 'Add note', title: 'Mark a tree, building, road, river or underground part' },
 ];
+
+/** What was selected when Clear was pressed, and in which opened project. Kept here, so moving the panel does not forget it. */
+let cleared: { key: string; loads: number } | null = null;
 
 export function ProfilePanel() {
   const shown = usePanelShown('profile');
@@ -102,6 +110,18 @@ export function ProfilePanel() {
   const drawing = sel != null && view.mode === 'profile';
   const route = useMemo(() => (sel ? lineRoute(sel, structures, spans, spansAt(spans)) : null), [sel, structures, spans]);
   const routeKey = route?.join(',') ?? '';
+  const loads = useStore((s) => s.loads);
+  /** The line that was opened without being asked for: the camera stays where it is. */
+  const byItself = useRef<Selection | null>(null);
+  useEffect(() => {
+    if (route) { cleared = null; return; }
+    const key = cleared?.loads === loads ? stillCleared(cleared.key, selected) : null;
+    if (key == null) cleared = null;
+    const next = lineToOpen({ shown, open: false, cleared: key, selected, structures, spans });
+    if (!next) return;
+    byItself.current = next;
+    useStore.getState().set({ profileOf: next });
+  }, [shown, route, selected, structures, spans, loads]);
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
@@ -144,7 +164,9 @@ export function ProfilePanel() {
     // leave the camera alone while the map or this panel is out of sight, and for what was changed meanwhile
     const late = shown && !wasShown.current && sel === lastSel.current;
     lastSel.current = sel;
-    if (inView || late || useLayout.getState().full || !box.current?.offsetParent) return;
+    const quiet = sel === byItself.current;
+    byItself.current = null;
+    if (quiet || inView || late || useLayout.getState().full || !box.current?.offsetParent) return;
     runtime.nav?.interrupt();
     map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 50, maxZoom: 16, duration: 900 });
   }, [routeKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -178,15 +200,20 @@ export function ProfilePanel() {
 
   const hover = useMemo(() => (profile && hot && hoverX != null ? { ...pointAt(profile, hoverX), judged: pointAt(hot, hoverX).pt } : null), [profile, hot, hoverX]);
 
+  const coverage = useMemo(() => hot && surveyCoverage(hot), [hot]);
+  const hotSet = useMemo(() => (hot ? hotValues(hot, spans, design) : 'none'), [hot, spans, design]);
+  /** Whether the clearance under the cursor is a true hot one. */
+  const hoverHot = !!hover && !!spans[hover.span.id] && hotKnown(spans[hover.span.id], 'cond', design);
+
   // the marker on the map follows the cursor along the drawing
   useEffect(() => {
     if (!hover?.judged.known) return setProbe(null);
     const { span: s, judged: pt, t } = hover;
     setProbe({
-      from: s.from, to: s.to, t, below: pt.clear < pt.need,
-      label: `Ch ${chainage(pt.x)}`, clearance: `Clearance ${pt.clear.toFixed(1)} m${at === 'hot' ? '' : ' hot'}`,
+      from: s.from, to: s.to, t, below: pt.clear < pt.need, unsure: !hoverHot,
+      label: `Ch ${chainage(pt.x)}`, clearance: `Clearance ${pt.clear.toFixed(1)} m${!hoverHot ? ' at everyday sag, hot not evaluated' : at === 'hot' ? '' : ' hot'}`,
     });
-  }, [hover, at]);
+  }, [hover, hoverHot, at]);
   useEffect(() => () => setProbe(null), []);
 
   useEffect(() => {
@@ -237,7 +264,41 @@ export function ProfilePanel() {
     setScroll(scroller.current.scrollLeft);
   }, [aim, profile, k, wide]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const close = () => useStore.getState().set({ profileOf: null });
+  // the place of a check: brought to the middle once, when it is marked and the drawing is wider than the panel
+  const mark = useMark((s) => s.mark);
+  const markX = mark && hot ? markStation(mark, hot, spans) : null;
+  const metMark = useRef<typeof mark>(null);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!mark) metMark.current = null;
+    if (!mark || markX == null || !shown || !el || metMark.current === mark) return;
+    metMark.current = mark;
+    if (!wide) return;
+    el.scrollLeft = markX * k + endL - inner / 2;
+    setScroll(el.scrollLeft);
+  }, [mark, markX, shown, k, wide, view.mode]); // eslint-disable-line react-hooks/exhaustive-deps
+  const marked = markX != null && shown && view.mode === 'profile';
+  // Esc removes it, unless Esc has something else to end: a window, a menu, a field, a tool or adding
+  useEffect(() => {
+    if (!marked) return;
+    let free = false;
+    // looked at before anything else has acted on the key
+    const look = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const s = useStore.getState();
+      const el = e.target instanceof Element ? e.target : null;
+      free = s.tool === 'select' && !s.movingId && !s.chainFrom && !document.querySelector('[aria-modal=true]') && !el?.closest('input:not([type=checkbox]), textarea, select, [contenteditable=true], [role=menu]');
+    };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && free && !e.defaultPrevented) setMark(null); };
+    window.addEventListener('keydown', look, true);
+    window.addEventListener('keydown', key);
+    return () => { window.removeEventListener('keydown', look, true); window.removeEventListener('keydown', key); };
+  }, [marked]);
+
+  const close = () => {
+    cleared = { key: selectionKey(selected), loads };
+    useStore.getState().set({ profileOf: null });
+  };
   /** The line to offer when none is picked: the selected one, else the first drawn. */
   const suggestion = (): Selection | null => {
     if (selected && lineRoute(selected, structures, spans, spansAt(spans))) return selected;
@@ -245,7 +306,7 @@ export function ProfilePanel() {
     return first ? { kind: 'span', id: first } : null;
   };
 
-  if (!route || !profile || !hot) {
+  if (!route || !profile || !hot || !coverage) {
     return (
       <div className="profile dock-empty" ref={box}>
         <p>{Object.keys(spans).length ? 'Pick a tower, pole or span on a line, then open its profile.' : 'Connect two structures to see the ground profile and conductor clearance between them.'}</p>
@@ -262,6 +323,7 @@ export function ProfilePanel() {
   const marks = view.crossings ? crossingsAt.drawn : [];
   const runs = view.zones ? zoneRuns(profile, tall ? 3 : 1) : [];
   let [lo, hi] = heightRange(profile, x0, x1, marks, notes?.placed);
+  if (mark?.z && markX != null && markX >= x0 && markX <= x1) { lo = Math.min(lo, ...mark.z); hi = Math.max(hi, ...mark.z); }
   lo = Math.floor((lo - 1) / 5) * 5;
   hi += Math.max(20, hi - lo) * 0.12;
   if (hi - lo < 20) hi = lo + 20;
@@ -290,14 +352,17 @@ export function ProfilePanel() {
   const volts = [...new Set(profile.spans.map((s) => VOLTAGES[s.voltage].label))].join(' / ');
   const mc = hot.minClear;
   const incomplete = hot.spans.some((s) => s.incomplete);
-  const hotSet = hotValues(hot, spans);
+  const noHot = hot.spans.filter((s) => !spans[s.id] || !hotKnown(spans[s.id], 'cond', design));
   const allCold = hot.spans.every((s) => hasCondition(spans[s.id], 'cold') && hasCondition(spans[s.id], 'cold', 'gw'));
   /** Said beside a figure that is not of the condition drawn. */
-  const judgedHot = at === 'hot' ? '' : ' hot';
+  const judgedHot = at === 'hot' || hotSet !== 'all' ? '' : ' hot';
+  /** Said of the least clearance when it is not, or not everywhere, a hot one. */
+  const notHot = !mc || hotSet === 'all' ? '' : hotSet === 'none' ? 'at everyday sag, hot not evaluated'
+    : `${noHot.includes(hot.spans[mc.span]) ? 'at everyday sag, ' : ''}hot not evaluated on ${noHot.length} of ${hot.spans.length} spans`;
   // a line above ours comes nearest when the wires are cold and tight, so both ends count
   const low = { hot: crossingsAt.hot.filter((c) => c.low), cold: crossingsAt.cold.filter((c) => c.low) };
   const tight = new Set([...low.hot, ...low.cold].map((c) => c.key)).size;
-  const tightWhen = cold ? ` ${[low.hot.length && 'hot', low.cold.length && 'cold'].filter(Boolean).join(' and ')}` : '';
+  const tightWhen = cold ? ` ${[low.hot.length && (hotSet === 'none' ? 'everyday' : 'hot'), low.cold.length && 'cold'].filter(Boolean).join(' and ')}` : '';
 
   /** Station and height under the cursor. */
   const placeAt = (e: React.MouseEvent) => {
@@ -415,12 +480,13 @@ export function ProfilePanel() {
             <div className="seg pp-at" role="group" aria-label="Wires drawn at">
               {CONDITIONS.map((c) => {
                 const off = c === 'cold' && !cold;
+                const lacks = c === 'hot' && hotSet !== 'all';
                 return (
                   <button
-                    key={c} className={at === c ? 'on' : ''} aria-pressed={at === c} disabled={off} onClick={() => setProfileView({ at: c })}
+                    key={c} className={`${at === c ? 'on' : ''}${lacks ? ' pp-nohot' : ''}`} aria-label={lacks ? `Hot, ${hotSet === 'none' ? '' : 'some '}hot values missing` : undefined} aria-pressed={at === c} disabled={off} onClick={() => setProfileView({ at: c })}
                     title={off ? 'No cold values are entered for this line. Add them in Line settings.' : `${conditionTitle(c, hotSet)}${c === 'cold' && !allCold ? ' Wires without a cold value are drawn at the everyday sag.' : ''}`}
                   >
-                    {CONDITION_LABEL[c]}
+                    {CONDITION_LABEL[c]}{lacks && <Icon name="warning" />}
                   </button>
                 );
               })}
@@ -439,18 +505,23 @@ export function ProfilePanel() {
             />
           </>
         )}
-        <button className="btn" onClick={() => setSettings(true)} title="Sag constants, clearances, structure heights and surveyed elevations"><Icon name="settings" /> Line settings</button>
+        <button className="btn" onClick={() => setSettings(true)} title="Sag constants, clearances by land use, tower types, structure heights and surveyed elevations"><Icon name="settings" /> Line settings</button>
         <button className="btn" onClick={close} title="Clear this profile">Clear</button>
       </div>
+      <div className="pp-line">
       <p className="pp-stats muted">
         {volts} · {(profile.length / 1000).toFixed(2)} km · {profile.stations.length} structures
+        {' · '}<span title="Share of the length where the ground is surveyed. The rest is read from the terrain model and drawn dashed.">ground {pctText(coverage)} surveyed</span>
         {mc && (
-          <> · {incomplete ? 'clearance at worst known point' : 'min. clearance'}{judgedHot} <span className={hot.below ? 'bad' : incomplete ? '' : 'ok'}>{mc.pt.clear.toFixed(1)} m</span> at {chainage(mc.pt.x)}{hot.spans.some((s) => s.zones.length) && ` (needs ${mc.pt.need} m)`}</>
+          <> · {incomplete ? 'clearance at worst known point' : 'min. clearance'}{judgedHot} <span className={hot.below ? 'bad' : notHot || !mc.pt.surveyed ? 'pp-warn' : incomplete ? '' : 'ok'}>{mc.pt.clear.toFixed(1)} m</span> at {chainage(mc.pt.x)}{hot.spans.some((s) => s.zones.length) && ` (needs ${mc.pt.need} m)`}{notHot && <span className={hot.below ? 'bad' : 'pp-warn'}>, {notHot}</span>}</>
         )}
+        {mc && !mc.pt.surveyed && <span className="pp-warn" title="The ground level there is read from the terrain model"> · not surveyed there</span>}
         {hot.below > 0 && <span className="bad"> · {hot.below} span{hot.below > 1 ? 's' : ''} below clearance{judgedHot}</span>}
         {tight > 0 && <span className="bad"> · {tight} crossing{tight > 1 ? 's' : ''} too close{tightWhen}</span>}
         {loading ? <span className="waiting" role="status"> · reading terrain…</span> : incomplete && <span className="bad"> · Clearance incomplete. Missing ground or wire data. Check elevations or refresh terrain.</span>}
       </p>
+      {marked && <button className="btn" onClick={() => setMark(null)} title={`Remove the mark: ${mark!.label}`}>Clear mark</button>}
+      </div>
       {view.mode === 'sheets' ? <SheetsView profile={noted ?? hot} structures={structures} spans={spans} crossings={crossingsAt.hot} /> : (
         <>
           {adding === 'zone' && (
@@ -474,7 +545,7 @@ export function ProfilePanel() {
                 <ProfileLayers f={f} p={profile} o={{
                   wires: view.wires, clearance: view.clearance, crossings: marks, lengths: mapStrip, judge: hot, at: at === 'hot' ? undefined : at, foot,
                   notes, objectGap: design.objectGap, onNote: adding ? undefined : editNote,
-                  selected: pickedIds, labels,
+                  selected: pickedIds, labels, coverage,
                   onStation: adding ? undefined : pick,
                   onCrossing: adding ? undefined : (c) => { if (c.manual) setCrossing({ id: c.manual, x: c.x, z: c.z, ground: pointAt(profile, c.x).pt.ground }); },
                 }} />
@@ -483,19 +554,22 @@ export function ProfilePanel() {
                 {mapStrip
                   ? <MapStrip f={f} box={{ x: PAD, y: stripY, w: W - 2 * PAD, h: stripH - 2 }} p={profile} structures={structures} spans={spans} crossings={marks} notes={notes} px={1.5} onStation={pick} onNote={adding ? undefined : editNote} labels={labels} selected={pickedIds} />
                   : <StraightStrip f={f} y={stripY + 26} p={profile} onStation={pick} labels={labels} selected={pickedIds} />}
+                {mark && markX != null && markX >= x0 && markX <= x1 && <MarkLine f={f} x={markX} mark={mark} />}
                 {hoverOn && (
                   <g className="pp-hover" pointerEvents="none">
                     <line className="pp-cursor" x1={hx} x2={hx} y1={f.top} y2={f.bottom} />
                     <circle cx={hx} cy={sy(hover.pt.cond)} r={3} className="pp-hover-cond" />
                     <circle cx={hx} cy={sy(hover.pt.ground)} r={3} fill="#c9a26b" />
-                    <foreignObject x={hx > W - 210 ? hx - 190 : hx + 10} y={f.top + 4} width={180} height={at === 'hot' ? 84 : 100}>
+                    <foreignObject x={hx > W - 210 ? hx - 190 : hx + 10} y={f.top + 4} width={180} height={170}>
                       <div className="pp-tip">
                         <b>Ch {chainage(hover.pt.x, 1)}</b>
                         <span>{hover.pt.known ? 'Ground' : 'Estimated ground'} {hover.pt.ground.toFixed(1)} m</span>
+                        <span>{hover.pt.surveyed ? 'Surveyed' : hover.pt.known ? 'Terrain model' : 'Not surveyed'} (span {pctText(coverage.spans.get(hover.span.id) ?? coverage)} surveyed)</span>
                         <span>Conductor {hover.pt.cond.toFixed(1)} m{at !== 'hot' && ` ${at}`}</span>
                         {hover.pt.known && at !== 'hot' && <span>Clearance {at} {hover.pt.clear.toFixed(1)} m</span>}
-                        {!hover.judged.known ? <span className="bad">Clearance unavailable</span> : <span className={hover.judged.clear < hover.judged.need ? 'bad' : 'ok'}>
-                          Clearance{judgedHot} {hover.judged.clear.toFixed(1)} m (needs {hover.judged.need} m)
+                        {!hover.judged.known ? <span className="bad">Clearance unavailable</span> : <span className={hover.judged.clear < hover.judged.need ? 'bad' : hoverHot ? 'ok' : 'pp-warn'}>
+                          Clearance{at !== 'hot' && hoverHot && ' hot'} {hover.judged.clear.toFixed(1)} m (needs {hover.judged.need} m)
+                          {!hoverHot && <><br />At everyday sag, hot not evaluated</>}
                         </span>}
                       </div>
                     </foreignObject>
@@ -505,10 +579,11 @@ export function ProfilePanel() {
             </div>
           </div>
           {tall && <div className="pp-legend muted">
-            <span><i className="lg-ground" /> Ground</span>
-            <span><i className="lg-cond" style={{ background: VOLTAGES[profile.spans[0]?.voltage]?.color }} /> Conductors{(at !== 'hot' || hotSet !== 'none') && `, ${at}`}</span>
+            <span><i className="lg-ground" /> Ground, surveyed</span>
+            <span><i className="lg-ground model" /> Ground, terrain model</span>
+            <span><i className="lg-cond" style={{ background: VOLTAGES[profile.spans[0]?.voltage]?.color }} /> Conductors, {at !== 'hot' ? at : { all: 'hot', some: 'hot where a value is set', none: 'everyday sag' }[hotSet]}</span>
             <span><i className="lg-gw" /> Earth wire / OPGW</span>
-            {view.clearance && <span><i className="lg-clear" /> Clearance line{judgedHot && `,${judgedHot}`}: ground must stay below it</span>}
+            {view.clearance && <span><i className="lg-clear" /> Clearance line{hotSet === 'none' ? ', everyday sag' : hotSet === 'some' ? ', hot where a value is set' : judgedHot && `,${judgedHot}`}: ground must stay below it</span>}
             {runs.length > 0 && <span><i className="lg-zone" /> Land use and its clearance</span>}
             {kindsOf(notes).map((n) => (
               <span key={n}>

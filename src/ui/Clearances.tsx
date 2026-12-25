@@ -51,7 +51,7 @@ export function Clearances() {
     <Modal label="Clearance tables" className="clearances" onClose={close}>
       <div className="info-head"><b>Clearance tables</b><button className="x" onClick={close} title="Close (Esc)" aria-label="Close"><Icon name="close" /></button></div>
       <div className="cl-body">
-        <p className="muted small">All values in metres, voltages in kV. For looking up: the checks use the values in Line settings. NGCP asks new lines to follow its own standard; PEC is the code minimum.</p>
+        <p className="muted small">All values in metres, voltages in kV. For looking up: the checks use the values in Design criteria and Line settings. NGCP asks new lines to follow its own standard; PEC is the code minimum.</p>
         <div className="cl-pick" role="group" aria-label="Standard to show">
           {(Object.keys(STANDARDS) as StandardId[]).map((k) => <button key={k} aria-pressed={std === k} onClick={() => setStd(k)}>{STANDARDS[k].label}</button>)}
         </div>
@@ -73,8 +73,8 @@ export function Clearances() {
           <h4>This project checks with</h4>
           <Table corner="Ground clearance" cols={cols} rows={project} label="Ground clearance this project checks with" />
           <Table corner="Gap to a crossing line" cols={cols} rows={gaps} label="Gap to crossing lines this project checks with" />
-          <p className="small">From: {standard ? `${STANDARDS[standard].label}, chosen in Line settings` : 'this project\'s own values. They can be lower than the standards above'}.</p>
-          <p className="muted small">Change this in Line settings, in the Plan and profile view. General is for ground without a marked land use; a dash uses it too. In the crossing gaps, a dash is not checked.</p>
+          <p className="small">From: {standard ? `${STANDARDS[standard].label}, chosen in Design criteria` : 'this project\'s own values. They can be lower than the standards above'}.</p>
+          <p className="muted small">Change this in Project, Design criteria; clearances by land use are in Line settings. General is for ground without a marked land use; a dash uses it too. In the crossing gaps, a dash is not checked.</p>
         </section>
         <section>
           <h4>Documents</h4>

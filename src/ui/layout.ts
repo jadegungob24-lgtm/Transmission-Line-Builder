@@ -14,6 +14,7 @@ export type Theme = 'system' | 'light' | 'dark';
 export type RibbonTab = 'project' | 'build' | 'stringing' | 'roads' | 'measure' | 'view' | 'export';
 export type { DockTab, PanelId, Side };
 export type MapViewId = 'plan' | '3d';
+export type ProjectDialog = 'criteria' | 'record' | 'wires' | 'templates' | 'backup';
 
 /** The panels and their sizes: what a workspace preset keeps. */
 export interface Arrangement extends Tree {
@@ -49,6 +50,8 @@ export interface Layout extends Arrangement {
   shortcuts: boolean;
   /** The clearance tables are open. */
   clearances: boolean;
+  /** The project window that is open (ui/ProjectDialogs.tsx). */
+  dialog: ProjectDialog | null;
   /** The row of tools under the title bar is showing. */
   tools: boolean;
 }
@@ -86,7 +89,7 @@ function load(): Layout {
   const narrow = isNarrow();
   const base: Layout = {
     ...defaultArrangement(), theme: 'dark', tab: 'build', left: false, right: false, dock: false, narrow, max: false, preset: 'general',
-    dockTab: 'schedule', mapView: 'plan', full: null, settings: false, shortcuts: false, clearances: false, tools: true,
+    dockTab: 'schedule', mapView: 'plan', full: null, settings: false, shortcuts: false, clearances: false, dialog: null, tools: true,
   };
   try {
     const d = JSON.parse(localStorage.getItem(KEY) ?? '{}');

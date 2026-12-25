@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { VoltageId, VOLTAGES } from '../catalog/voltages';
+import { chosenWire } from '../core/criteria';
 import type { WireConstants } from '../core/lineDesign';
 import { GRAVITY, readSagDesign, RefBy, SagCase, SagDesign, sagTable } from '../core/sagTension';
 import { useStore } from '../core/store';
+import { differentNumbers, sameWire } from '../core/wires';
 import type { Profile } from '../network/profile';
 import { hasOwn, lineSections, usableConstants } from '../network/sections';
 import { Modal } from './Modal';
-import { sagDraft, CaseKey, readExpansion, readSag, SagDraft, whyImpossible, WireDraft, WireId, WireKey } from './sagDraft';
+import { sagDraft, CaseKey, readExpansion, readSag, SagDraft, takeCases, takeWire, typedNumbers, whyImpossible, WireDraft, WireId, WireKey } from './sagDraft';
 import './lineSettings.css';
 import './sagTension.css';
+import './wireLibrary.css';
 import { Icon } from './Icons';
 
 // Works the catenary constants out from wire data and one known tension. What is typed
@@ -108,7 +111,11 @@ export function SagTension({ v, profile, draft, onDraft, onUse, onBack }: {
     } catch { setIssue('Choose a valid STACIR conductor JSON array under 1 MB.'); }
   }
   const allSpans = useStore((s) => s.spans);
+  const design = useStore((s) => s.design);
   const box = useRef<HTMLDivElement>(null);
+  const [casesNote, setCasesNote] = useState('');
+  /** The wire last taken from the library, by id. */
+  const [taken, setTaken] = useState<Partial<Record<WireId, string>>>({});
   const [by, setBy] = useState<'line' | 'section'>('line');
   const [replace, setReplace] = useState(false);
   /** Fields left once: a mistake is not pointed out while it is still being typed. */
@@ -162,9 +169,35 @@ export function SagTension({ v, profile, draft, onDraft, onUse, onBack }: {
     const w = draft[id];
     const put = (p: Partial<WireDraft>) => onDraft({ ...draft, [id]: { ...w, ...p } });
     const expansion = readExpansion(w.expansion);
+    const inLibrary = design.library?.filter((q) => q.kind === id) ?? [];
+    const typed = typedNumbers(w);
+    const last = inLibrary.find((q) => q.id === taken[id]);
+    const chosen = chosenWire(design, v, id);
+    const other = chosen ? differentNumbers(typed, chosen).map((k) => WIRE_COLS.find((c) => c.key === k)!.label.replace(/ \(.*\)$/, '').toLowerCase()) : [];
     return (
       <fieldset className="ls-fields">
         <legend>{WIRE_NAME[id]}</legend>
+        <label className="st-take">
+          <span className="muted">Take from the wire library</span>
+          <select
+            value={last && last.name === w.name && sameWire(last, typed) ? last.id : ''} disabled={!inLibrary.length}
+            onChange={(e) => {
+              const from = inLibrary.find((q) => q.id === e.target.value);
+              if (!from) return;
+              setTaken({ ...taken, [id]: from.id });
+              onDraft({ ...draft, [id]: takeWire(w, from) });
+            }}
+          >
+            <option value="">{inLibrary.length ? 'Choose a wire' : `No ${id === 'gw' ? 'OPGW' : 'conductor'} in the library yet`}</option>
+            {inLibrary.map((q) => <option key={q.id} value={q.id}>{q.name}</option>)}
+          </select>
+        </label>
+        {(other.length > 0 || (w.core && last)) && (
+          <div className="st-note" role="status">
+            {other.length > 0 && <p className="ls-warn small">Not the data of {chosen!.name}, the wire chosen for {label} in the wire library. Different: {other.join(', ')}.</p>}
+            {w.core && last && <p className="ls-warn small">The wire library has no core data. Check that the core values below belong to this wire.</p>}
+          </div>
+        )}
         <label>
           <span className="muted">Name (optional)</span>
           <input className="st-text" maxLength={40} value={w.name} onChange={(e) => put({ name: e.target.value })} />
@@ -206,6 +239,7 @@ export function SagTension({ v, profile, draft, onDraft, onUse, onBack }: {
       </fieldset>
     );
   };
+  const fromCases = takeCases(draft.cases, design);
   const three = (c: WireConstants, gw: boolean) => (gw ? [c.gwC, c.hotGwC, c.coldGwC, c.windGwC] : [c.C, c.hotC, c.coldC, c.windC]).filter((n) => n != null);
 
   return (
@@ -237,6 +271,16 @@ export function SagTension({ v, profile, draft, onDraft, onUse, onBack }: {
         </label>
         {draft.withGw && wireFields('gw')}
         <h4>Conditions</h4>
+        <div className="ls-tension info-actions">
+          <button
+            type="button" disabled={!fromCases.filled}
+            onClick={() => {
+              onDraft({ ...draft, cases: fromCases.cases });
+              setCasesNote(fromCases.missing.length ? `Filled in. The weather cases have no ${fromCases.missing.join(', ')}: those fields are as they were.` : 'Filled in from the weather cases.');
+            }}
+          >Use the weather cases</button>
+          <span className="muted small" role="status">{fromCases.filled ? casesNote : 'The weather cases have no values yet. Enter them in Project, Design criteria.'}</span>
+        </div>
         <div className="ls-fields">{CASES.map(caseField)}</div>
         <h4>Results at the basic span</h4>
         <Results id="cond" d={read.alone.cond} />

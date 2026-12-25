@@ -1,4 +1,5 @@
 import { VOLTAGES } from '../../catalog/voltages';
+import { bundleOf, chosenWire } from '../../core/criteria';
 import { clearanceTarget, crossingName, gapNeed, LAND_USE_LABEL, LAND_USES, LineDesign, TowerType, useClearance, WireConstants } from '../../core/lineDesign';
 import { sagConstants, SagWire } from '../../core/sagTension';
 import { STANDARDS } from '../../catalog/clearances';
@@ -55,17 +56,23 @@ function sagDesigns(profile: Profile, design: LineDesign) {
   return volts.flatMap((v) => { const d = design.sag[v]; return d ? [{ v, d, by: volts.length > 1 ? `, ${VOLTAGES[v].label}` : '' }] : []; });
 }
 
-/** Wire data entered for the sag calculation. */
+/** The wires chosen from the library; without one, the wire data entered for the sag calculation. */
 export function conductorRows(profile: Profile, design: LineDesign): string[][] {
-  return sagDesigns(profile, design).flatMap(({ d, by }) => ([['Conductor', d.cond], ['OPGW', d.gw]] as const).flatMap(([name, w]) => (w ? [
-    [`${name}${by}`, w.name ?? '-'],
-    ['Area', `${w.area} mm²`],
-    ['Diameter', `${w.dia} mm`],
-    ['Weight', `${w.weight} kg/m`],
-    ['Modulus', `${w.modulus} kg/mm²`],
-    ['Expansion', `${w.expansion.toExponential()} per °C`],
-    ['Rated strength', `${w.strength} kg`],
-  ] : [])));
+  const volts = [...new Set(profile.spans.map((s) => s.voltage))];
+  return volts.flatMap((v) => ([['Conductor', 'cond'], ['OPGW', 'gw']] as const).flatMap(([name, kind]) => {
+    const chosen = chosenWire(design, v, kind);
+    const w = chosen ?? design.sag[v]?.[kind];
+    return w ? [
+      [`${name}${volts.length > 1 ? `, ${VOLTAGES[v].label}` : ''}`, w.name ?? '-'],
+      ...(chosen && kind === 'cond' ? [['Wires per phase', String(bundleOf(design, v))]] : []),
+      ['Area', `${w.area} mm²`],
+      ['Diameter', `${w.dia} mm`],
+      ['Weight', `${w.weight} kg/m`],
+      ['Modulus', `${w.modulus} kg/mm²`],
+      ['Expansion', `${w.expansion.toExponential()} per °C`],
+      ['Rated strength', `${w.strength} kg`],
+    ] : [];
+  }));
 }
 
 const tensionText = (w: SagWire) => (w.refBy === 'N' ? `${w.ref} N` : w.refBy === 'kg' ? `${w.ref} kg` : w.refBy === 'pct' ? `${w.ref}% of strength` : `H/w ${w.ref} m`);

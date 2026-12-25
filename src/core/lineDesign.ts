@@ -1,5 +1,6 @@
 import { CrossWire, GAP_FROM, GapFrom, StandardId, standardClearance, standardGap } from '../catalog/clearances';
 import { groundClearance, VOLTAGES, VoltageId } from '../catalog/voltages';
+import { Basis, CriterionId, LibraryWire, ProjectRecord, readCriteria, WeatherCase, WireChoice } from './criteria';
 import type { LL } from './geo';
 import { readSagDesign, SagDesign } from './sagTension';
 import { DEFAULT_SURVEY_GAP } from './surveyGround';
@@ -93,6 +94,14 @@ export interface LineDesign {
   crossMin: Record<string, number>;
   /** Rules for the line quantities; omitted = they are not worked out. */
   takeoff?: TakeoffRules;
+  /** Smallest distance from another line's centreline to a tower centre (m); 0 = that line's half right-of-way, omitted = the setting of this browser. */
+  rowGap?: number;
+  /** Where the values come from, and which are confirmed (core/criteria.ts). */
+  basis?: Partial<Record<CriterionId, Basis>>;
+  cases?: WeatherCase[];
+  record?: ProjectRecord;
+  library?: LibraryWire[];
+  wireOf?: Partial<Record<VoltageId, WireChoice>>;
 }
 
 /** Another line that ours passes under or over, at a surveyed height. */
@@ -171,7 +180,7 @@ export function readDesign(d: any): LineDesign {
   if (d?.crossMin && typeof d.crossMin === 'object') {
     for (const [k, v] of Object.entries(d.crossMin)) if (Number(k) > 0 && typeof v === 'number' && isFinite(v) && v >= 0 && v <= 50) out.crossMin[k] = v;
   }
-  return out;
+  return Object.assign(out, readCriteria(d));
 }
 
 export function readCrossings(d: any): Record<string, Crossing> {
@@ -221,6 +230,29 @@ export const hasCondition = (sp: Span, at: LoadCase, wire: 'cond' | 'gw' = 'cond
 };
 /** Whether hot or cold constants were entered for lines of this voltage. */
 export const conditionSet = (v: VoltageId, at: Condition) => at === 'everyday' || active.wires[v]?.[at === 'hot' ? 'hotC' : 'coldC'] != null;
+/**
+ * Whether a span has a true hot value. Without one the wires are still drawn at the everyday sag, but that says
+ * nothing about the clearance at maximum temperature. A span with constants of its own takes the line's hot value
+ * only where that gives more sag.
+ */
+export const hotKnown = (sp: Span, wire: 'cond' | 'gw' = 'cond', d: LineDesign = active): boolean => {
+  const w = d.wires[sp.voltage];
+  const [own, usual, line] = wire === 'gw' ? [sp.hotGwC, sp.gwC, w?.hotGwC] : [sp.hotC, sp.C, w?.hotC];
+  // a hot wire sags more, so its constant can not be the larger one: such a value is a mistake, not a hot check
+  const everyday = usual ?? everydayC(sp.voltage, wire, d);
+  if (own != null) return own <= everyday;
+  return line != null && line <= everyday;
+};
+/** What a line of this voltage is drawn with every day: its own value, else the usual one of the class. */
+const everydayC = (v: VoltageId, wire: 'cond' | 'gw', d: LineDesign) =>
+  (wire === 'gw' ? d.wires[v]?.gwC ?? VOLTAGES[v].catenaryC * 1.2 : d.wires[v]?.C ?? VOLTAGES[v].catenaryC);
+/** Whether a span has a true cold value. A cold wire is tighter, so one with more sag than everyday is a mistake. */
+export const coldKnown = (sp: Span, wire: 'cond' | 'gw' = 'cond', d: LineDesign = active): boolean => {
+  const w = d.wires[sp.voltage];
+  const [own, usual, line] = wire === 'gw' ? [sp.coldGwC, sp.gwC, w?.coldGwC] : [sp.coldC, sp.C, w?.coldC];
+  const cold = own ?? (usual == null ? line : undefined);
+  return cold != null && cold >= (usual ?? everydayC(sp.voltage, wire, d));
+};
 export const surveyGap = () => active.surveyGap;
 /** The height a design's standard asks for under this voltage, and whose value it is; null when the project keeps its own values. */
 export const byStandard = (d: LineDesign, v: VoltageId, use: LandUse | null) =>

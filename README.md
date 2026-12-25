@@ -80,6 +80,12 @@ src/
   network/profile.ts        plan and profile of a line: ground, wires, clearance, chainage
   network/crossings.ts      gaps to other lines, entered by hand or found within the project
   core/lineDesign.ts        line settings: hot / everyday / cold constants, clearances, tower types, crossing gaps
+  core/criteria.ts          design criteria: sources, confirmed or assumed, weather cases, project record, wires
+  core/wires.ts             the wire library: comparing, importing and exporting wires
+  core/templates.ts         project templates, without anything that belongs to one project
+  core/backup.ts            what a backup file holds, and what came back from it
+  network/checks.ts         the design checks: each one a record with its status, numbers and steps
+  network/surveyed.ts       which stretches of the ground are surveyed
   network/zones.ts          land use along the lines and the clearance to keep there
   network/loadSpans.ts      wind and weight spans, checked against the tower types
   core/sagTension.ts        catenary constants from wire data and one known tension (network/sections.ts: per section)
@@ -110,6 +116,8 @@ src/
   ui/Side.tsx               side panel frame: heading, hide button, draggable edge (width is remembered)
   ui/ViewTabs.tsx           view tabs: Plan view, 3D view, Plan and profile, Tower schedule, Checks
   map/views.ts              Plan and 3D cameras on the one map; keeps the tabs in step with the camera
+  ui/ProjectDialogs.tsx     windows of the Project tab: criteria, information, wires, templates, backup
+  ui/Checks.tsx             runs the checks and shows them; ui/mark.ts is the place one of them is about
   ui/Dock.tsx               Tower schedule, Plan and profile, Checks: below the map or as a full view
   ui/layout.ts              opening layout, light / dark theme and panel sizes (kept in this browser)
   ui/actions.ts             clear, backup / restore and exports
@@ -201,7 +209,7 @@ another line's ROW are listed as a warning under Lines in the left panel.
 
 **Clearance tables:** Project > Clearance tables shows the NGCP and PEC 2020 clearances and the
 right-of-way widths, with the document and page each one comes from. The
-checks use the clearance standard chosen in Line settings: the NGCP standard, the PEC minimum or
+checks use the clearance standard chosen in Design criteria: the NGCP standard, the PEC minimum or
 the values typed for the project. With a standard, the gap to a crossing line comes from the voltages of both lines.
 
 **Stringing (Stringing tab, C):** the stringing tools: String Conductors (C), Unstring (K) and Auto Route (DC / SC lattice, steel
@@ -262,10 +270,35 @@ with a title block, printed to PDF from the browser or downloaded as a DWG on PL
 layer names (without the satellite picture). Click the logo space in the title block to add
 the client's logo; the DWG holds both logos as filled shapes, so no picture file goes with it.
 
+**Checks:** every check says Pass, Warning, Fail or Not evaluated, with the actual and allowed
+values, the condition that governs, where the limit comes from and how it was worked out. "Go to"
+marks the exact place in the plan, the 3D view and the profile. A check that misses something it
+needs is Not evaluated and never passes: ground clearance needs a hot value, for example. A real
+shortfall fails whatever else is missing. Ground that is not surveyed gives a Warning, and so does
+a gap between two lines of the project that is too small only with one hot and the other cold.
+The drawn structure, the typed code and the type of the quantity rules are compared; nothing is
+changed. The checks are a design aid: an engineer has to review them.
+
+**Design criteria (Project tab):** the clearance standard or your own clearances, the gaps to
+crossing lines, trees and buildings, the distance to other lines, and the weather cases. Each group
+has a source, edition and clause, and counts as confirmed only while its values stay the same.
+Temperatures start empty, and ice is not included.
+
+**Wire library (Project tab):** conductors and OPGW with their data sheet and who checked them. The
+one chosen for a voltage is named in the schedule, labels, properties and sheets. It does not
+change the sag.
+
+**Project information and templates (Project tab):** one record of the project, which the title
+block reads, and templates that start a new project with the same criteria, wires, quantity rules,
+sheet details and columns. A template holds no structures, coordinates or confirmations, and is
+kept in this browser; export it to a file to move it.
+
+**Backup:** Save backup lists what the file holds and what it does not. After Restore, the totals
+in the file are compared with what came back.
+
 **Line settings:** the values from your sag-tension design, saved with the project:
-catenary constants of the conductor and OPGW, the ground clearance to keep, and the
-smallest gap allowed to crossing lines. Anything left out uses the standard value of the
-voltage class. Structure heights and surveyed ground elevations can be entered too; the
+catenary constants of the conductor and OPGW, clearances by land use and tower types. Without a hot
+constant the wires are drawn at everyday sag, and the hot clearance is not evaluated. Structure heights and surveyed ground elevations can be entered too; the
 ground between surveyed structures is adjusted to meet them.
 
 **Sag from tension:** enter the wire data and one known tension in Line settings, and the
@@ -276,7 +309,7 @@ before use in a final design.
 
 **Notes along the line:** mark trees, buildings, roads, rivers and a part that goes on
 underground. Things with a height show their gap to the lowest conductor, and Checks lists
-those closer than the smallest gap set in Line settings.
+those closer than the smallest gap set in Design criteria.
 
 **Line crossings:** enter another line that yours passes under or over, by its voltage,
 its place along the line and the height of its wire. The profile shows the gap to the

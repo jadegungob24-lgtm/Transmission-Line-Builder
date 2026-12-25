@@ -2,13 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Category, defSupports, STRUCTURE_DEFS, StructureDef } from '../catalog/structures';
 import { VOLTAGES, VoltageId } from '../catalog/voltages';
+import { conductorName } from '../core/criteria';
 import { CRS_LIST, CrsId } from '../core/crs';
 import { ROAD_CLASSES, ROAD_STYLE } from '../core/roads';
 import { useStore } from '../core/store';
 import { flyHome } from '../map/navigation';
 import { runtime } from '../map/runtime';
 import { setView } from '../map/views';
-import { backupJson, clearMap, restoreJson, runExport } from './actions';
+import { clearMap, openBackup, restoreJson, runExport } from './actions';
 import { WorkspaceTools } from './dock/Workspaces';
 import { StructureIcon, Icon } from './Icons';
 import { LabelsHost } from './Labels';
@@ -244,6 +245,7 @@ function DefMenu({ cat, label, icon }: { cat: Category; label: string; icon: str
 function Voltages() {
   const voltage = useStore((s) => s.voltage);
   const buildDefId = useStore((s) => s.buildDefId);
+  const design = useStore((s) => s.design);
   const def = buildDefId ? STRUCTURE_DEFS.find((d) => d.id === buildDefId) : null;
   return (
     <Group label="Voltage">
@@ -254,7 +256,7 @@ function Voltages() {
             <button
               key={v} className={`rvolt ${voltage === v ? 'on' : ''}`} style={{ ['--vc' as string]: VOLTAGES[v].color }}
               aria-pressed={voltage === v} disabled={!ok} onClick={() => useStore.getState().setVoltage(v)}
-              title={ok ? `${VOLTAGES[v].conductor} · ROW ±${VOLTAGES[v].rowHalfWidthM} m  ( [ and ] to change )` : `${def!.short} is not made for ${VOLTAGES[v].label}`}
+              title={ok ? `${conductorName(design, v)} · ROW ±${VOLTAGES[v].rowHalfWidthM} m  ( [ and ] to change )` : `${def!.short} is not made for ${VOLTAGES[v].label}`}
             >{VOLTAGES[v].label}</button>
           );
         })}
@@ -273,12 +275,18 @@ function ProjectTab() {
         <Tool icon={<Icon name="trash" />} label="Clear map" danger title="Remove every structure and line" onClick={clearMap} />
       </Group>
       <Group label="Backup file">
-        <Tool icon={<Icon name="save" />} label="Save backup" title="Download the whole project, with its drawings and ruler lines, as a .json file" onClick={backupJson} />
+        <Tool icon={<Icon name="save" />} label="Save backup" title="See what the backup holds and download the whole project as a .json file" onClick={openBackup} />
         <Tool icon={<Icon name="restore" />} label="Restore" title="Load a .json backup into this project" onClick={restoreJson} />
       </Group>
       <Group label="Import">
         <Tool icon={<Icon name="importFile" />} label="Import KMZ" title="Show a Google Earth .kmz / .kml drawing on the map" onClick={openKmlImport} />
         <Tool icon={<Icon name="survey" />} label="Survey (Excel/CSV)" title="Read a survey from an Excel or CSV file" onClick={openSurveyImport} />
+      </Group>
+      <Group label="Design basis">
+        <Tool icon={<Icon name="properties" />} label="Project info" title="Client, line, stage, survey and notes: the title block and reports read them" onClick={() => setLayout({ dialog: 'record' })} />
+        <Tool icon={<Icon name="check" />} label="Design criteria" title="Every value the checks use, where it comes from, and whether it is confirmed" onClick={() => setLayout({ dialog: 'criteria' })} />
+        <Tool icon={<Icon name="string" />} label="Wire library" title="Conductors and OPGW with their data sheet, and which one each voltage uses" onClick={() => setLayout({ dialog: 'wires' })} />
+        <Tool icon={<Icon name="copy" />} label="Templates" title="Save the design basis of this project and start others from it" onClick={() => setLayout({ dialog: 'templates' })} />
       </Group>
       <Group label="Reference">
         <Tool icon={<Icon name="clearanceTables" />} label="Clearance tables" title="NGCP and PEC clearances, right-of-way widths, and the documents they come from" onClick={() => setLayout({ clearances: true })} />
@@ -328,6 +336,7 @@ function StringingTab() {
   const autoConnect = useStore((s) => s.autoConnect);
   const autoOrient = useStore((s) => s.autoOrient);
   const set = useStore((s) => s.set);
+  const design = useStore((s) => s.design);
   const V = VOLTAGES[voltage];
   const btn = (t: (typeof STRINGING_TOOLS)[number], label: string) => {
     const on = isStringingActive(tool, buildDefId, t);
@@ -354,7 +363,7 @@ function StringingTab() {
       </Group>
       <Group label={`${V.label} conductor`}>
         <div className="rspec">
-          <span>{V.conductor}</span>
+          <span>{conductorName(design, voltage)}</span>
           <span>{V.groundWires} × OPGW / ground wire</span>
           <span>Ruling span about {Math.round(V.maxSpan * 0.82)} m · ROW {V.rowHalfWidthM * 2} m</span>
         </div>

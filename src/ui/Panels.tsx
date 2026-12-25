@@ -5,8 +5,10 @@ import { VOLTAGES } from '../catalog/voltages';
 import { layoutSpan } from '../conductors/spanWires';
 import { makeCatenary, wireLength } from '../conductors/catenary';
 import { bearingDeg } from '../core/geo';
+import { conductorName } from '../core/criteria';
 import { CrsId, enProblem, inputCrsOptions, placeEN, projectSt, gridLine } from '../core/crs';
-import { conditionSet, hasCondition, WireConstants } from '../core/lineDesign';
+import { conditionSet, hasCondition, hotKnown, WireConstants } from '../core/lineDesign';
+import './profile/coverage.css';
 import { autoTag, editDirty, MAX_NAME, nameProblem, structureTag, useHud, useStore } from '../core/store';
 import { hasElev, loadTerrain, pointsBetween, sampleTerrain } from '../core/terrain';
 import type { Span, Structure } from '../core/types';
@@ -173,10 +175,11 @@ function SpanInfo({ id }: { id: string }) {
     const w = lay.lowest;
     let clearance = Infinity;
     let minClear = 0;
+    let surveyed = false;
     if (w && hasElev(A) && hasElev(B)) {
       const s = useStore.getState();
       const p = computeProfile([A.id, B.id], { [A.id]: A, [B.id]: B }, { [sp.id]: sp }, (lng, lat) => sampleTerrain({ lng, lat }), new Map(), { zones: zonesOnSpans(s.structures, s.spans, zones) })?.spans[0];
-      if (p?.minClear && !p.incomplete) { clearance = p.minClear.clear; minClear = p.minClear.need; }
+      if (p?.minClear && !p.incomplete) { clearance = p.minClear.clear; minClear = p.minClear.need; surveyed = p.minClear.surveyed; }
     }
     const length = gridLine(A, B).length;
     const wl = w ? wireLength(makeCatenary(w.len, w.a.z, w.b.z, w.C)) : length;
@@ -193,7 +196,7 @@ function SpanInfo({ id }: { id: string }) {
       windC: hasCondition({ ...sp, windC: undefined }, 'wind') ? wind.C : undefined,
       windGwC: hasCondition({ ...sp, windGwC: undefined }, 'wind', 'gw') ? wind.gwC : undefined,
     };
-    return { lay, clearance, minClear, length, wl, hints, everyday: used(lay) };
+    return { lay, clearance, minClear, doubt: [!hotKnown(sp, 'cond', design) && 'at everyday sag, hot not evaluated', !surveyed && 'ground not surveyed'].filter(Boolean).join('; '), length, wl, hints, everyday: used(lay) };
   }, [sp, A, B, ground, zones, design, survey, terrainTick]);
   if (!sp || !A || !B || !data) return null;
   const V = VOLTAGES[sp.voltage];
@@ -210,8 +213,9 @@ function SpanInfo({ id }: { id: string }) {
       <Row k="From → to" v={`${DEF_BY_ID[A.defId].short} → ${DEF_BY_ID[B.defId].short}`} />
       {!isFinite(data.clearance) && <Row k="Ground clearance" v="Incomplete" />}
       {isFinite(data.clearance) && (
-        <Row calc title="Smallest gap between the lowest wire and the ground, at the most sag" k="Min. ground clearance" v={<span className={data.clearance < minClear ? 'bad' : 'ok'}>{data.clearance.toFixed(1)} m</span>} />
+        <Row calc title="Smallest gap between the lowest wire and the ground, at the most sag" k="Min. ground clearance" v={<span className={data.clearance < minClear ? 'bad' : data.doubt ? 'pp-warn' : 'ok'}>{data.clearance.toFixed(1)} m</span>} />
       )}
+      {isFinite(data.clearance) && data.doubt && <p className="pp-warn small">Clearance {data.doubt}.</p>}
       {isFinite(data.clearance) && data.clearance < minClear && <p className="bad small">Below the {minClear} m clearance target. Use taller structures or shorten the span.</p>}
       <PropSection id="length" title="Length and sag">
       <Row calc title="Horizontal distance between the structure centres" k="Span length" v={`${data.length.toFixed(2)} m`} />
@@ -227,7 +231,7 @@ function SpanInfo({ id }: { id: string }) {
       </PropSection>
       <PropSection id="wires" title="Conductors">
       <Row k="Circuits" v={`${data.lay.circuits} × 3-phase`} />
-      <Row k="Conductor" v={V.conductor} />
+      <Row k="Conductor" v={conductorName(design, sp.voltage)} title="The one chosen in the wire library, or else the usual one of its voltage class" />
       {data.hints.C != null && <SpanConstant key={`${sp.id}-C`} sp={sp} field="C" label="Conductor constant" hint={data.hints.C} />}
       {data.hints.gwC != null && <SpanConstant key={`${sp.id}-gwC`} sp={sp} field="gwC" label="OPGW constant" hint={data.hints.gwC} />}
       <HotColdConstants key={`${sp.id}-hc`} sp={sp} hints={data.hints} everyday={data.everyday} />
@@ -546,28 +550,32 @@ function SpanRows({ st }: { st: Structure }) {
 /**
  * Minimum distance (m) from another line's centerline to a tower centre. A tower
  * centre closer than this is blocked / warned. 0 = use that line's ROW half-width.
+ * A value of the project; until one is set, the one kept in this browser counts.
  */
 export function RowTriggerInput() {
-  const minM = useStore((s) => s.env.rowMinCenterM);
+  const minM = useStore((s) => s.design.rowGap ?? s.env.rowMinCenterM);
+  const own = useStore((s) => s.design.rowGap != null);
   const [txt, setTxt] = useState(String(minM));
   useEffect(() => setTxt(String(minM)), [minM]);
   const apply = () => {
     const v = txt.trim() === '' ? 0 : Number(txt);
-    if (!Number.isFinite(v) || v < 0) return setTxt(String(minM));
-    useStore.getState().setEnv({ rowMinCenterM: Math.round(v * 10) / 10 });
+    // only leaving the field must not make the browser's value the project's
+    if (!Number.isFinite(v) || v < 0 || v > 1000 || v === minM) return setTxt(String(minM));
+    const { design, setDesign } = useStore.getState();
+    setDesign({ ...design, rowGap: Math.round(v * 10) / 10 });
   };
   return (
     <div className="row-trigger-wrap">
       <label className="row-trigger" title="Minimum distance from another transmission line's centerline to a tower centre. A tower centre closer than this is blocked. 0 = use that line's ROW half-width (the centre may not enter its ROW).">
         <span>Min. distance to other centerline</span>
         <input
-          type="number" min={0} step={0.5} value={txt}
+          type="number" min={0} max={1000} step={0.5} value={txt}
           onChange={(e) => setTxt(e.target.value)} onBlur={apply}
           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
         />
         <span className="muted">m</span>
       </label>
-      <span className="muted small">{minM > 0 ? 'Measured centerline to tower centre.' : "0 = the other line's ROW half-width."}</span>
+      <span className="muted small">{minM > 0 ? 'Measured centerline to tower centre.' : "0 = the other line's ROW half-width."}{!own && ' Not set for this project: the value of this browser is used.'}</span>
     </div>
   );
 }
@@ -576,7 +584,7 @@ export function RowTriggerInput() {
 export function RowOverlapWarning() {
   const spans = useStore((s) => s.spans);
   const structures = useStore((s) => s.structures);
-  const minM = useStore((s) => s.env.rowMinCenterM);
+  const minM = useStore((s) => s.design.rowGap ?? s.env.rowMinCenterM);
   const hits = useMemo(() => findTowersInRow(spans, structures, minM), [spans, structures, minM]);
   if (!hits.length) return null;
   return (

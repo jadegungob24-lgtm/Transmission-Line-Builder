@@ -503,3 +503,13 @@ test('two thousand structures: the same lines, without looking through all spans
   const at = m.spansAt(P);
   for (const id of ['s0', 's7', 's499', 's500']) assert.deepEqual(at.get(id), m.neighbours(id, P));
 });
+
+test('a hot weight span says so when it is worked out at everyday sag', () => {
+  const doubt = (d) => {
+    const p = use(byId([st('a', 1, { lng: 121, lat: 15 }), st('b', 2, { lng: 121.003, lat: 15 }), st('c', 3, { lng: 121.006, lat: 15 })]), byId([sp('ab', 'a', 'b'), sp('bc', 'b', 'c')]), d);
+    return m.COL_BY_ID['w-hot-cond'].doubt(rowsOf(p).find((r) => r.id === 'b'));
+  };
+  assert.equal(doubt(design), undefined);
+  const { hotC: _h, ...rest } = design.wires.v230;
+  assert.match(doubt({ ...design, wires: { v230: rest } }), /everyday sag/);
+});

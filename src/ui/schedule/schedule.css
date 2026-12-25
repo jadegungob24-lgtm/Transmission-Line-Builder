@@ -89,3 +89,6 @@
 @container (max-width: 480px) {
   .sg-bar .crs-pick { flex: 1 1 100px; }
 }
+/* a number that is not of the condition in the heading: the star says so without colour */
+.sg-c.doubt { color: var(--warn-text); }
+.sg-c.doubt::after { content: ' *'; }

@@ -14,6 +14,8 @@ export interface Probe {
   label: string;
   clearance: string;
   below: boolean;
+  /** No hot value: what is said about the clearance is not a verdict. */
+  unsure?: boolean;
 }
 
 const EDGE = 14;
@@ -69,7 +71,7 @@ export function attachProfileProbe(map: MLMap, layer: SceneLayer): () => void {
     }
     title.textContent = probe.label;
     clear.textContent = off ? 'Off screen: click the profile to go there' : probe.clearance;
-    clear.className = off ? '' : probe.below ? 'bad' : 'ok';
+    clear.className = off ? '' : probe.below ? 'bad' : probe.unsure ? '' : 'ok';
     // beside the bead, on whichever side has room, and always inside the map
     const w = tag.offsetWidth;
     const h = tag.offsetHeight;

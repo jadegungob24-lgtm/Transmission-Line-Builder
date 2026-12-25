@@ -1,0 +1,9 @@
+/* plan and profile: where the ground comes from, missing hot values, and the place of a check */
+.pp-warn { color: var(--warn-text); }
+.pp-at .icon { width: 13px; height: 13px; margin-left: 3px; vertical-align: -2px; }
+.pp-at button.pp-nohot:not(.on) { color: var(--warn-text); }
+.pp-line { flex: none; display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+/* the warnings here have to be read, so a narrow panel wraps them instead of cutting them off */
+.pp-line .pp-stats { flex: 1; min-width: 0; height: auto; min-height: 18px; white-space: normal; }
+.pp-line .btn { padding: 0 8px; line-height: 16px; font-size: var(--fs-xs); }
+.pp-legend .lg-ground.model { border-top-style: dashed; }

@@ -54,7 +54,7 @@ export function attachTowerLabels(map: MLMap, layer: SceneLayer): () => void {
     const [kind, id] = splitKey(key);
     const st = s.structures[id];
     const sp = s.spans[id];
-    const from = kind === 's' ? [st, fields, line.get(id), s.crs, more] : [sp, spanFields, s.structures[sp.a], s.structures[sp.b], s.crs];
+    const from = kind === 's' ? [st, fields, line.get(id), s.crs, more] : [sp, spanFields, s.structures[sp.a], s.structures[sp.b], s.crs, s.design];
     let t = texts.get(key);
     if (!t || !same(t.from, from)) {
       const shown = kind === 's' && !more ? fields.slice(0, 1) : fields;

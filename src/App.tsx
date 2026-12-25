@@ -26,6 +26,7 @@ import { openCategory, Ribbon } from './ui/Ribbon';
 import { StatusBar, TitleBar } from './ui/Shell';
 import { Side } from './ui/Side';
 import { Clearances } from './ui/Clearances';
+import { ProjectDialogs } from './ui/ProjectDialogs';
 import { Shortcuts } from './ui/Shortcuts';
 import { Toast } from './ui/Toast';
 import { MenuHost, openMenu } from './ui/ContextMenu';
@@ -237,6 +238,7 @@ export default function App() {
       {settings && <Settings onClose={() => setLayout({ settings: false })} />}
       {shortcuts && <Shortcuts />}
       {clearances && <Clearances />}
+      <ProjectDialogs />
       <AccountDialogs />
       <OtherTab />
       {showWelcome && <Welcome onClose={() => set({ showWelcome: false })} />}

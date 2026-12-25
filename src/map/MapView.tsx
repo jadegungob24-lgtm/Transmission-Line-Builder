@@ -203,6 +203,7 @@ export function MapView() {
       pitch: 0,
       bearing: 0,
       attributionControl: { compact: true },
+      trackResize: false, // done below
       canvasContextAttributes: { antialias: true },
     });
     runtime.map = map;
@@ -236,6 +237,18 @@ export function MapView() {
     map.on('styledata', foldCredits);
 
     const detachViews = attachViews(map, layer);
+
+    // A new size is drawn before the browser paints it. (MapLibre's own way waits up to 50 ms, and shows
+    // an empty strip meanwhile.) Out of sight it is only noted; showing the map draws it.
+    let [mapW, mapH] = [el.current!.clientWidth, el.current!.clientHeight];
+    const sized = new ResizeObserver(([e]) => {
+      const { width, height } = e.contentRect;
+      if (!width || !height || (width === mapW && height === mapH)) return;
+      [mapW, mapH] = [width, height];
+      map.resize();
+      if (!e.target.closest('.covered')) map.redraw();
+    });
+    sized.observe(el.current!);
 
     let ctrl: Controller | undefined;
     let nav: Navigation | undefined;
@@ -328,6 +341,7 @@ export function MapView() {
     });
 
     return () => {
+      sized.disconnect();
       unsub();
       stopElevations();
       detachOverlays?.();

@@ -11,6 +11,7 @@ import { distanceM, LL, mercScale, mercX, mercY } from '../core/geo';
 import { useStore } from '../core/store';
 import type { Span, Structure } from '../core/types';
 import { Demolitions } from './demolition';
+import { groundReader } from './groundReader';
 import { SUN } from './environment';
 
 // Three.js scene rendered inside MapLibre's GL context as a custom layer.
@@ -594,7 +595,7 @@ export class SceneLayer implements CustomLayerInterface {
 
   /**
    * Rebuild the terrain-draped shadow catcher when the view has drifted away from it.
-   * This samples the terrain ~2,400 times (~200 ms), so it only runs once the camera
+   * This samples the terrain ~2,400 times (groundReader.ts), so it only runs once the camera
    * has settled; while moving, the previous catcher and shadow map are reused.
    * Returns true if it was rebuilt.
    */
@@ -608,6 +609,7 @@ export class SceneLayer implements CustomLayerInterface {
     const pos = g.attributes.position as THREE.BufferAttribute;
     const ctr = this.worldOf(c);
     const k = mercScale(c.lat) / this.s0;
+    const ground = groundReader(this.map);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const y = pos.getY(i);
@@ -615,7 +617,7 @@ export class SceneLayer implements CustomLayerInterface {
       const lng = c.lng + ((x * k * this.s0) * 360);
       const my = mercY(c.lat) - y * k * this.s0;
       const lat = (360 / Math.PI) * Math.atan(Math.exp(((180 - my * 360) * Math.PI) / 180)) - 90;
-      const e = this.map.queryTerrainElevation({ lng, lat }) ?? 0;
+      const e = ground(lng, lat);
       pos.setXYZ(i, ctr.x + x * k, ctr.y + y * k, e + 0.4);
     }
     g.computeVertexNormals();

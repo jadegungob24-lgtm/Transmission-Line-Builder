@@ -1,0 +1,12 @@
+/* Weights and figures. The font itself is set once, at the top of workspace.css */
+.sg, .statusbar, .row > span:last-child, .coord, .pp-svg, .pp-stats, .xt-count, .count, .probe-tag, .lab-row > output, .ls-scroll table, .q-results, input, .ins-val { font-variant-numeric: tabular-nums lining-nums; }
+.sg-c, .row > span:last-child, .coord, .ins-ctl .ins-val { font-weight: 500; }
+.sg-c.auto { font-weight: 400; }
+.sg-row.on .sg-n { font-weight: 600; }
+.side-head b, .modal h2, .modal h3, .info-head, .psec, .lsec-head, .lab-head b { font-weight: 600; }
+.info-head { font-size: var(--fs-m); line-height: 1.25; }
+.muted.small, .pf-note, .rspec, .rnote { font-weight: 400; }
+/* headings in windows: a plain title, not tracked capitals */
+.modal h4 { text-transform: none; letter-spacing: 0; font-size: var(--fs); font-weight: 600; color: var(--text); }
+.navw-col button b { letter-spacing: 0; }
+.tower-label { letter-spacing: 0.2px; }

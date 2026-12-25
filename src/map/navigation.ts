@@ -265,6 +265,9 @@ export function resetTilt(map: MLMap) {
   map.easeTo({ pitch: 0, duration: 600 });
 }
 
+/** Room round what is fitted: more at the top, where the view tabs lie over the map. */
+const FIT = { top: 78, right: 64, bottom: 64, left: 64 };
+
 /** Flying somewhere from the 3D view keeps its angle; from the plan view it arrives north-up. */
 export const viewAngle = (map: MLMap) => (map.getPitch() > 5 ? { bearing: map.getBearing(), pitch: map.getPitch() } : DEFAULT_VIEW);
 
@@ -282,13 +285,13 @@ export function flyHome(map: MLMap) {
     s = Math.min(s, p.lat); n = Math.max(n, p.lat);
   }
   const angle = viewAngle(map);
-  const cam = map.cameraForBounds([[w, s], [e, n]], { padding: 50, maxZoom: 15, bearing: angle.bearing });
+  const cam = map.cameraForBounds([[w, s], [e, n]], { padding: FIT, maxZoom: 15, bearing: angle.bearing });
   if (cam) map.flyTo({ ...cam, ...angle, duration: 1600, essential: true });
 }
 
 export function flyToBounds(map: MLMap, west: number, south: number, east: number, north: number) {
   const angle = viewAngle(map);
-  const cam = map.cameraForBounds([[west, south], [east, north]], { padding: 50, maxZoom: 16, bearing: angle.bearing });
+  const cam = map.cameraForBounds([[west, south], [east, north]], { padding: FIT, maxZoom: 16, bearing: angle.bearing });
   if (!cam) return;
   map.flyTo({ ...cam, ...angle, duration: 2600, essential: true });
 }

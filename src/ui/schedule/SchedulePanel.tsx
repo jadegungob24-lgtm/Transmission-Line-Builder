@@ -1,4 +1,5 @@
 import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { currentTree } from '../../core/explorerTree';
 import { keyOf } from '../../core/explorer';
 import { crsTitle } from '../../core/crs';
@@ -105,7 +106,7 @@ function Schedule() {
     if (!el) return;
     const see = () => { if (el.clientHeight) setPort({ top: el.scrollTop, h: el.clientHeight }); };
     see();
-    const ro = new ResizeObserver(see);
+    const ro = new ResizeObserver(() => flushSync(see)); // before it is painted: no rows missing at the foot
     ro.observe(el);
     return () => ro.disconnect();
   }, [some]);

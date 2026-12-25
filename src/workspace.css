@@ -1,41 +1,69 @@
 /* The workspace: colours for light and dark, and the ribbon / docked-panel layout.
    Labels drawn on the map itself keep their dark halo in both themes (styles.css). */
 
+/* Four levels, darkest or greyest first: s0 the backdrop, s1 the sheets (panels, tables, ribbon), s3 raised
+   controls, s4 what floats (menus, tips). s2 is the heading strip of a sheet, sunk a recess in it.
+   The light comes from above: hi is the bright top edge; e1 to e3 are the shadows, small to large;
+   edge is the outline of a control, edge2 the outline of a field (3:1). The parts are in src/theme. */
 :root {
   color-scheme: light;
-  /* Graphite, light */
-  --bg: #f6f6f5; --bg2: #ffffff; --field: #ffffff; --head: #e9e9e8;
-  --line: #c7c9ca; --hair: #e0e1e1; --dot: rgba(0, 0, 0, 0.35);
-  --text: #1e2021; --muted: #54585b; --off: #93979a;
-  --accent: #3d5469; --on-accent: #ffffff;
-  --wash: rgba(30, 32, 33, 0.08); --sel: #d5dde5;
-  --ok: #0b6b43; --bad: #ad2a1f; --bad-bg: #fbeae8;
-  --warn-bg: #fff3dc; --warn-line: #cf9a3c; --warn-text: #704500;
-  --shadow: 0 3px 12px rgba(20, 22, 24, 0.22);
-  --bar: #dedfdf; --bar2: #f6f6f5; --bar-line: #b9bcbe; --bar-text: #1e2021; --bar-muted: #4b4f52;
+  --s0: #c7d0d9; --s1: #ffffff; --s2: #edf1f5; --s3: #f7f9fb; --s4: #ffffff; --sunk: #e3e9ee;
+  --bg: #ffffff; --bg2: #f7f9fb; --field: #ffffff; --head: #edf1f5;
+  --line: #cbd4dc; --hair: #e2e8ed; --edge: #b4c0ca; --edge2: #788895; --dot: rgba(0, 0, 0, 0.35);
+  --text: #16212a; --muted: #465562; --off: #84929e;
+  --accent: #0a6798; --accent2: #085a87; --on-accent: #ffffff; --accent-soft: #e1eff8;
+  --wash: rgba(24, 52, 74, 0.075); --hover: #e3ebf1; --press: #cfdde8; --sel: #cce4f3;
+  --ok: #0a6843; --bad: #ad2a1f; --bad-bg: #fbeae8;
+  --warn-bg: #fff2d9; --warn-line: #b07a20; --warn-text: #6b4200;
+  --hi: rgba(255, 255, 255, 0.95);
+  --e1: 0 1px 1px rgba(28, 48, 64, 0.16);
+  --e2: 0 1px 1px rgba(28, 48, 64, 0.22), 0 4px 10px rgba(28, 48, 64, 0.2);
+  --e3: 0 2px 4px rgba(28, 48, 64, 0.18), 0 14px 34px rgba(28, 48, 64, 0.3);
+  --shadow: 0 2px 4px rgba(28, 48, 64, 0.18), 0 14px 34px rgba(28, 48, 64, 0.3);
+  --inset: inset 0 1px 2px rgba(28, 48, 64, 0.16);
+  --bar: #c7d0d9; --bar2: #f7f9fb; --bar-line: #9dabb7; --bar-text: #16212a; --bar-muted: #3d4c58;
   /* what is selected on the map: far from every official voltage colour (see map/selected.ts) */
   --glow: #f3a6fc; --glow-text: #fbd6ff;
   /* text sizes, corners and movement: use these, not numbers */
   --fs-xs: 11px; --fs-s: 12px; --fs: 13px; --fs-m: 14px; --fs-l: 18px;
-  --r-s: 2px; --r: 4px; --r-pill: 20px;
-  --t1: 120ms; --t2: 180ms; --t3: 220ms; --ease: cubic-bezier(0.2, 0, 0, 1);
+  --r-s: 3px; --r: 6px; --r-m: 9px; --r-l: 14px; --r-pill: 20px;
+  --t1: 100ms; --t2: 160ms; --t3: 200ms; --ease: cubic-bezier(0.3, 0, 0.1, 1);
   font-family: 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
   font-size: var(--fs); color: var(--text);
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  /* Graphite */
-  --bg: #26282a; --bg2: #313437; --field: #1c1e1f; --head: #202224;
-  --line: #474b4f; --hair: #35383b; --dot: rgba(255, 255, 255, 0.45);
-  --text: #ececea; --muted: #b3b6b8; --off: #787c80;
-  --accent: #c3d3e2; --on-accent: #1a2026;
-  --wash: rgba(236, 236, 234, 0.08); --sel: #46515c;
-  --ok: #74cf9c; --bad: #ff978b; --bad-bg: #452624;
-  --warn-bg: #413217; --warn-line: #967433; --warn-text: #fcd391;
-  --shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
-  --bar: #1c1e1f; --bar2: #313437; --bar-line: #4d5256; --bar-text: #ececea; --bar-muted: #b3b6b8;
+  --s0: #0f161b; --s1: #1e2831; --s2: #27333e; --s3: #314050; --s4: #3a4b5a; --sunk: #131b21;
+  --bg: #1e2831; --bg2: #314050; --field: #131b21; --head: #27333e;
+  --line: #394956; --hair: #2b3742; --edge: #4c5e6e; --edge2: #7a90a2; --dot: rgba(255, 255, 255, 0.45);
+  --text: #e9eff4; --muted: #b3c1cd; --off: #8494a2;
+  --accent: #5cbcee; --accent2: #8ad2f7; --on-accent: #04202f; --accent-soft: #1c394c;
+  --wash: rgba(196, 224, 245, 0.075); --hover: #2f3e4b; --press: #1a3646; --sel: #173b52;
+  --ok: #78d3a3; --bad: #ff9c90; --bad-bg: #45282a;
+  --warn-bg: #403219; --warn-line: #9c7936; --warn-text: #fcd391;
+  --hi: rgba(214, 236, 252, 0.1);
+  --e1: 0 1px 1px rgba(0, 0, 0, 0.4);
+  --e2: 0 1px 1px rgba(0, 0, 0, 0.5), 0 4px 12px rgba(0, 0, 0, 0.4);
+  --e3: 0 2px 4px rgba(0, 0, 0, 0.45), 0 16px 38px rgba(0, 0, 0, 0.6);
+  --shadow: 0 2px 4px rgba(0, 0, 0, 0.45), 0 16px 38px rgba(0, 0, 0, 0.6);
+  --inset: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+  --bar: #0f161b; --bar2: #27333e; --bar-line: #4c5e6e; --bar-text: #e9eff4; --bar-muted: #b3c1cd;
 }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* the smoked glass: dense enough for 4.5:1 text over any imagery. Solid when the browser or the person asks for it */
+:root {
+  --glass: color-mix(in srgb, var(--s4) 84%, transparent); --glass-thick: color-mix(in srgb, var(--s4) 94%, transparent);
+  --glass-edge: color-mix(in srgb, var(--s4) 96%, transparent); --glass-fx: blur(8px) saturate(1.35);
+  --glass-rim: inset 0 1px 0 var(--hi), inset 0 0 0 1px color-mix(in srgb, var(--hi) 34%, transparent), 0 0 0 1px color-mix(in srgb, var(--text) 30%, transparent);
+}
+:root[data-theme='dark'] {
+  --glass: color-mix(in srgb, var(--s4) 72%, transparent); --glass-thick: color-mix(in srgb, var(--s4) 91%, transparent);
+  --glass-edge: color-mix(in srgb, var(--text) 46%, transparent);
+  --glass-rim: inset 0 1px 0 var(--hi), inset 0 0 0 1px color-mix(in srgb, var(--hi) 34%, transparent);
+}
+@supports not (backdrop-filter: blur(1px)) { :root, :root[data-theme='dark'] { --glass: var(--s4); --glass-thick: var(--s4); --glass-fx: none; } }
+@media (prefers-reduced-transparency: reduce) { :root, :root[data-theme='dark'] { --glass: var(--s4); --glass-thick: var(--s4); --glass-fx: none; } }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .modal:focus { outline: none; }
 input, select, textarea { font-family: inherit; }
 /* MapLibre sets its own font on the map: tower names, scale, credits */
@@ -293,7 +321,7 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
   .stage { min-height: 90px; }
   .centre > .dock:not(.full):not(.shut) { flex-shrink: 1; min-height: 100px; }
 }
-.max .work > .left, .max .work > .right, .max .side-rail, .max .side-rails, .max .floats, .max .dock:not(.full) { display: none; }
+.max .side-rail, .max .side-rails, .max .floats { display: none; }
 .vtabs-max { flex: none; width: 30px; margin: 0 -4px 0 6px; padding: 0; background: none; border: 0; color: var(--muted); }
 .vtabs-max:hover, .vtabs-max[aria-pressed='true'] { color: var(--text); background: var(--wash); }
 .vtabs-max:focus-visible { outline-offset: -3px; }
@@ -472,7 +500,7 @@ button, .rcheck, .toggle, .proj-item, .xt-tools > * { transition: background-col
 .rtool:active:not(:disabled), .rvolt:active:not(:disabled), .btn:active:not(:disabled), .tb-btn:active:not(:disabled), .info-actions button:active:not(:disabled) { transform: translateY(1px); }
 .toggle i, .toggle i::after { transition-duration: var(--t1); }
 .vmark { transition: left var(--t2) var(--ease), width var(--t2) var(--ease); }
-.stage:not(.covered), .dock.full, .float { animation: appear var(--t3) var(--ease); }
+.float { animation: appear var(--t3) var(--ease); }
 .modal-bg { animation: appear var(--t2); }
 .modal { animation: rise var(--t2) var(--ease); }
 .xt-menu, .rmenu, .proj-menu, .pp-show { animation: pop var(--t1) var(--ease); transform-origin: 0 0; }
@@ -480,8 +508,25 @@ button, .rcheck, .toggle, .proj-item, .xt-tools > * { transition: background-col
 .toast { animation: rise var(--t3) var(--ease); }
 .left.coming { animation: from-left var(--t3) var(--ease); }
 .right.coming { animation: from-right var(--t3) var(--ease); }
-.left.going { animation: to-left var(--t2) var(--ease) forwards; pointer-events: none; }
-.right.going { animation: to-right var(--t2) var(--ease) forwards; pointer-events: none; }
+.left.going { animation: to-left var(--t3) var(--ease) forwards; }
+.right.going { animation: to-right var(--t3) var(--ease) forwards; }
+/* on its way out a panel has no room of its own any more: it slides over what takes its place (ui/dock/glide.ts) */
+.going { pointer-events: none; }
+.left.going, .right.going { position: absolute; top: 0; bottom: 0; }
+.left.going { left: 0; } .right.going { right: 0; }
+.bottom-dock.going { margin-top: calc(-1 * var(--gone, 0px)) !important; }
+.top-dock.going { margin-bottom: calc(-1 * var(--gone, 0px)) !important; }
+/* while the workspace changes shape the enlarged map shows past its own frame, under the panels */
+.work.gliding { overflow: clip; }
+.work.gliding .stage { overflow: visible; }
+.work.gliding > :is(.left, .right) { z-index: 9; }
+/* and the panels under and over it run on beneath the ones at the sides */
+.work.gliding .centre > .dock { isolation: isolate; }
+.work.gliding .centre > .dock::before { content: ''; position: absolute; inset: 0 -50vw; z-index: -1; background: var(--s1); }
+/* a view going out, or under another one (ui/viewLayers.ts) */
+.dock.full.out { pointer-events: none; }
+/* only said when there really is a wait, so a quick one does not flash */
+.waiting { animation: appear 140ms ease-out 160ms backwards; }
 @keyframes appear { from { opacity: 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes pop { from { opacity: 0; transform: scale(0.97); } }

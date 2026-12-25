@@ -1,0 +1,44 @@
+/* What lies over the map: compass, zoom buttons, scale, messages and tool windows */
+.stage { background: var(--s0); }
+
+/* compass: a ring of ticks every 15 degrees, long ones at the quarters; the red mark turns round it */
+.navw { gap: 0; }
+.compass {
+  position: relative; width: 64px; height: 64px; border: 1px solid var(--glass-edge); background: radial-gradient(closest-side, transparent 62%, color-mix(in srgb, var(--text) 9%, transparent) 63%), var(--glass);
+  box-shadow: var(--glass-rim), var(--e2); backdrop-filter: var(--glass-fx);
+}
+.compass::before, .compass::after { content: ''; position: absolute; border-radius: 50%; pointer-events: none; }
+.compass::before { inset: 3px; opacity: 0.7; background: repeating-conic-gradient(from -1.2deg, var(--text) 0 2.4deg, transparent 2.4deg 15deg); mask: radial-gradient(closest-side, transparent 85%, #000 86% 98%, transparent 99%); }
+.compass::after { inset: 3px; background: repeating-conic-gradient(from -1.8deg, var(--text) 0 3.6deg, transparent 3.6deg 90deg); mask: radial-gradient(closest-side, transparent 75%, #000 76% 98%, transparent 99%); }
+.compass svg { position: relative; z-index: 1; }
+.compass .needle-n { d: path('M32 2.5 L38 16 L32 13 L26 16 Z'); stroke: var(--s4); stroke-width: 1.5; paint-order: stroke; }
+.compass .n-label { font-size: 19px; font-weight: 650; }
+.compass:hover { border-color: var(--accent); }
+
+/* one strip hangs from the compass and follows its curve */
+.navw-col {
+  width: 42px; margin-top: -4px; padding: 11px 3px 4px; border: 1px solid var(--glass-edge); border-radius: 3px 3px 13px 13px; box-shadow: none;
+  background: radial-gradient(circle at 50% -29px, transparent 36px, var(--glass-edge) 36.4px 37.4px, transparent 37.8px), var(--glass);
+  backdrop-filter: var(--glass-fx); mask: radial-gradient(circle at 50% -28px, transparent 35.8px, #000 36.4px);
+}
+.navw-col button { height: 31px; border-radius: 8px; }
+.navw-col button:last-child { border-radius: 8px 8px 9px 9px; }
+.navw-col button:hover { background: var(--sel); }
+.navw-col button:active { background: var(--press); }
+.navw-col .sep { background: color-mix(in srgb, var(--text) 32%, transparent); margin: 3px 7px; }
+
+.draw-panel, .road-legend-map { background: var(--glass-thick); border: 1px solid var(--glass-edge); border-radius: 13px; box-shadow: var(--glass-rim), var(--e2); backdrop-filter: var(--glass-fx); }
+.orbit-hint, .hint { background: var(--glass); color: var(--text); border: 1px solid var(--glass-edge); border-radius: 10px; box-shadow: var(--glass-rim), var(--e2); backdrop-filter: var(--glass-fx); }
+.orbit-hint kbd { background: var(--s3); border-color: var(--edge2); color: var(--text); }
+.hint.bad { background: color-mix(in srgb, var(--bad-bg) 94%, transparent); border-color: var(--bad); color: var(--text); }
+.kmz-popup .maplibregl-popup-content { background: var(--glass-thick); border-color: var(--glass-edge); border-radius: 11px; box-shadow: var(--glass-rim), var(--e2); }
+
+/* the scale is a ruler: its line is exactly the length it names */
+.maplibregl-ctrl-scale {
+  height: 23px; padding: 1px 7px 0; border: 0; border-radius: 6px 6px 2px 2px; color: var(--text); font-size: var(--fs-xs); font-weight: 600; line-height: 16px; backdrop-filter: var(--glass-fx);
+  background: linear-gradient(var(--text), var(--text)) 0 100% / 100% 2px no-repeat, linear-gradient(var(--text), var(--text)) 0 100% / 2px 7px no-repeat, linear-gradient(var(--text), var(--text)) 50% 100% / 1px 5px no-repeat, linear-gradient(var(--text), var(--text)) 100% 100% / 2px 7px no-repeat, var(--glass);
+}
+.maplibregl-ctrl-attrib.maplibregl-compact { background: var(--glass-thick); color: var(--text); box-shadow: 0 0 0 1px var(--glass-edge); }
+.maplibregl-ctrl-attrib a { color: var(--text); }
+.maplibregl-ctrl-attrib-button { background-color: transparent !important; }
+[data-theme='dark'] .maplibregl-ctrl-attrib-button { filter: invert(1); }

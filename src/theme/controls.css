@@ -1,0 +1,69 @@
+/* Buttons, fields, choices, menus, windows, tips and messages */
+:root { scrollbar-color: var(--edge2) transparent; }
+.panel { border-color: var(--edge); border-radius: var(--r-m); }
+
+/* buttons: raised keys */
+.btn, .info-actions button, .seg button, .check button, .edit-bar button, .ins-ctl button, .vtabs-with, .proj-import, .draw-modes button {
+  background: var(--s3); border-color: var(--line); border-radius: var(--r); color: var(--text); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 28%, transparent), var(--e1);
+}
+.btn:hover:not(:disabled), .info-actions button:hover:not(:disabled), .seg button:hover:not(:disabled), .check button:hover, .edit-bar button:hover, .ins-ctl button:hover:not(:disabled), .proj-import:hover {
+  border-color: var(--edge2); background: color-mix(in srgb, var(--text) 7%, var(--s3));
+}
+.btn:active:not(:disabled), .info-actions button:active:not(:disabled), .check button:active { box-shadow: var(--inset); background: color-mix(in srgb, var(--text) 12%, var(--s3)); }
+.btn.on { background: var(--accent-soft); border-color: var(--accent); }
+.info-actions button.primary, .edit-bar button.primary, .btn.sheet-print-btn, .proj-new, .proj-create button {
+  background: var(--accent); border-color: var(--accent); color: var(--on-accent);
+}
+.info-actions button.primary:hover:not(:disabled), .edit-bar button.primary:hover, .proj-new:hover { background: color-mix(in srgb, var(--text) 16%, var(--accent)); border-color: var(--accent); }
+.info-actions button.danger { color: var(--bad); }
+.info-actions button.danger:hover:not(:disabled) { border-color: var(--bad); }
+
+/* one of several: a sunken track with one raised key */
+.seg:not(.draw-modes) { gap: 2px; padding: 2px; background: var(--sunk); border-radius: calc(var(--r) + 2px); box-shadow: inset 0 0 0 1px var(--line); width: fit-content; }
+.seg:not(.draw-modes) button { background: none; border-color: transparent; box-shadow: none; padding-block: 3px; border-radius: var(--r); }
+.seg:not(.draw-modes) button:hover:not(:disabled, .on) { background: var(--hover); border-color: transparent; }
+.seg button.on, .seg:not(.draw-modes) button.on, .imp-grid .seg button.on, .draw-modes button.on, .seg button.on:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+
+/* what can be typed in: sunken, with an edge that is seen */
+input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), select, textarea { border-radius: var(--r) !important; }
+.pf input, .pf select, .ls-body input, .quantities input, .imp-grid input, .imp-grid select, .coord-edit input, .coord-edit select, .crs-select, .lab-row select, .sg-find input, .xt-find input,
+.sd-edit input, .span-c input, .ls-towers select, .ls-line select, .pp-zoom select, .q-pick select, .type-select, .ws select, .ws-dlg input, .row-trigger input, .road-panel select, .road-name, .road-remarks, .sheet-dlg textarea, .xt-rename {
+  background: var(--field); border: 1px solid var(--edge2);
+}
+.pf input:hover, .pf select:hover, .lab-row select:hover, .crs-select:hover, .imp-grid input:hover, .imp-grid select:hover, .ls-body input:hover { border-color: var(--muted); }
+.pf input:focus, .pf select:focus, .ls-body input:focus, .quantities input:focus, .imp-grid input:focus, .imp-grid select:focus, .sg-find input:focus, .lab-row select:focus, .crs-select:focus, .sg-filters input:focus {
+  border-color: var(--accent); outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 0;
+}
+.toggle i { background: var(--off); box-shadow: var(--inset); }
+.toggle i::after { box-shadow: var(--e1); }
+[data-theme='dark'] .toggle input:checked + i::after { background: var(--on-accent); }
+kbd { background: var(--s3); border-color: var(--edge2); border-radius: var(--r-s); }
+
+/* menus and lists that open: thick glass */
+.xt-menu, .rmenu, .proj-menu, .search-drop, .pp-show, .sg-cols, .rtip {
+  background: var(--glass-thick); border: 1px solid var(--glass-edge); border-radius: 11px; box-shadow: var(--glass-rim), var(--e3); backdrop-filter: var(--glass-fx);
+}
+.xt-menu, .rmenu { padding: 5px; }
+.xt-menu button, .rmenu button { border-radius: 7px; }
+.xt-menu button:hover, .xt-menu button:focus-visible, .rmenu button:hover, .rmenu button:focus-visible, .search-item:hover, .search-item.on { background: var(--sel); }
+.xt-menu button:hover .icon, .xt-menu button:focus-visible .icon { color: var(--text); }
+.xt-menu button.danger:hover, .xt-menu button.danger:focus-visible { background: var(--bad-bg); }
+.xt-menu button.danger:hover .icon { color: var(--bad); }
+.xt-menu hr { border-top-color: var(--line); }
+
+.tip, .toast {
+  background: var(--glass-thick); color: var(--text); border: 1px solid var(--glass-edge); border-radius: var(--r-m); box-shadow: var(--glass-rim), var(--e2); backdrop-filter: var(--glass-fx);
+}
+.tip kbd { color: var(--text); border-color: var(--edge2); }
+.toast button { color: var(--accent); }
+.toast button:focus-visible { outline-color: var(--accent); }
+.toast.busy i { background: var(--press); }
+.toast.busy i::after { background: var(--accent); }
+
+/* dialogs hold engineering text: opaque and calm */
+.modal-bg { background: color-mix(in srgb, var(--text) 46%, transparent); }
+[data-theme='dark'] .modal-bg { background: color-mix(in srgb, var(--s0) 66%, transparent); }
+.modal { background: var(--s1); border-color: var(--glass-edge); border-radius: var(--r-l); box-shadow: var(--glass-rim), var(--e3); padding: 18px 20px; }
+.modal h4 { margin-top: 18px; }
+.x { border-radius: var(--r); color: var(--muted); }
+.x:hover { background: var(--hover); color: var(--text); }

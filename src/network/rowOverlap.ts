@@ -70,16 +70,21 @@ export interface TowerInRow {
 /** Existing structures whose centre is too close to another line's centerline. */
 export function findTowersInRow(spans: Record<string, Span>, structures: Record<string, Structure>, minM = 0, limit = 50): TowerInRow[] {
   const out: TowerInRow[] = [];
-  const list = Object.values(spans);
+  // the box round each span is worked out once: every structure is held against every span
+  const list = Object.values(spans).flatMap((sp) => {
+    const A = structures[sp.a];
+    const B = structures[sp.b];
+    if (!A || !B) return [];
+    const need = minCenterDist(sp.voltage, minM);
+    const pad = need / 100000 + 0.0005; // degrees, as in far()
+    return [{ sp, A, B, need, w: Math.min(A.lng, B.lng) - pad, e: Math.max(A.lng, B.lng) + pad, s: Math.min(A.lat, B.lat) - pad, n: Math.max(A.lat, B.lat) + pad }];
+  });
   for (const st of Object.values(structures)) {
     if (out.length >= limit) break;
-    for (const sp of list) {
+    const { lng, lat } = st;
+    for (const { sp, A, B, need, w, e, s, n } of list) {
+      if (lng < w || lng > e || lat < s || lat > n) continue;
       if (sp.a === st.id || sp.b === st.id) continue;
-      const A = structures[sp.a];
-      const B = structures[sp.b];
-      if (!A || !B) continue;
-      const need = minCenterDist(sp.voltage, minM);
-      if (far(st, A, B, need)) continue;
       const d = pointSegDist(st, A, B);
       if (d >= need) continue;
       out.push({

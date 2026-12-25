@@ -24,7 +24,7 @@ export interface Arrangement extends Tree {
   dockH: number;
   topH: number;
 }
-interface Layout extends Arrangement {
+export interface Layout extends Arrangement {
   theme: Theme;
   tab: RibbonTab;
   /** The Project Explorer is showing, wherever it is. */

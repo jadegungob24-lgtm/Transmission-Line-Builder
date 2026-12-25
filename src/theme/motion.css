@@ -1,0 +1,10 @@
+/* Movement: a quick press and a slightly slower release, only in answer to something the user did */
+.btn:active:not(:disabled), .rtool:active:not(:disabled), .rvolt:active:not(:disabled), .info-actions button:active:not(:disabled), .check button:active { transform: translateY(1px); transition-duration: 0ms; }
+.rtool-icon { transition: color var(--t2); }
+.rtool.on::after { animation: lamp var(--t2) var(--ease); }
+@keyframes lamp { from { opacity: 0; transform: scaleX(0.35); } }
+.rtab.on::after, .dock-tab.on::after { animation: lamp var(--t2) var(--ease); }
+.toggle i::before { transition: opacity var(--t1); }
+.toggle i::after { transition: left var(--t2) var(--ease), background-color var(--t1); }
+.xt-menu, .rmenu, .proj-menu, .pp-show { animation: drop var(--t1) var(--ease); }
+@keyframes drop { from { opacity: 0; transform: translateY(-4px); } }

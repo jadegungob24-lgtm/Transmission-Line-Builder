@@ -1,0 +1,23 @@
+/* Tower schedule, the other tables, and Checks */
+.dock-bar { padding-block: 5px; }
+.sg { border-top-color: var(--line); }
+.sg-head { background: var(--s2); border-bottom-color: var(--edge); }
+.sg-h { color: var(--muted); }
+.sg-h:hover { background: var(--hover); }
+.sg-filters .sg-c { background: var(--s2); }
+.sg-n { background: var(--s2); }
+.sg-c { border-right-color: var(--hair); }
+.sg-c.froz { border-right-color: var(--edge); }
+.sg-row:hover { background: color-mix(in srgb, var(--accent) 7%, var(--s1)); }
+.sg-row:hover .sg-n { background: var(--hover); }
+.sg-row.on, .sg-row.on .sg-c.calc { background: var(--sel); }
+.sg-row.on .sg-n { background: var(--sel); }
+.sg-row.on .sg-c.auto, .sg-row.on .sg-c em { color: var(--text); }
+.sg-row.on .sg-c { border-right-color: color-mix(in srgb, var(--accent) 25%, var(--sel)); }
+.sg-foot { border-top-color: var(--line); color: var(--muted); }
+.sg-key i, .prop-key i { border-color: var(--edge2); border-radius: 2px; }
+.sg-tip { background: var(--s4); box-shadow: var(--e3); }
+.schedule th, .ls-scroll th, .quantities tfoot th, .quantities tfoot td { background: var(--s2); }
+.schedule tbody tr:hover { background: color-mix(in srgb, var(--accent) 7%, var(--s1)); }
+.check { border-bottom-color: var(--hair); }
+.check-mark { border-radius: var(--r-m); }

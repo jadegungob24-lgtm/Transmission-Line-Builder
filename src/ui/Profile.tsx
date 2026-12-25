@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { VOLTAGES } from '../catalog/voltages';
 import { Condition, CONDITION_LABEL, hasCondition } from '../core/lineDesign';
 import { keyOf } from '../core/explorer';
@@ -15,6 +16,7 @@ import { chainage, computeProfile, lineRoute, pointOnLine, Profile } from '../ne
 import { zonesOnSpans } from '../network/zones';
 import { CrossingDialog } from './CrossingDialog';
 import { openMenu } from './ContextMenu';
+import { usePanelShown, useStoreWhile } from './dock/shown';
 import { showMap, useLayout } from './layout';
 import { useAim } from './locate';
 import { objectItems } from './objectMenu';
@@ -63,17 +65,18 @@ const ADD: { id: Adding; label: string; title: string }[] = [
 ];
 
 export function ProfilePanel() {
+  const shown = usePanelShown('profile');
   const sel = useStore((s) => s.profileOf);
-  const structures = useStore((s) => s.structures);
-  const spans = useStore((s) => s.spans);
+  const structures = useStoreWhile(shown, (s) => s.structures);
+  const spans = useStoreWhile(shown, (s) => s.spans);
   const selected = useStore((s) => s.selected);
   const pickedKeys = useStore((s) => selectedKeys(s).join('\n'));
   const pickedIds = useMemo(() => new Set(pickedKeys.split('\n').filter((k) => k[0] === 's' || k[0] === 'c').map((k) => k.slice(2))), [pickedKeys]);
-  const manual = useStore((s) => s.crossings);
-  const zones = useStore((s) => s.zones);
-  const allNotes = useStore((s) => s.notes);
-  const survey = useStore((s) => s.ground);
-  const design = useStore((s) => s.design);
+  const manual = useStoreWhile(shown, (s) => s.crossings);
+  const zones = useStoreWhile(shown, (s) => s.zones);
+  const allNotes = useStoreWhile(shown, (s) => s.notes);
+  const survey = useStoreWhile(shown, (s) => s.ground);
+  const design = useStoreWhile(shown, (s) => s.design);
   const crs = useStore((s) => s.crs);
   const view = useProfileView();
   const box = useRef<HTMLDivElement>(null);
@@ -102,9 +105,15 @@ export function ProfilePanel() {
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const fit = () => { if (el.clientWidth) setSize({ w: Math.max(320, el.clientWidth), h: el.clientHeight }); };
+    const fit = () => {
+      if (!el.clientWidth) return;
+      const [w, h] = [Math.max(320, el.clientWidth), el.clientHeight];
+      setSize((s) => (s.w === w && s.h === h ? s : { w, h }));
+    };
     fit();
-    const ro = new ResizeObserver(fit);
+    // before it is painted, so there is never a frame at the old size; and a second look, because the
+    // legend under a tall drawing takes some of its room
+    const ro = new ResizeObserver(() => { flushSync(fit); flushSync(fit); });
     ro.observe(el);
     return () => ro.disconnect();
   }, [drawing, !!route]);
@@ -120,6 +129,8 @@ export function ProfilePanel() {
     retryClearance();
   };
 
+  const wasShown = useRef(shown);
+  const lastSel = useRef(sel);
   // Bring the whole line into view once, and read the ground along it.
   useEffect(() => {
     const map = runtime.map;
@@ -130,11 +141,14 @@ export function ProfilePanel() {
     const b = map.getBounds();
     const inView = pts.every((p) => b.contains([p.lng, p.lat])) && map.getZoom() >= 11;
     void readGround();
-    // leave the camera alone while the map or this panel is out of sight
-    if (inView || useLayout.getState().full || !box.current?.offsetParent) return;
+    // leave the camera alone while the map or this panel is out of sight, and for what was changed meanwhile
+    const late = shown && !wasShown.current && sel === lastSel.current;
+    lastSel.current = sel;
+    if (inView || late || useLayout.getState().full || !box.current?.offsetParent) return;
     runtime.nav?.interrupt();
     map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 50, maxZoom: 16, duration: 900 });
   }, [routeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { wasShown.current = shown; }, [shown]);
 
   const compute = (at: Condition) => (route
     ? computeProfile(route, structures, spans, (lng, lat) => sampleTerrain({ lng, lat }), cache.current, { at, zones: zonesOnSpans(structures, spans, zones) })
@@ -435,7 +449,7 @@ export function ProfilePanel() {
         )}
         {hot.below > 0 && <span className="bad"> · {hot.below} span{hot.below > 1 ? 's' : ''} below clearance{judgedHot}</span>}
         {tight > 0 && <span className="bad"> · {tight} crossing{tight > 1 ? 's' : ''} too close{tightWhen}</span>}
-        {loading ? <span> · reading terrain…</span> : incomplete && <span className="bad"> · Clearance incomplete. Missing ground or wire data. Check elevations or refresh terrain.</span>}
+        {loading ? <span className="waiting" role="status"> · reading terrain…</span> : incomplete && <span className="bad"> · Clearance incomplete. Missing ground or wire data. Check elevations or refresh terrain.</span>}
       </p>
       {view.mode === 'sheets' ? <SheetsView profile={noted ?? hot} structures={structures} spans={spans} crossings={crossingsAt.hot} /> : (
         <>
@@ -452,7 +466,7 @@ export function ProfilePanel() {
               <button className="btn" onClick={() => { setAdding(null); setNoteAt({}); }}>Type the station</button>
             </p>
           )}
-          <div className="pp-scroll" ref={scroller} onScroll={(e) => setScroll(e.currentTarget.scrollLeft)} onWheel={(e) => { if (wide && !e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY; }}>
+          <div className="pp-scroll" style={wide || size.h < 150 ? undefined : { overflow: 'hidden' }} ref={scroller} onScroll={(e) => setScroll(e.currentTarget.scrollLeft)} onWheel={(e) => { if (wide && !e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY; }}>
             <div style={{ width: wide ? total : '100%', height: '100%' }}>
               <svg ref={svgRef} className={`pp-svg${adding ? ' adding' : ''}`} viewBox={`0 0 ${W} ${H}`} width={W} height={H} onPointerMove={(e) => setHoverX(placeAt(e)?.x ?? null)} onPointerLeave={() => setHoverX(null)} onClick={click} onDoubleClick={visit} onContextMenu={menu}>
                 {blocks && <StructureBlocks f={f} y={2} layout={blocks} />}

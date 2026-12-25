@@ -5,6 +5,7 @@ import { MenuButton, PanelTabs, tabMenu } from './Head';
 import { menuUnder } from './menu';
 import { Float, FLOAT_MIN, PANEL_NAME } from './model';
 import { Slot } from './Slot';
+import { useIsLayer } from '../viewLayers';
 
 // Panels floating over the drawing. The heading moves the window (or the arrow keys on it), and the
 // edges resize it. The style keeps a window inside the work area when the browser window is smaller.
@@ -12,14 +13,15 @@ import { Slot } from './Slot';
 const EDGES = [['w', -1, 0], ['e', 1, 0], ['s', 0, 1], ['sw', -1, 1], ['se', 1, 1]] as const;
 
 export function Floats() {
-  const { floats, full, narrow } = useLayout();
+  const { floats, narrow } = useLayout();
   if (narrow || !floats.length) return null;
-  return <div className="floats">{[...floats].sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true })).map((f) => <Window key={f.id} f={f} full={full} />)}</div>;
+  return <div className="floats">{[...floats].sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true })).map((f) => <Window key={f.id} f={f} />)}</div>;
 }
 
-function Window({ f, full }: { f: Float; full: string | null }) {
-  const tabs = f.tabs.filter((id) => id !== full);
-  const on = f.on && f.on !== full ? f.on : tabs[0];
+function Window({ f }: { f: Float }) {
+  const isLayer = useIsLayer();
+  const tabs = f.tabs.filter((id) => !isLayer(id));
+  const on = f.on && !isLayer(f.on) ? f.on : tabs[0];
   if (!on) return null;
   const name = PANEL_NAME[on];
   const size = (e: React.PointerEvent, dx: number, dy: number) => {

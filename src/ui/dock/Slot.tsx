@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { move, timeOf } from '../motion';
 import { PANEL_NAME, PanelId } from './model';
 
 // Each panel is drawn once, into an element of its own (Panels.tsx), and that element is what moves
@@ -45,6 +46,7 @@ export function Slot({ tabs, on, slim, tabbed }: { tabs: PanelId[]; on: PanelId 
       h.setAttribute('role', tabbed ? 'tabpanel' : 'group');
       h.setAttribute('aria-label', PANEL_NAME[id]);
       if (id === on && (moved || was)) scrollBack(h);
+      if (id === on && was && !moved && timeOf('--t1')) move(h, { opacity: 0 }, { opacity: 1 }, timeOf('--t1'));
     });
   }, [key, on, slim, tabbed]); // eslint-disable-line react-hooks/exhaustive-deps
   return <div ref={box} className="slot" />;

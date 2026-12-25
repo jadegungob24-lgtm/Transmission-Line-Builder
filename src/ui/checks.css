@@ -1,0 +1,55 @@
+/* The Checks panel: counts and filters, groups, and a row for each check. And the mark on the map. */
+.chk-bar { position: sticky; top: -4px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 -10px; padding: 8px 10px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: var(--fs-s); }
+.chk-counts { display: flex; flex-wrap: wrap; gap: 4px; }
+.chk-toggle { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; font-size: var(--fs-s); }
+.chk-toggle b { font-variant-numeric: tabular-nums; }
+.chk-toggle[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--accent); }
+.chk-toggle[aria-pressed='false'] { color: var(--muted); box-shadow: none; }
+.chk-bar label { display: flex; align-items: center; gap: 6px; color: var(--muted); min-width: 0; }
+.chk-bar select { font: inherit; max-width: 220px; min-width: 0; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: var(--r); padding: 3px 6px; }
+.chk-clean { margin: 10px 0; }
+
+.chk-group h4 { margin: 0; }
+.chk-group h4 button { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 0 5px; background: none; border: 0; color: var(--text); font: inherit; font-weight: 650; text-align: left; cursor: pointer; }
+.chk-group h4 .muted { font-weight: 400; font-size: var(--fs-s); }
+.chk-group ul { list-style: none; margin: 0; padding: 0; }
+.chk { display: grid; grid-template-columns: 116px minmax(0, 1fr) auto; gap: 4px 10px; align-items: start; padding: 7px 0; border-top: 1px solid var(--hair); }
+.chk-state { display: inline-flex; align-items: center; gap: 5px; justify-self: start; padding: 2px 7px; border-radius: var(--r); background: var(--wash); color: var(--muted); font-size: var(--fs-s); font-weight: 600; white-space: nowrap; }
+.chk-state.fail { background: var(--bad-bg); color: var(--bad); }
+.chk-state.warn { background: var(--warn-bg); color: var(--warn-text); box-shadow: inset 0 0 0 1px var(--warn-line); }
+.chk-state.pass { color: var(--ok); }
+.chk-toggle.fail .icon { color: var(--bad); }
+.chk-toggle.warn .icon { color: var(--warn-text); }
+.chk-toggle.pass .icon { color: var(--ok); }
+.chk-main { min-width: 0; overflow-wrap: anywhere; }
+.chk-what { font-weight: 600; }
+.chk-facts { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 4px 0 0; font-size: var(--fs-s); font-variant-numeric: tabular-nums; }
+.chk-facts > div { display: flex; gap: 5px; }
+.chk-facts dt { color: var(--muted); }
+.chk-facts dd { margin: 0; }
+.chk-how { display: inline-flex; align-items: center; gap: 3px; margin: 3px 0 0 -3px; padding: 1px 3px; background: none; border: 0; color: var(--accent); font: inherit; font-size: var(--fs-s); cursor: pointer; }
+.chk-how:hover { text-decoration: underline; }
+.chk-steps { margin: 4px 0 2px; padding-left: 22px; font-size: var(--fs-s); line-height: 1.5; font-variant-numeric: tabular-nums; }
+.chk-do { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+.chk-do .btn, .chk-more { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; font-size: var(--fs-s); white-space: nowrap; }
+.chk-more { margin: 6px 0; }
+.chk-inner { grid-column: 1 / -1; padding-left: 14px; border-left: 2px solid var(--line); }
+
+/* a narrow panel (at the side, in a window, or on a small screen) */
+.checks { container-type: inline-size; }
+@container (max-width: 620px) {
+  .chk { grid-template-columns: minmax(0, 1fr); }
+  .chk-do { justify-content: flex-start; }
+}
+
+/* the place a check is about, on the map: a ring with its label, and a button to take it away */
+.check-pin { pointer-events: none; z-index: 2; /* above the names of the structures */ }
+.check-ring { position: relative; width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; border: 3px solid #ffd23d; box-shadow: 0 0 0 2px #1b1200, 0 0 0 4px #fff; }
+.check-ring.bad { border-color: #ff5a4a; }
+.check-tag {
+  position: absolute; left: 22px; bottom: 12px; display: flex; align-items: center; gap: 6px; max-width: 260px; padding: 3px 4px 3px 8px; pointer-events: auto;
+  background: rgba(10, 16, 24, 0.92); color: #fff; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: var(--r); font-size: var(--fs-s); font-weight: 600; width: max-content; font-variant-numeric: tabular-nums;
+}
+.check-tag button { flex: none; width: 22px; height: 22px; padding: 0; background: none; border: 0; border-radius: var(--r-s); color: #fff; cursor: pointer; }
+.check-tag button:hover { background: rgba(255, 255, 255, 0.18); }
+.check-tag button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }

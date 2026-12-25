@@ -18,6 +18,7 @@ import { keepCameraOnGround } from './groundCamera';
 import { attachProfileProbe } from './profileProbe';
 import { attachViews } from './views';
 import { attachCrossingMarkers } from './crossingMarkers';
+import { attachCheckMarker } from './checkMarker';
 import { attachSpanLabels } from './spanLabels';
 import { attachTowerLabels } from './towerLabels';
 import { DrawTools } from './drawTools';
@@ -256,6 +257,7 @@ export function MapView() {
     let detachOverlays: (() => void) | undefined;
     let detachSpanLabels: (() => void) | undefined;
     let detachCrossings: (() => void) | undefined;
+    let detachCheck: (() => void) | undefined;
     let detachSelection: (() => void) | undefined;
     let detachTowerLabels: (() => void) | undefined;
     let detachProbe: (() => void) | undefined;
@@ -315,6 +317,7 @@ export function MapView() {
       detachOverlays = attachOverlays(map);
       detachSpanLabels = attachSpanLabels(map);
       detachCrossings = attachCrossingMarkers(map);
+      detachCheck = attachCheckMarker(map);
       detachSelection = attachSelection(map);
       detachTowerLabels = attachTowerLabels(map, layer);
       detachProbe = attachProfileProbe(map, layer);
@@ -347,6 +350,7 @@ export function MapView() {
       detachOverlays?.();
       detachSpanLabels?.();
       detachCrossings?.();
+      detachCheck?.();
       detachSelection?.();
       detachTowerLabels?.();
       detachProbe?.();

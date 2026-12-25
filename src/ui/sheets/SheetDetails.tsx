@@ -2,6 +2,7 @@ import { useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MAX_REVISIONS, Revision, SheetInfo } from '../../core/sheetInfo';
 import { useStore } from '../../core/store';
+import { setLayout } from '../layout';
 import { Modal } from '../Modal';
 import { LOGO_ERROR, LOGO_TYPES, smallLogo } from './logo';
 import { Icon } from '../Icons';
@@ -32,6 +33,12 @@ export function SheetDetails({ onClose }: { onClose: () => void }) {
     useStore.getState().setSheet({ ...d, revisions: d.revisions.filter((r) => r.rev.trim() || r.text.trim() || r.date.trim()) });
     onClose();
   };
+  /** The same title and client values are in the project information. */
+  const toInfo = () => {
+    if (d !== start && !confirm('Close without saving the sheet details?')) return;
+    onClose();
+    setLayout({ dialog: 'record' });
+  };
   const pick = async (f?: File) => {
     if (!f) return;
     try {
@@ -57,6 +64,7 @@ export function SheetDetails({ onClose }: { onClose: () => void }) {
     <Modal label="Sheet details" className="sheet-dlg" onClose={leave}>
       <h3>Sheet details</h3>
       <p className="muted small">Printed on every sheet and saved with the project. Anything left empty stays blank on the sheet.</p>
+      <p className="small">The client, titles, location and numbers are the same values as in the <button className="btn" onClick={toInfo}>Project information…</button></p>
 
       <h4>Title block</h4>
       <div className="imp-grid">

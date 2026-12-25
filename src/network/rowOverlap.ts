@@ -10,7 +10,7 @@ import type { Span, Structure } from '../core/types';
 // only the tower centre counts. The spans a structure is part of (its own line,
 // or lines meeting at it) never count against it.
 // The minimum distance is the "Min. distance to other centerline" setting
-// (env.rowMinCenterM); 0 means "use the other line's ROW half-width", i.e. the
+// (design.rowGap, else env.rowMinCenterM); 0 means "use the other line's ROW half-width", i.e. the
 // tower centre may not enter that line's ROW.
 
 export const rowHalf = (v: VoltageId) => VOLTAGES[v]?.rowHalfWidthM ?? 0;

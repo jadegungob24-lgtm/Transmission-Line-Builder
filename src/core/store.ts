@@ -226,7 +226,8 @@ interface State {
   clearAll: () => void;
   importSave: (json: string) => boolean;
   exportSave: () => string;
-  newProject: (name: string) => void;
+  /** `start` = what it begins with instead of the usual values, e.g. from a template. */
+  newProject: (name: string, start?: Partial<Pick<Saved, 'design' | 'sheet' | 'crs'>>) => void;
   openProject: (id: string) => void;
   renameProject: (id: string, name: string) => void;
   deleteProject: (id: string) => void;
@@ -955,12 +956,13 @@ export const useStore = create<State>()((set, get) => ({
 
   set: (p) => set(p),
 
-  newProject: (name) => {
+  newProject: (name, start) => {
     flushSave();
     const now = Date.now();
     const p: ProjectMeta = { id: newId('p'), name: name.trim() || 'Untitled project', created: now, updated: now };
-    writeJson(projectKey(p.id), { version: 1, ...EMPTY() });
-    switchTo(p.id, [p, ...storedList()], EMPTY());
+    const data: Saved = { ...EMPTY(), ...start };
+    writeJson(projectKey(p.id), { version: 1, ...data });
+    switchTo(p.id, [p, ...storedList()], data);
   },
 
   openProject: (id) => {

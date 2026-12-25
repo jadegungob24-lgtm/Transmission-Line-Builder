@@ -1,8 +1,10 @@
 import { DEF_BY_ID, modelOf, structureHeight } from '../catalog/structures';
 import { VOLTAGES } from '../catalog/voltages';
+import { conductorName } from '../core/criteria';
 import { CrsId, gridLine, projectSt } from '../core/crs';
 import type { SpanFacts, StructureFacts, StructureField } from '../core/labels';
-import { structureTag } from '../core/store';
+import type { LineDesign } from '../core/lineDesign';
+import { structureTag, useStore } from '../core/store';
 import { hasElev, surveyedElev } from '../core/terrain';
 import type { Span, Structure } from '../core/types';
 import { traceLines } from './lines';
@@ -50,7 +52,9 @@ export function structureFacts(st: Structure, crs: CrsId, fields: readonly Struc
     place: at && { e: at.easting, n: at.northing }, remarks: st.list?.remarks ?? null,
   };
 }
-export const spanFacts = (sp: Pick<Span, 'voltage'>, length: number): SpanFacts => ({ length, voltage: VOLTAGES[sp.voltage].label, conductor: VOLTAGES[sp.voltage].conductor });
+/** The conductor is the one of the open project, unless another design is given. */
+export const spanFacts = (sp: Pick<Span, 'voltage'>, length: number, design: Pick<LineDesign, 'library' | 'wireOf'> = useStore.getState().design): SpanFacts =>
+  ({ length, voltage: VOLTAGES[sp.voltage].label, conductor: conductorName(design, sp.voltage) });
 export const spanLength = (sp: Span, structures: Record<string, Structure>) => gridLine(structures[sp.a], structures[sp.b]).length;
 
 /** Whether the wires end at a structure (a square on the plan strip) or hang from it (a circle), as the profile has it. */

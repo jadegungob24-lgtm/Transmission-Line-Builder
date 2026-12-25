@@ -653,11 +653,12 @@ const RowView = memo(function RowView({ r, n, y, cols, widths, c0, c1, ac, on, s
         const bad = c.bad?.(r);
         const why = no[i];
         const kind = !c.edit || off ? 'calc' : auto ? 'auto' : 'type';
-        const tip = why || bad || (text === '' ? c.blank?.(r) ?? off : undefined);
+        const doubt = !bad && c.doubt?.(r);
+        const tip = why || bad || doubt || (text === '' ? c.blank?.(r) ?? off : undefined);
         return (
           <span
             key={c.id} id={`sg-${r.id}-${c.id}`} role="gridcell" aria-colindex={i + 2} aria-readonly={kind === 'calc'} aria-invalid={!!why || undefined} data-r={n} data-c={i} title={tip || (text.length * 7 > w[i] ? text : undefined)}
-            className={`sg-c ${kind}${c.num ? ' r' : ''}${i ? '' : ' froz'}${i >= c0 && i <= c1 ? ' in' : ''}${i === ac ? ' at' : ''}${bad ? ' bad' : ''}${why ? ' no' : ''}${span && c.id === 'ahead' ? ' span' : ''}`}
+            className={`sg-c ${kind}${c.num ? ' r' : ''}${i ? '' : ' froz'}${i >= c0 && i <= c1 ? ' in' : ''}${i === ac ? ' at' : ''}${bad ? ' bad' : doubt ? ' doubt' : ''}${why ? ' no' : ''}${span && c.id === 'ahead' ? ' span' : ''}`}
             style={{ width: w[i], left: i ? undefined : GUTTER }}
           >
             {edit?.col === c.id && commit && cancel ? <CellEdit c={c} r={r} start={edit} commit={commit} cancel={cancel} /> : text || (tip && !why ? <em>–</em> : '')}

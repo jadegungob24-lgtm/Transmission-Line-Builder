@@ -1,4 +1,6 @@
-import { validCore, InvarCore, CASE_FIELDS, RefBy, refTension, SagDesign, SagWire, WIRE_FIELDS } from '../core/sagTension';
+import { caseFor } from '../core/criteria';
+import type { LineDesign, LoadCase } from '../core/lineDesign';
+import { validCore, InvarCore, CASE_FIELDS, RefBy, refTension, SagDesign, SagWire, WIRE_FIELDS, WireData } from '../core/sagTension';
 import { readNum } from './readNum';
 
 // What is typed in the "sag from tension" window, and how it is read.
@@ -15,8 +17,11 @@ export interface SagDraft {
   cases: Record<CaseKey, string>;
 }
 
+/** The numbers of a wire as they are typed. */
+export const wireTexts = (w?: WireData) =>
+  Object.fromEntries(WIRE_FIELDS.map(({ key }) => [key, w ? (key === 'expansion' ? w[key].toExponential() : String(w[key])) : ''])) as Record<WireKey, string>;
 const wireDraft = (w?: SagWire): WireDraft => ({
-  ...(Object.fromEntries(WIRE_FIELDS.map(({ key }) => [key, w ? (key === 'expansion' ? w[key].toExponential() : String(w[key])) : ''])) as Record<WireKey, string>),
+  ...wireTexts(w),
   core: w?.core && { area: String(w.core.area), modulus: String(w.core.modulus), expansion: String(w.core.expansion), coreN: String(w.core.coreN) },
   name: w?.name ?? '', ref: String(w?.ref ?? ''), refBy: w?.refBy ?? 'kg',
 });
@@ -29,6 +34,31 @@ export const sagDraft = (d?: SagDesign): SagDraft => ({
 export function readExpansion(s: string): number | null | undefined {
   const n = readNum(s, 1e-6, 100);
   return n == null ? n : n >= 1 ? Number(`${n}e-6`) : n <= 1e-4 ? n : null;
+}
+
+/** The numbers of a wire that are filled in correctly so far. */
+export const typedNumbers = (w: WireDraft): Partial<WireData> => Object.fromEntries(WIRE_FIELDS.flatMap(({ key, min, max }) => {
+  const n = key === 'expansion' ? readExpansion(w[key]) : readNum(w[key], min, max);
+  return n == null ? [] : [[key, n]];
+}));
+
+/** The draft with the data of another wire. The known tension, and core data if any, stay as typed. */
+export const takeWire = (w: WireDraft, from: WireData): WireDraft => ({ ...w, ...wireTexts(from), name: from.name ?? '' });
+
+const FROM_CASES: { key: CaseKey; use: LoadCase; of: 'temp' | 'wind'; label: string }[] = [
+  { key: 'hotT', use: 'hot', of: 'temp', label: 'hot temperature' }, { key: 'everydayT', use: 'everyday', of: 'temp', label: 'everyday temperature' },
+  { key: 'coldT', use: 'cold', of: 'temp', label: 'cold temperature' }, { key: 'windT', use: 'wind', of: 'temp', label: 'wind temperature' },
+  { key: 'wind', use: 'wind', of: 'wind', label: 'wind pressure' },
+];
+/** The conditions filled in from the project's weather cases. What the cases do not have stays as typed, and is named in `missing`. */
+export function takeCases(cases: SagDraft['cases'], design: Pick<LineDesign, 'cases'>): { cases: SagDraft['cases']; filled: number; missing: string[] } {
+  const next = { ...cases };
+  const missing: string[] = [];
+  for (const { key, use, of, label } of FROM_CASES) {
+    const n = caseFor(design, use)?.[of];
+    if (n == null) missing.push(label); else next[key] = String(n);
+  }
+  return { cases: next, filled: FROM_CASES.length - missing.length, missing };
 }
 
 const REF_RANGE: Record<RefBy, [number, number]> = { N: [0.1, 200000], kg: [0.1, 200000], pct: [0.1, 100], C: [0.1, 200000] };

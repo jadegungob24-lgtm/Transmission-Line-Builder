@@ -11,6 +11,7 @@ import { SELECTED, SELECTED_EDGE } from '../../map/selected';
 import type { CrossPoint } from '../../network/crossings';
 import type { LineNote, LineNotes, PlacedNote } from '../../network/lineNotes';
 import { chainage, Profile, ProfileSpan } from '../../network/profile';
+import { groundRuns, pctText, SurveyCoverage } from '../../network/surveyed';
 import { Glow, IconMark, LabelText, Movable, ProfileLabels, Ring } from './labels';
 import { noteRects, NoteMarks, topsOf } from './notes';
 
@@ -159,9 +160,13 @@ export interface DrawOpts {
   onCrossing?: (c: PlacedCrossing) => void;
   /** The label settings, on screen. Printed sheets leave this out and keep their own look. */
   labels?: ProfileLabels;
+  /** Writes how much of each span is surveyed below its ground, where there is room. */
+  coverage?: SurveyCoverage;
 }
 
 export type Rect = [left: number, top: number, right: number, bottom: number];
+/** Dashes of ground read from the terrain model, for text height `u`. */
+export const modelDash = (u: number) => `${(u * 0.7).toFixed(2)} ${(u * 0.4).toFixed(2)}`;
 const path = (pts: [number, number][]) => pts.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ');
 
 /** The samples of a span in stretches that keep the same clearance. */
@@ -291,7 +296,12 @@ export function ProfileLayers({ f, p, o }: { f: Frame; p: Profile; o: DrawOpts }
         {f.pal.fill !== 'none' && ground.length > 0 && (
           <path fill={f.pal.fill} d={`M${ground[0][0]},${f.bottom} L${path(ground)} L${ground[ground.length - 1][0]},${f.bottom} Z`} />
         )}
-        <polyline data-layer={CAD.ground} stroke={f.pal.ground} strokeWidth={w * 1.6} points={path(ground)} />
+        {groundRuns(spans).map((r) => (
+          <polyline
+            key={r.x0} data-layer={CAD.ground} stroke={f.pal.ground} strokeWidth={w * 1.6} strokeDasharray={r.surveyed ? undefined : modelDash(f.u)}
+            points={path(r.pts.map((q) => [sx(q.x), sy(q.ground)]))}
+          />
+        ))}
         {spans.map((s) => {
           const j = judged.get(s.id) ?? s;
           const low = j.minClear && j.minClear.clear < j.minClear.need;
@@ -386,6 +396,29 @@ export function ProfileLayers({ f, p, o }: { f: Frame; p: Profile; o: DrawOpts }
       })}
       {/* last, so the labels above keep their usual places */}
       {o.notes && <NoteMarks f={f} p={p} notes={o.notes} min={o.objectGap} at={o.at} foot={o.foot ?? 0} clip={clip} free={clearOf} onNote={o.onNote} />}
+      {!!o.coverage?.surveyed && <SpanCoverage f={f} spans={spans} coverage={o.coverage} free={clearOf} />}
+    </g>
+  );
+}
+
+/** The surveyed share of each span, under its ground. A part of its own, so it only takes room the other labels leave. */
+function SpanCoverage({ f, spans, coverage, free }: { f: Frame; spans: ProfileSpan[]; coverage: SurveyCoverage; free: (r: Rect) => boolean }) {
+  const sx = sxOf(f);
+  const sy = syOf(f);
+  const u = f.u * 0.9;
+  return (
+    <g data-layer={CAD.ground} fontSize={u} fill={f.pal.muted} textAnchor="middle">
+      {spans.map((s) => {
+        const t = `${pctText(coverage.spans.get(s.id) ?? { pct: 0 })} surveyed`;
+        const [a, b] = [Math.max(f.left, sx(s.x0)), Math.min(f.right, sx(s.x0 + s.length))];
+        const w = textW(t, u);
+        if (b - a < w * 1.3) return null;
+        const x = (a + b) / 2;
+        // below the lowest ground over the width of the text
+        const over = s.pts.filter((q) => Math.abs(sx(q.x) - x) <= w / 2 + f.u);
+        const y = Math.max(...(over.length ? over : s.pts).map((q) => sy(q.ground))) + f.u * 1.3;
+        return y < f.bottom - f.u * 0.3 && free([x - w / 2, y - u, x + w / 2, y + u * 0.2]) ? <text key={s.id} x={x} y={y}>{t}</text> : null;
+      })}
     </g>
   );
 }

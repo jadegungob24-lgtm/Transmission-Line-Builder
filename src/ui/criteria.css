@@ -1,0 +1,28 @@
+/* Design criteria window; the rest of its look is in lineSettings.css. */
+.criteria .ls-body p { max-width: 90ch; }
+.cr-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 20px; margin: 10px 0; }
+.cr-top .ls-line { margin: 0; }
+.criteria .ls-body .cr-name { width: 190px; text-align: left; }
+.cr-group { padding: 12px 0; border-top: 1px solid var(--line); }
+.cr-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-bottom: 6px; }
+.criteria .cr-head h4 { margin: 0; }
+/* the words and the icon tell the state; the colour only helps */
+.cr-state { padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--r); font-size: var(--fs-s); }
+.cr-state.confirmed { color: var(--ok); border-color: currentColor; }
+.cr-state.changed { color: var(--warn-text); background: var(--warn-bg); border-color: var(--warn-line); }
+.cr-state.assumed { color: var(--muted); border-style: dashed; }
+.cr-basis { display: grid; grid-template-columns: 2fr 1fr 1fr 1.3fr; gap: 6px 12px; font-size: var(--fs-s); }
+.cr-basis label { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.criteria .cr-basis input { width: 100%; text-align: left; }
+.cr-basis input:read-only { background: var(--bg2); }
+.cr-actions { align-items: center; margin-top: 8px; }
+.cr-actions button:disabled { opacity: 0.45; cursor: default; }
+.criteria .ls-scroll input { width: 96px; }
+.criteria .ls-scroll input.wide { width: 170px; }
+.criteria .ls-scroll select { font: inherit; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: var(--r); padding: 3px 6px; }
+.criteria .ls-scroll select[aria-invalid='true'] { border-color: var(--bad); background: var(--bad-bg); }
+.cr-tools .proj-icon:disabled { opacity: 0.35; cursor: default; }
+
+@media (max-width: 760px) {
+  .cr-basis { grid-template-columns: 1fr 1fr; }
+}

@@ -1,4 +1,7 @@
 import writeXlsxFile from 'write-excel-file/browser';
+import { create } from 'zustand';
+import { compareBackup, contentsOf, Report, Totals, totalsOf } from '../core/backup';
+import { gridLine } from '../core/crs';
 import { fillElevations, missingElevations } from '../core/elevations';
 import { useHud, useStore } from '../core/store';
 import { buildStructureListSheets, LIST_PRINT, SheetNos } from '../core/structureList';
@@ -6,6 +9,7 @@ import { readRulers, useDraw } from '../map/drawTools';
 import { lineTakeoff } from '../network/lineTakeoff';
 import { computeProfile } from '../network/profile';
 import { withBusy } from './busy';
+import { setLayout } from './layout';
 import { exportDwg, exportKmz, exportScheduleXlsx } from './Schedule';
 import { planSheets } from './sheets/plan';
 
@@ -23,8 +27,22 @@ export function clearMap() {
   if (confirm('Remove every structure and line?')) useStore.getState().clearAll();
 }
 
-/** The whole project as one file: the network, its drawings and its ruler lines. */
-export const backupText = () => JSON.stringify({ ...JSON.parse(useStore.getState().exportSave()), rulers: useDraw.getState().rulers });
+const spanLength = (a: Parameters<typeof gridLine>[0], b: Parameters<typeof gridLine>[1]) => gridLine(a, b).length;
+/** What a backup made now holds, in numbers. */
+export const backupTotals = (): Totals => totalsOf({ ...useStore.getState(), rulers: useDraw.getState().rulers }, spanLength);
+
+/** The whole project as one file: the network, its drawings and its ruler lines, and a count of them. */
+export function backupText() {
+  const d = { ...JSON.parse(useStore.getState().exportSave()), rulers: useDraw.getState().rulers };
+  return JSON.stringify({ contents: contentsOf(d, new Date(), spanLength), ...d });
+}
+
+/** What came back from the last restored file, for the Backup window; null = the window is about saving one. */
+export const useRestored = create<{ report: Report | null }>()(() => ({ report: null }));
+export function openBackup() {
+  useRestored.setState({ report: null });
+  setLayout({ dialog: 'backup' });
+}
 
 const some = (n: number, one: string) => (n ? [`${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`] : []);
 
@@ -42,18 +60,24 @@ export function loadBackup(text: string, name: string) {
   if (here.length && !confirm(`Replace what is in this project (${here.join(', ')}) with "${name}"?${lines && rulers.length ? '\n\nUndo brings back the rest, but not the ruler lines.' : ''}`)) return;
   if (!s.importSave(text)) return say(`${name} is not a valid backup file`, false);
   if (lines) useDraw.setState({ rulers: readRulers(file.rulers), rulerSel: [] });
-  say(drawings ? `Loaded ${name}` : `Loaded ${name}. It is an older backup, without drawings or ruler lines.`);
+  // counted from what the app has now, not from the file
+  useRestored.setState({ report: compareBackup(file, { ...useStore.getState(), rulers: useDraw.getState().rulers }, name, spanLength) });
+  setLayout({ settings: false, dialog: 'backup' });
+}
+
+/** Download a text as a .json file. */
+export function downloadJson(text: string, name: string) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.download = `${name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'network'}.json`;
+  a.click();
+  const url = a.href;
+  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 export function backupJson() {
   const s = useStore.getState();
-  const name = (s.projects.find((p) => p.id === s.projectId)?.name ?? 'network').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'network';
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([backupText()], { type: 'application/json' }));
-  a.download = `${name}.json`;
-  a.click();
-  const url = a.href;
-  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  downloadJson(backupText(), s.projects.find((p) => p.id === s.projectId)?.name ?? 'network');
 }
 
 export function restoreJson() {

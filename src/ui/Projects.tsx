@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { addProjects, deleteProject, openOnline, useCloud } from '../core/cloud';
 import { useStore } from '../core/store';
+import { loadTemplates, startFrom, Template } from '../core/templates';
 import { flyHome } from '../map/navigation';
 import { runtime } from '../map/runtime';
 import { openKmlImport } from './ImportDialog';
 import { Icon } from './Icons';
+import { putColumns } from './projectData';
+import './projectDialogs.css';
 
 // Project switcher in the top bar: each project is its own network (and its own
 // tower schedule), saved separately in this browser.
@@ -19,6 +22,10 @@ export function ProjectMenu() {
   const current = projects.find((p) => p.id === projectId);
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState<string | null>(null);
+  /** Templates to start a new project from, and the chosen one ('' = an empty project). */
+  const [templates, setTemplates] = useState<Template[]>([]);
+  const [from, setFrom] = useState('');
+  const template = templates.find((t) => t.id === from);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const box = useRef<HTMLDivElement>(null);
 
@@ -44,9 +51,15 @@ export function ProjectMenu() {
   };
   const goHome = () => window.setTimeout(() => runtime.map && flyHome(runtime.map), 50);
 
+  const startNew = () => {
+    setTemplates(loadTemplates().list);
+    setFrom('');
+    setCreating('');
+  };
   const create = () => {
     if (creating == null) return;
-    useStore.getState().newProject(creating || `Project ${projects.length + 1}`);
+    useStore.getState().newProject(creating || `Project ${projects.length + 1}`, template && startFrom(template));
+    if (template?.columns) putColumns(template.columns);
     addProjects([useStore.getState().projectId]);
     close();
   };
@@ -75,8 +88,9 @@ export function ProjectMenu() {
       {open && (
         <div className="proj-menu panel">
           {creating == null ? (
-            <button className="primary proj-new" onClick={() => setCreating('')}>New project</button>
+            <button className="primary proj-new" onClick={startNew}>New project</button>
           ) : (
+            <>
             <div className="proj-create">
               <input
                 autoFocus placeholder={`Project ${projects.length + 1}`} value={creating}
@@ -85,6 +99,14 @@ export function ProjectMenu() {
               />
               <button className="primary" onClick={create}>Create</button>
             </div>
+            <label className="proj-from">Start from
+              <select value={from} onChange={(e) => setFrom(e.target.value)}>
+                <option value="">Empty project</option>
+                {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </label>
+            {template && <p className="muted small">Its values start as assumed.{template.columns ? ' It also sets the columns of the tower schedule, in this browser and for every project.' : ''}</p>}
+            </>
           )}
           <button className="proj-import" onClick={() => { close(); openKmlImport(); }}>Import Google Earth file (.kmz / .kml)</button>
           <p className="muted small">A new project starts with an empty map. Your current project is saved automatically.</p>

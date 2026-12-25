@@ -1,7 +1,8 @@
 import { DEF_BY_ID, defSupports, insulatorRange, STRUCTURE_DEFS, structureHeight } from '../../catalog/structures';
 import { VOLTAGES } from '../../catalog/voltages';
+import { conductorName } from '../../core/criteria';
 import { CrsId, gridLine, projectSt } from '../../core/crs';
-import type { LineDesign } from '../../core/lineDesign';
+import { hotKnown, type LineDesign } from '../../core/lineDesign';
 import { roadId, roadsByStructure } from '../../core/roads';
 import { MAX_NAME, structureTag } from '../../core/store';
 import { detailsDraft, listPatch, MAX_HW, readDetails, readInsulator, setHw, typePatch } from '../../core/structureEdits';
@@ -64,6 +65,8 @@ export interface Col {
   text?: (r: Row) => string;
   /** Why it is shown in red. */
   bad?: (r: Row) => string | null | undefined;
+  /** Why the number does not stand for what the heading says. */
+  doubt?: (r: Row) => string | undefined;
   /** Why it is empty. */
   blank?: (r: Row) => string | undefined;
   edit?: {
@@ -131,6 +134,7 @@ const weight = (when: WeightCase, wire: 'cond' | 'gw', label: string, title: str
       if (negativeSpan(v(r))) return 'Below zero: the wires pull upwards here';
       return overWeight(v(r), when, wire, type, r.all.design.weightAt) ? `Over the ${wire === 'gw' ? type?.weightGw : type?.weight} m limit of ${type?.code}` : null;
     },
+    doubt: (r) => (when === 'hot' && v(r) != null && near(r).some((s) => !hotKnown(s.span, wire, r.all.design)) ? 'At everyday sag: a span beside it has no usable hot value' : undefined),
     blank: (r) => needsGround(r) ?? (v(r) == null ? 'No wire constants are entered for this condition' : undefined),
   };
 };
@@ -256,7 +260,7 @@ export const COLS: Col[] = [
   { id: 'body', group: 'Structure', label: 'Body extension', width: 104, title: typed, value: (r) => r.st.list?.body ?? null, edit: word('body', 30) },
   ...[0, 1, 2, 3].map((i): Col => ({ id: `leg${i}`, group: 'Structure', label: `Leg ${'ABCD'[i]}`, width: 62, title: `${typed} Leg extension`, value: (r) => r.st.list?.legs?.[i] || null, edit: leg(i) })),
   { id: 'soil', group: 'Structure', label: 'Soil class', width: 82, title: typed, value: (r) => r.st.list?.soil ?? null, edit: word('soil', 20) },
-  { id: 'conductor', group: 'Wires', label: 'Conductor', width: 170, title: 'The conductor of its voltage class', value: (r) => (r.def.voltages === 'any' ? null : VOLTAGES[r.st.voltage].conductor) },
+  { id: 'conductor', group: 'Wires', label: 'Conductor', width: 170, title: 'The conductor chosen for its voltage in the wire library, or else the usual one of the class', value: (r) => (r.def.voltages === 'any' ? null : conductorName(r.all.design, r.st.voltage)) },
   ...hardware,
 ];
 export const COL_BY_ID: Record<string, Col> = Object.fromEntries(COLS.map((c) => [c.id, c]));

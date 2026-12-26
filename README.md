@@ -83,8 +83,20 @@ src/
   core/criteria.ts          design criteria: sources, confirmed or assumed, weather cases, project record, wires
   core/wires.ts             the wire library: comparing, importing and exporting wires
   core/templates.ts         project templates, without anything that belongs to one project
+  core/planning.ts          corridor stretches, areas, accepted findings and height rules, read from a file safely
+  core/designSteps.ts       the design steps and what is still missing in each
+  core/reports.ts           the report tables; ui/reports/ shows and prints them
+  core/revisions.ts         named revisions and what differs between two of them (ui/revisionDb.ts stores them)
+  core/sheetSets.ts         sheet sets, their issues, and what changed since (core/sheetLayouts.ts: paper and layouts)
+  core/drawingRead.ts       DXF and shapefile import (dxfRead.ts, shpRead.ts); core/importSettings.ts keeps the settings
   core/backup.ts            what a backup file holds, and what came back from it
   network/checks.ts         the design checks: each one a record with its status, numbers and steps
+  network/accepted.ts       findings an engineer accepted, and when they open again
+  network/resultColours.ts  colours of spans and structures by check result, clearance to spare or section
+  network/spotting.ts       moving, adding and repeating structures on the profile, with their live checks
+  network/corridor.ts       corridor widths left and right of the line, by stretch
+  network/areas.ts          restricted areas and what stands in or crosses them
+  network/wireLengths.ts    wire length along the catenary, per span
   network/surveyed.ts       which stretches of the ground are surveyed
   network/zones.ts          land use along the lines and the clearance to keep there
   network/loadSpans.ts      wind and weight spans, checked against the tower types
@@ -278,6 +290,26 @@ shortfall fails whatever else is missing. Ground that is not surveyed gives a Wa
 a gap between two lines of the project that is too small only with one hot and the other cold.
 The drawn structure, the typed code and the type of the quantity rules are compared; nothing is
 changed. The checks are a design aid: an engineer has to review them.
+
+**Accepted findings:** a failed check or a warning can be accepted with a name, a reason and a date.
+It still shows its real result, is counted apart, and opens again when its numbers change.
+
+**Reports:** design check, line crossings, and structure positions and heights, on screen, printed or
+as Excel. The wire length of a span is worked out along its catenary, without splices or waste.
+
+**Spot (profile):** drag a structure along the line, add one in a span, or repeat a distance, with
+clearance, span and strength results while you move it. Line crossings are checked after the drop.
+**View** can draw hot, everyday and cold together. A missing hot value is always said.
+
+**Corridor and areas (Build tab):** your own widths left and right by stretch, and areas where no
+structure may stand, one is required, or work costs more. The minimum right of way check keeps using
+the widths of the standard. KMZ and DWG files do not have the areas.
+
+**Revisions (Project tab):** named copies of the project with their check results and quantities, and
+a comparison of any two. They are kept in this browser only; a backup can include them.
+
+**Sheet sets:** a set keeps its stretch, scale, paper size and layout, and records what was issued.
+A sheet that changed after its issue is marked. Later changes of the terrain model are not noticed.
 
 **Design criteria (Project tab):** the clearance standard or your own clearances, the gaps to
 crossing lines, trees and buildings, the distance to other lines, and the weather cases. Each group

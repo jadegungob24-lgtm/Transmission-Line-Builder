@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "test": "node --test tests/clearance.test.mjs tests/prs92.test.mjs tests/stacir.test.mjs tests/spans.test.mjs tests/schedule.test.mjs tests/workspace.test.mjs tests/labels.test.mjs tests/worksheet.test.mjs tests/criteria.test.mjs tests/criteriaDraft.test.mjs tests/checks.test.mjs tests/surveyed.test.mjs tests/wires.test.mjs tests/templates.test.mjs",
+    "test": "node --test tests/clearance.test.mjs tests/prs92.test.mjs tests/stacir.test.mjs tests/spans.test.mjs tests/schedule.test.mjs tests/workspace.test.mjs tests/labels.test.mjs tests/worksheet.test.mjs tests/criteria.test.mjs tests/criteriaDraft.test.mjs tests/checks.test.mjs tests/surveyed.test.mjs tests/wires.test.mjs tests/templates.test.mjs tests/planning.test.mjs tests/accepted.test.mjs tests/reports.test.mjs tests/wireLength.test.mjs tests/spotting.test.mjs tests/corridor.test.mjs tests/areas.test.mjs tests/drawingImport.test.mjs tests/revisions.test.mjs tests/sheetSets.test.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",

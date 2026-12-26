@@ -2,6 +2,7 @@ import { CrossWire, GAP_FROM, GapFrom, StandardId, standardClearance, standardGa
 import { groundClearance, VOLTAGES, VoltageId } from '../catalog/voltages';
 import { Basis, CriterionId, LibraryWire, ProjectRecord, readCriteria, WeatherCase, WireChoice } from './criteria';
 import type { LL } from './geo';
+import { Accepted, Area, CorridorPart, HeightRule, readPlanning } from './planning';
 import { readSagDesign, SagDesign } from './sagTension';
 import { DEFAULT_SURVEY_GAP } from './surveyGround';
 import { readRules, TakeoffRules } from './takeoff';
@@ -102,6 +103,12 @@ export interface LineDesign {
   record?: ProjectRecord;
   library?: LibraryWire[];
   wireOf?: Partial<Record<VoltageId, WireChoice>>;
+  /** Of this project only (core/planning.ts). */
+  corridor?: CorridorPart[];
+  areas?: Area[];
+  /** Findings a reviewer accepted, by the key of the check. */
+  accepted?: Record<string, Accepted>;
+  heightRule?: HeightRule;
 }
 
 /** Another line that ours passes under or over, at a surveyed height. */
@@ -115,6 +122,8 @@ export interface Crossing extends LL {
   /** Elevation of the crossing wire above sea level (m). */
   z: number;
   note?: string;
+  /** Who owns the line that is crossed. */
+  owner?: string;
 }
 
 export const crossingName = (c: Pick<Crossing, 'kv' | 'comm'>) => (c.comm ? 'Communication line' : `${c.kv} kV line`);
@@ -180,14 +189,14 @@ export function readDesign(d: any): LineDesign {
   if (d?.crossMin && typeof d.crossMin === 'object') {
     for (const [k, v] of Object.entries(d.crossMin)) if (Number(k) > 0 && typeof v === 'number' && isFinite(v) && v >= 0 && v <= 50) out.crossMin[k] = v;
   }
-  return Object.assign(out, readCriteria(d));
+  return Object.assign(out, readCriteria(d), readPlanning(d));
 }
 
 export function readCrossings(d: any): Record<string, Crossing> {
   const out: Record<string, Crossing> = {};
   for (const c of Object.values<any>(d ?? {})) {
     if (!c || typeof c.id !== 'string' || ![c.lng, c.lat, c.z, c.kv].every((v) => typeof v === 'number' && isFinite(v))) continue;
-    out[c.id] = { id: c.id, lng: c.lng, lat: c.lat, z: c.z, kv: c.comm === true ? 0 : c.kv, ...(c.comm === true && { comm: true as const }), ...(pos(c.min, 50) && { min: c.min }), ...(typeof c.note === 'string' && c.note.trim() ? { note: c.note.trim().slice(0, 60) } : {}) };
+    out[c.id] = { id: c.id, lng: c.lng, lat: c.lat, z: c.z, kv: c.comm === true ? 0 : c.kv, ...(c.comm === true && { comm: true as const }), ...(pos(c.min, 50) && { min: c.min }), ...(typeof c.note === 'string' && c.note.trim() ? { note: c.note.trim().slice(0, 60) } : {}), ...(typeof c.owner === 'string' && c.owner.trim() && { owner: c.owner.trim().slice(0, 80) }) };
   }
   return out;
 }

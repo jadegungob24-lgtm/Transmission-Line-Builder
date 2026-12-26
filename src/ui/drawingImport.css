@@ -1,0 +1,18 @@
+/* Import of a DXF or shapefile; the rest of the window comes from surveyImport.css. */
+.drawing-import .seg { flex-wrap: wrap; }
+.drawing-import .svi-scroll { margin: 6px 0; }
+.drawing-import .svi-scroll .dri-r { text-align: right; }
+.dri-kind { display: inline-flex; align-items: center; gap: 5px; }
+.dri-layer label { display: flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; }
+.dri-layer i { flex: none; width: 10px; height: 10px; border: 1px solid var(--line); border-radius: 2px; }
+.dri-pic { margin: 6px 0 10px; }
+/* dark in both themes: drawings are mostly made for a dark screen, with white lines */
+.dri-pic canvas { display: block; width: 100%; height: auto; background: #23282d; border: 1px solid var(--line); border-radius: var(--r); }
+.dri-all { align-items: center; margin: 6px 0; }
+.dri-all input:not([type='checkbox']), .dri-cross input:not([type='checkbox']) {
+  width: 84px; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: var(--r); padding: 3px 6px; font: inherit; text-align: right; font-variant-numeric: tabular-nums;
+}
+.dri-all input:focus-visible, .dri-cross input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dri-cross input[aria-invalid='true'] { border-color: var(--bad); background: var(--bad-bg); }
+.dri-cross input:disabled { opacity: 0.45; }
+.dri-cross tbody th { background: none; color: var(--text); font-weight: 400; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }

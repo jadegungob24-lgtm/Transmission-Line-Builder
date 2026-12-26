@@ -10,8 +10,10 @@ import {
   HEADING_SEARCH, HeadingRows, headingSpan, headingsOf, ImportKind, looksSwapped, MAX_IMPORT_STRUCTURES, nameClashes, newPoints, PlaceForm, pointsNearLines,
   readGroundRows, readStructureRows, typeCodeOf,
 } from '../core/surveyImport';
+import { matchTable, tableSettings, TableSettings } from '../core/importSettings';
 import { Book, colName, openTable, Table } from '../core/tableRead';
 import { flyToBounds } from './ImportDialog';
+import { ImportSettings } from './ImportSettings';
 import { Modal } from './Modal';
 import { readDetails } from './StructureDetails';
 import './surveyImport.css';
@@ -112,6 +114,19 @@ function SurveyImport({ onClose }: { onClose: () => void }) {
     setForm(guessForm(c));
     setMark(null);
     setRenamed({});
+  };
+
+  /** Take over saved settings, and say which of their columns this file does not have. */
+  const applySettings = (s: TableSettings): string[] => {
+    const m = matchTable(table!.rows, s);
+    setHeading(m.heading);
+    setKind(s.kind);
+    setForm(s.form);
+    setCols(m.columns);
+    if (s.crs) setCrs(s.crs);
+    setMark(s.mark ?? null);
+    setRenamed({});
+    return m.missing.map((c) => `${FIELD_LABEL[c.field].replace(' (m)', '')}${c.heading ? ` ("${c.heading.slice(0, 60)}")` : ' (a column without a heading)'}`);
   };
 
   const readSheet = async (book: Book, i: number, mine: number) => {
@@ -376,6 +391,7 @@ function SurveyImport({ onClose }: { onClose: () => void }) {
 
         {table && table.rows.length > 0 && (
           <>
+            <ImportSettings what="table" now={() => tableSettings(table.rows, heading, columns, { kind, form, crs, ...(markSet ? { mark: markSet } : {}) })} use={applySettings} />
             {form === 'en' && crs && crs !== projectCrs && (
               <label className="imp-check">
                 <input type="checkbox" checked={useCrs} onChange={(e) => setUseCrs(e.target.checked)} />

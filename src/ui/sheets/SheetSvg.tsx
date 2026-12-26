@@ -3,20 +3,23 @@ import logo from '../../assets/logo.png';
 import type { CrsId } from '../../core/crs';
 import { ISO_CAPS, ISO_DROP, ISO_FONT, isoWidth } from '../../core/isocpeur';
 import { LAND_USE_LABEL, LAND_USES, LineDesign, LandUse } from '../../core/lineDesign';
-import { MAX_REVISIONS, SheetInfo, tableRows } from '../../core/sheetInfo';
+import { MAX_REVISIONS, SheetInfo } from '../../core/sheetInfo';
+import { drawingNo } from '../../core/sheetSets';
 import type { Span, Structure } from '../../core/types';
 import { NOTE_LABEL, NotedProfile, NoteKind, tooClose } from '../../network/lineNotes';
-import type { Profile } from '../../network/profile';
+import { chainage, Profile } from '../../network/profile';
 import { groundText, HotValues } from '../profile/at';
 import { blocksHeight, CAD, Frame, Grid, layoutBlocks, modelDash, PAPER, PlacedCrossing, ProfileLayers, StructureBlocks, textW } from '../profile/draw';
 import { MapStrip } from '../profile/MapStrip';
 import { kindsOf, NoteSwatch } from '../profile/notes';
 import { bandRows, UseSwatch, ZoneBand, zoneRuns } from '../profile/zones';
-import { DRAW, SheetPlan, U, ZONE_LANES } from './plan';
-import { clearanceRows, conductorRows, sagRows, towerRows } from './tables';
+import { KEY_H, KeyPlan } from './KeyPlan';
+import { Match, Page, SheetPlan, U, ZONE_LANES } from './plan';
+import { SideTable, sideTables } from './tables';
 
-// One A3 sheet, drawn in millimetres: structure data, profile and map strip on the
-// left, the engineer's tables and the legend on the right, the title block below.
+// One sheet, drawn in millimetres: structure data, profile and map strip on the left,
+// the engineer's tables and the legend on the right, the title block below. Texts, lines
+// and the title block have one size on every paper; plan.ts says where they stand.
 
 const INK = { stroke: '#000', strokeWidth: 0.18, fill: 'none' };
 const THIN = { stroke: '#000', strokeWidth: 0.1, fill: 'none' };
@@ -35,6 +38,8 @@ export interface SheetProps {
   structures: Record<string, Structure>;
   spans: Record<string, Span>;
   crossings: PlacedCrossing[];
+  /** Written on the paper of a sheet that changed since it was issued, when that is asked for. */
+  mark?: (i: number) => string | null;
   /** The map picture is in place, or could not be loaded. */
   onReady?: (i: number, ok: boolean) => void;
 }
@@ -45,37 +50,70 @@ const DRAWN: Record<HotValues, string> = {
   none: 'Conductors are drawn at the everyday sag. No separate value for maximum temperature is set, so the clearance at maximum temperature is not checked.',
 };
 
-export const SheetSvg = memo(function SheetSvg({ i, plan, info, crs, design, hot, profile, structures, spans, crossings, onReady }: SheetProps) {
-  const f: Frame = { ...plan.sheets[i], left: DRAW.left, right: DRAW.right, top: DRAW.top, bottom: DRAW.bottom, u: U, pal: PAPER };
-  const blocks = layoutBlocks(f, profile, structures, crs, 2);
+export const SheetSvg = memo(function SheetSvg({ i, plan, info, crs, design, hot, profile, structures, spans, crossings, mark, onReady }: SheetProps) {
+  const part = plan.sheets[i];
+  const { page } = plan;
+  const { draw } = page;
+  const f: Frame = { x0: part.x0, x1: part.x1, z0: part.z0, z1: part.z1, left: draw.left, right: part.right, top: draw.top, bottom: draw.bottom, u: U, pal: PAPER };
+  const showBlocks = page.shows('blocks');
+  const blocks = showBlocks ? blocksOf(f, page, profile, structures, crs) : null;
   const zones = zoneRuns(profile, ZONE_LANES);
   return (
-    <svg className="sheet-svg" viewBox="0 0 420 297" role="img" aria-label={`Sheet ${i + 1} of ${plan.sheets.length}`} style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}>
-      <rect data-cad="skip" width={420} height={297} fill="#fff" />
+    <svg className="sheet-svg" viewBox={`0 0 ${page.w} ${page.h}`} role="img" aria-label={`Sheet ${part.no} of ${plan.of}`} style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}>
+      <rect data-cad="skip" width={page.w} height={page.h} fill="#fff" />
       {blocks
         ? <StructureBlocks f={f} y={f.top - blocksHeight(blocks.lanes, U)} layout={blocks} />
-        : <text x={f.left} y={f.top - 1.5} fontSize={U}>The structures are too close together to write their data at this scale.</text>}
-      <Grid f={f} km={false} />
-      <ProfileLayers f={f} p={profile} o={{ wires: true, clearance: true, crossings, lengths: true, foot: bandRows(zones) * U, notes: profile.notes, objectGap: design.objectGap }} />
+        : showBlocks && <text x={f.left} y={f.top - 1.5} fontSize={U}>The structures are too close together to write their data at this scale.</text>}
+      <Grid f={f} km={false} keepIn={plan.keepIn} />
+      <ProfileLayers f={f} p={profile} o={{ wires: true, clearance: true, crossings, lengths: true, foot: bandRows(zones) * U, notes: profile.notes, objectGap: design.objectGap, keepIn: plan.keepIn }} />
       <ZoneBand f={f} runs={zones} />
-      <MapStrip
-        f={f} box={{ x: DRAW.left, y: DRAW.mapTop, w: DRAW.right - DRAW.left, h: DRAW.mapBottom - DRAW.mapTop }}
-        p={profile} structures={structures} spans={spans} crossings={crossings} notes={profile.notes} px={onReady ? 7 : 4} onReady={onReady && ((ok) => onReady(i, ok))}
-      />
-      <text data-layer={CAD.scales} x={(DRAW.left + DRAW.right) / 2} y={DRAW.mapBottom + 4.4} fontSize={2.6} fontWeight={700} textAnchor="middle">
-        {`SCALE H 1:${plan.scaleH.toLocaleString('en-US')}\u2003V 1:${plan.scaleV.toLocaleString('en-US')} (A3)`}
+      {page.shows('map') && (
+        <MapStrip
+          f={f} box={{ x: draw.left, y: draw.mapTop, w: f.right - draw.left, h: draw.mapBottom - draw.mapTop }}
+          p={profile} structures={structures} spans={spans} crossings={crossings} notes={profile.notes} px={onReady ? 7 : 4} onReady={onReady && ((ok) => onReady(i, ok))} keepIn={plan.keepIn}
+        />
+      )}
+      {part.before && <MatchLine f={f} m={part.before} side="before" foot={bandRows(zones) * U} under={draw.mapBottom} />}
+      {part.after && <MatchLine f={f} m={part.after} side="after" foot={bandRows(zones) * U} under={draw.mapBottom} />}
+      <text data-layer={CAD.scales} x={(draw.left + draw.right) / 2} y={draw.mapBottom + 4.4} fontSize={2.6} fontWeight={700} textAnchor="middle">
+        {`SCALE H 1:${plan.scaleH.toLocaleString('en-US')}\u2003V 1:${plan.scaleV.toLocaleString('en-US')} (${page.id})`}
       </text>
-      <text data-layer={CAD.scales} x={(DRAW.left + DRAW.right) / 2} y={DRAW.mapBottom + 7.8} fontSize={U} textAnchor="middle">{groundText(profile, f.x0, f.x1)}</text>
-      <text data-layer={CAD.scales} x={(DRAW.left + DRAW.right) / 2} y={DRAW.mapBottom + 10.6} fontSize={U} textAnchor="middle">{DRAWN[hot]}</text>
-      <SidePanel
+      <text data-layer={CAD.scales} x={(draw.left + draw.right) / 2} y={draw.mapBottom + 7.8} fontSize={U} textAnchor="middle">{groundText(profile, f.x0, f.x1)}</text>
+      <text data-layer={CAD.scales} x={(draw.left + draw.right) / 2} y={draw.mapBottom + 10.6} fontSize={U} textAnchor="middle">{DRAWN[hot]}</text>
+      {mark?.(i) && <text data-layer={CAD.scales} data-mark="" x={(draw.left + draw.right) / 2} y={draw.mapBottom + 16} fontSize={2.6} fontWeight={700} fill={PAPER.bad} textAnchor="middle">{mark(i)}</text>}
+      {page.panel && <SidePanel
+        page={page} P={page.panel} keyPlan={plan.set?.keyPlan && ((x, y, w) => <KeyPlan x={x} y={y} w={w} p={profile} structures={structures} part={part} />)}
         info={info} profile={profile} crossings={crossings} design={design} hot={hot} uses={LAND_USES.filter((u) => zones.some((z) => z.use === u))} kinds={kindsOf(profile.notes)}
         close={profile.notes?.placed.some((q) => tooClose(q, design.objectGap)) ? design.objectGap : undefined}
-      />
-      <TitleBlock info={info} no={i + 1} of={plan.sheets.length} />
-      <rect data-layer={CAD.border} x={6} y={6} width={408} height={285} {...INK} strokeWidth={0.4} />
+      />}
+      <TitleBlock page={page} info={info} number={drawingNo(plan.set?.number, part.no, info.drawingNo)} no={part.no} of={plan.of} />
+      <rect data-layer={CAD.border} x={6} y={6} width={page.w - 12} height={page.h - 12} {...INK} strokeWidth={0.4} />
     </svg>
   );
 });
+
+/** The structure data. On a narrower last sheet it may use the empty paper beside the drawing. */
+function blocksOf(f: Frame, page: Page, profile: Profile, structures: Record<string, Structure>, crs: CrsId) {
+  if (f.right >= page.draw.right) return layoutBlocks(f, profile, structures, crs, 2);
+  const whole = { ...f, right: page.draw.right, x1: f.x0 + ((f.x1 - f.x0) * (page.draw.right - f.left)) / (f.right - f.left) };
+  return layoutBlocks(whole, { ...profile, stations: profile.stations.filter((s) => s.x <= f.x1 + 1e-6) }, structures, crs, 2);
+}
+
+/** Where the next sheet takes over. Its text stands in the part both sheets show, or under the drawing when that is too narrow. */
+function MatchLine({ f, m, side, foot, under }: { f: Frame; m: Match; side: 'before' | 'after'; foot: number; under: number }) {
+  const x = f.left + ((m.x - f.x0) / (f.x1 - f.x0)) * (f.right - f.left);
+  const text = `Match line, sheet ${m.no}, station ${chainage(m.x)}`;
+  const last = side === 'after';
+  const beside = (last ? f.right - x : x - f.left) >= 3;
+  return (
+    <g data-layer={CAD.scales} data-match={side} fontSize={U}>
+      <line x1={x} x2={x} y1={f.top} y2={f.bottom} stroke="#000" strokeWidth={0.5} strokeDasharray="6 1.5 1.5 1.5" />
+      {beside
+        ? <text transform={`translate(${last ? x + 2.2 : x - 0.8} ${f.bottom - foot - 1}) rotate(-90)`} fontWeight={700} stroke="#fff" strokeWidth={0.5} paintOrder="stroke" strokeLinejoin="round">{text}</text>
+        : <text x={last ? f.right : f.left} y={under + 4.4} textAnchor={last ? 'end' : undefined} fontWeight={700}>{text}</text>}
+    </g>
+  );
+}
 
 // ------------------------------------------------------------------ text
 
@@ -105,18 +143,18 @@ function wrap(s: string, w: number, u: number, bold = false, wide = arialW): str
 
 // ------------------------------------------------------------------ side panel
 
-const P = { x: 309.5, w: 102.5, top: 8.5, bottom: 263 };
+type Panel = NonNullable<Page['panel']>;
 const LEGEND_H = 54;
 /** A line of the legend that is only there when used, such as the land uses. */
 const EXTRA_H = 3.6;
 
-interface Section { title: string; rows: string[][]; ruled: boolean; head?: boolean }
+type Section = Omit<SideTable, 'id'>;
 interface Laid extends Section { u: number; cols: number[]; cells: string[][][]; heights: number[]; h: number }
 
 const sum = (a: number[]) => a.reduce((p, q) => p + q, 0);
 
 /** Column widths, wrapped cells and row heights of a table, at text height `u` or smaller. */
-function layTable(s: Section, u: number): Laid {
+function layTable(s: Section, u: number, P: Panel): Laid {
   const n = Math.max(...s.rows.map((r) => r.length));
   const pad = s.ruled ? 1.1 : 2; // of the text height
   const isHead = (r: string[]) => !!s.head && r === s.rows[0];
@@ -153,20 +191,14 @@ interface Used {
   close?: number;
 }
 
-function SidePanel({ info, profile, crossings, design, hot, uses, kinds, close }: { info: SheetInfo; profile: Profile; crossings: PlacedCrossing[]; design: LineDesign; hot: HotValues } & Used) {
-  // what the engineer typed always wins; without it the sheet lists the project's own values
-  const typed = (s: string, own: () => string[][]) => { const rows = tableRows(s); return rows.length ? rows : own(); };
-  const sections: Section[] = [
-    { title: 'CONDUCTOR DETAILS', rows: typed(info.conductor, () => conductorRows(profile, design)), ruled: true },
-    { title: 'TOWER SPOTTING DATA', rows: typed(info.spotting, () => towerRows(design.towers)), ruled: true, head: true },
-    { title: 'CLEARANCES', rows: typed(info.clearances, () => clearanceRows(profile, design, crossings)), ruled: false },
-    { title: 'SAG TEMPLATE DATA', rows: typed(info.sag, () => sagRows(profile, design)), ruled: false },
-  ].filter((s) => s.rows.length > 0);
+function SidePanel({ page, P, keyPlan, info, profile, crossings, design, hot, uses, kinds, close }: { page: Page; P: Panel; keyPlan?: ((x: number, y: number, w: number) => React.ReactNode) | false; info: SheetInfo; profile: Profile; crossings: PlacedCrossing[]; design: LineDesign; hot: HotValues } & Used) {
+  const sections = sideTables(info, profile, design, crossings);
 
-  const legend = LEGEND_H + ((hot === 'none' ? 0 : 1) + Math.ceil(uses.length / 2) + Math.ceil(kinds.length / 2) + (close == null ? 0 : 1)) * EXTRA_H;
-  const room = P.bottom - legend - P.top;
+  const legend = !page.shows('legend') ? 0 : LEGEND_H + ((hot === 'none' ? 0 : 1) + Math.ceil(uses.length / 2) + Math.ceil(kinds.length / 2) + (close == null ? 0 : 1)) * EXTRA_H;
+  const key = keyPlan ? KEY_H : 0;
+  const room = P.bottom - legend - key - P.top;
   let u = 2.1;
-  const lay = () => sections.map((s) => layTable(s, u));
+  const lay = () => sections.map((s) => layTable(s, u, P));
   const height = (t: Laid[]) => t.reduce((h, s) => h + s.h + u * 3.6, 0);
   let laid = lay();
   while (height(laid) > room && u > 0.2) { u *= 0.93; laid = lay(); }
@@ -174,18 +206,19 @@ function SidePanel({ info, profile, crossings, design, hot, uses, kinds, close }
   let y = P.top;
   return (
     <g data-layer={CAD.title}>
-      <line x1={307.5} x2={307.5} y1={6} y2={267.5} {...INK} />
+      <line x1={P.x - 2} x2={P.x - 2} y1={6} y2={page.title.y} {...INK} />
       {laid.map((s) => {
         const at = y + u * 2.2;
         y += s.h + u * 3.6;
-        return <Table key={s.title} t={s} y={at} title={u * 1.1} />;
+        return <Table key={s.title} P={P} t={s} y={at} title={u * 1.1} />;
       })}
-      <Legend y={P.bottom - legend} hot={hot} uses={uses} kinds={kinds} close={close} />
+      {keyPlan && keyPlan(P.x, P.bottom - legend - key, P.w)}
+      {legend > 0 && <Legend P={P} y={P.bottom - legend} hot={hot} uses={uses} kinds={kinds} close={close} />}
     </g>
   );
 }
 
-function Table({ t, y, title }: { t: Laid; y: number; title: number }) {
+function Table({ P, t, y, title }: { P: Panel; t: Laid; y: number; title: number }) {
   const xs = t.cols.reduce((a, c) => [...a, a[a.length - 1] + c], [P.x]);
   const ys = t.heights.reduce((a, h) => [...a, a[a.length - 1] + h], [y]);
   return (
@@ -208,7 +241,7 @@ function Table({ t, y, title }: { t: Laid; y: number; title: number }) {
 }
 
 /** Two structures and the lines between them, named, in the colours of the drawing. */
-function Legend({ y, hot, uses, kinds, close }: { y: number; hot: HotValues } & Used) {
+function Legend({ P, y, hot, uses, kinds, close }: { P: Panel; y: number; hot: HotValues } & Used) {
   const a = P.x + 5;
   const b = P.x + 56;
   const top = y + 9;
@@ -266,9 +299,9 @@ function Legend({ y, hot, uses, kinds, close }: { y: number; hot: HotValues } & 
 
 // ------------------------------------------------------------------ title block
 
-const T = { y: 267.5, h: 23.5 };
+const TITLE_H = 23.5;
 /** Left edges of the cells, and the right edge of the last one. */
-const CELLS = [64, 90, 90, 60, 40, 64].reduce((a, w) => [...a, a[a.length - 1] + w], [6]);
+const cellsOf = (page: Page) => [64, 90, 90, 60, 40, 64].reduce((a, w) => [...a, a[a.length - 1] + w], [page.title.x]);
 
 /** Height of the capitals of the small titles and the revisions (mm). */
 const CAP = 1.79;
@@ -316,18 +349,23 @@ function Caption({ x, y, t }: { x: number; y: number; t: string }) {
 }
 
 /** The space for the client's logo, left of the client's name. */
-export const LOGO_SPACE = { x: CELLS[5] + 0.85, y: T.y + 3.4, w: 23.8, h: 19 };
+export const logoSpace = (page: Page) => ({ x: cellsOf(page)[5] + 0.85, y: page.title.y + 3.4, w: 23.8, h: 19 });
 
-function TitleBlock({ info, no, of }: { info: SheetInfo; no: number; of: number }) {
-  const [company, project, drawing, revs, sign, client] = CELLS;
-  const { y, h } = T;
+function TitleBlock({ page, info, number, no, of }: { page: Page; info: SheetInfo; number: string; no: number; of: number }) {
+  const cells = cellsOf(page);
+  const [company, project, drawing, revs, sign, client] = cells;
+  const y = page.title.y;
+  const h = TITLE_H;
+  const logoAt = logoSpace(page);
   const split = y + 14; // titles above, numbers below
   const rh = h / (MAX_REVISIONS + 1);
   const revCols = [revs, revs + 10, revs + 47.5];
   return (
     <g data-layer={CAD.title} fontFamily={`${ISO_FONT}, Arial, sans-serif`}>
-      <line x1={6} x2={414} y1={y} y2={y} {...INK} strokeWidth={0.4} />
-      {CELLS.slice(1, -1).map((x) => <line key={x} x1={x} x2={x} y1={y} y2={y + h} {...INK} />)}
+      <line x1={company} x2={page.w - 6} y1={y} y2={y} {...INK} strokeWidth={0.4} />
+      {/* on larger paper the block stands in the corner */}
+      {company > 6 && <line x1={company} x2={company} y1={y} y2={y + h} {...INK} strokeWidth={0.4} />}
+      {cells.slice(1, -1).map((x) => <line key={x} x1={x} x2={x} y1={y} y2={y + h} {...INK} />)}
 
       <image data-logo href={logo} x={company + 2} y={y + 4} width={15.5} height={15.5} />
       <NameBlock name={info.company} address={info.companyAddress} x={company + 19.5} y={y + 1.2} w={43} h={h - 2.4} cap={2.8} />
@@ -343,7 +381,7 @@ function TitleBlock({ info, no, of }: { info: SheetInfo; no: number; of: number 
       <Caption x={drawing} y={y} t="DRAWING TITLE" />
       <Fit t={info.drawingTitle.trim() || 'PLAN & PROFILE'} x={drawing + 2} y={y + 3.4} w={86} h={10} cap={2.8} mid />
       <Caption x={drawing} y={split} t="DRAWING NO." />
-      <Fit t={info.drawingNo} x={drawing + 1.5} y={split + 3.2} w={70.7} h={5.8} cap={2.2} mid />
+      <Fit t={number} x={drawing + 1.5} y={split + 3.2} w={70.7} h={5.8} cap={2.2} mid />
       <line x1={drawing + 73.7} x2={drawing + 73.7} y1={split} y2={y + h} {...THIN} />
       <Caption x={drawing + 73.7} y={split} t="SHEET" />
       <Fit t={`${no}/${of}`} x={drawing + 74.7} y={split + 3.2} w={14.3} h={5.8} cap={2.2} mid />
@@ -377,7 +415,7 @@ function TitleBlock({ info, no, of }: { info: SheetInfo; no: number; of: number 
       })}
 
       <Caption x={client} y={y} t="CLIENT" />
-      {info.clientLogo && <image data-logo href={info.clientLogo} x={LOGO_SPACE.x} y={LOGO_SPACE.y} width={LOGO_SPACE.w} height={LOGO_SPACE.h} />}
+      {info.clientLogo && <image data-logo href={info.clientLogo} x={logoAt.x} y={logoAt.y} width={logoAt.w} height={logoAt.h} />}
       <NameBlock name={info.client} address={info.clientAddress} x={client + 25.8} y={y + 1.2} w={36.7} h={h - 2.4} cap={2.4} />
     </g>
   );

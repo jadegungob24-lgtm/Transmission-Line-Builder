@@ -18,7 +18,7 @@ export const PART_LABEL: Record<Part, string> = {
 };
 
 /** What belongs to the company or client; the project's title, number, location, people and revisions do not. */
-export const SHEET_KEYS = ['company', 'companyAddress', 'client', 'clientAddress', 'clientLogo', 'conductor', 'spotting', 'clearances', 'sag', 'scaleH', 'scaleV'] as const;
+export const SHEET_KEYS = ['company', 'companyAddress', 'client', 'clientAddress', 'clientLogo', 'conductor', 'spotting', 'clearances', 'sag', 'scaleH', 'scaleV', 'paper', 'hide'] as const;
 type SheetPart = Pick<SheetInfo, (typeof SHEET_KEYS)[number]>;
 /** The tower schedule's columns: all in order, the ones that show, and their widths. */
 export interface Columns { order: string[]; shown: string[]; width: Record<string, number> }
@@ -130,9 +130,11 @@ export function makeTemplate(name: string, parts: readonly Part[], from: Source)
 
 /** The project's values with the template's in their place. Only what the template has is returned. */
 export function applyTemplate(t: Template, to: Pick<Source, 'design' | 'sheet' | 'crs'>): Start {
+  // left out in the template means A3 and nothing hidden, not as the project has it
+  const { paper: _paper, hide: _hide, ...sheet } = to.sheet;
   return {
     ...(t.design ? { design: mergeDesign(to.design, t.design, t.parts) } : {}),
-    ...(t.sheet ? { sheet: { ...to.sheet, ...t.sheet } } : {}),
+    ...(t.sheet ? { sheet: { ...sheet, ...t.sheet } } : {}),
     ...(t.crs ? { crs: t.crs } : {}),
   };
 }
@@ -152,7 +154,7 @@ export function describePart(t: Template, p: Part): string {
   if (p === 'sheet' && t.sheet) {
     const s = t.sheet;
     const tables = [s.conductor, s.spotting, s.clearances, s.sag].filter((q) => q.trim()).length;
-    return [s.company.trim(), s.client.trim(), s.clientLogo && 'client logo', tables && many(tables, 'side table'), (s.scaleH || s.scaleV) && 'drawing scales'].filter(Boolean).join(', ') || 'empty';
+    return [s.company.trim(), s.client.trim(), s.clientLogo && 'client logo', tables && many(tables, 'side table'), (s.scaleH || s.scaleV) && 'drawing scales', s.paper && s.paper !== 'A3' && `${s.paper} paper`, s.hide && 'parts left out of the sheets'].filter(Boolean).join(', ') || 'empty';
   }
   if (p === 'columns') return `${many(t.columns?.shown.length ?? 0, 'column')} shown`;
   return t.crs ? crsTitle(t.crs) : '';

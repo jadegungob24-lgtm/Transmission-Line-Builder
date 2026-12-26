@@ -35,6 +35,7 @@ const GROUPS: { name: string; items: Item[] }[] = [
       ['Left-drag', 'Pan'], ['Right-drag', 'Zoom'], ['Middle-drag', 'Turn and tilt, or hold Ctrl and drag'], ['Wheel', 'Zoom to the pointer'], ['Right-click', 'Cancel or end the line'],
     ],
   },
+  { name: 'Spot, in the profile', items: [['← →', 'Move the selected structure 1 m'], ['Shift+Arrows', 'Move it 10 m'], ['Enter', 'Apply'], ['Esc', 'Put it back, or end Spot']] },
   { name: 'App', items: [['/', 'Search places, or press Ctrl+F'], ['?', 'This list'], ['Double-click', 'On a tool tab: hide or show the tools']] },
 ];
 

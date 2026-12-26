@@ -34,6 +34,7 @@ export function CrossingDialog({ profile, structures, at, onClose }: {
   const [height, setHeight] = useState(() => tidy(stored?.z ?? at.z, 3));
   const [own, setOwn] = useState(stored?.min == null ? '' : String(stored.min));
   const [note, setNote] = useState(stored?.note ?? '');
+  const [owner, setOwner] = useState(stored?.owner ?? '');
   /** An empty box is only called a mistake once saving was tried. */
   const [tried, setTried] = useState(false);
 
@@ -79,7 +80,7 @@ export function CrossingDialog({ profile, structures, at, onClose }: {
     e.preventDefault();
     setTried(true);
     if (!valid) return;
-    useStore.getState().putCrossing({ id: stored?.id, ...place(), ...type, z, ...(min != null && { min }), ...(note.trim() && { note: note.trim() }) });
+    useStore.getState().putCrossing({ id: stored?.id, ...place(), ...type, z, ...(min != null && { min }), ...(note.trim() && { note: note.trim() }), ...(owner.trim() && { owner: owner.trim() }) });
     onClose();
   };
   const remove = () => {
@@ -141,6 +142,8 @@ export function CrossingDialog({ profile, structures, at, onClose }: {
           </div>
           <label htmlFor={`${uid}-n`}>Label (optional)</label>
           <input id={`${uid}-n`} maxLength={60} value={note} onChange={(e) => setNote(e.target.value)} placeholder={kvErr ? '' : crossingName(type)} />
+          <label htmlFor={`${uid}-w`}>Owner (optional)</label>
+          <input id={`${uid}-w`} maxLength={80} value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="Not entered" />
         </div>
         <p className={`cross-gap${gap?.low ? ' low' : ''}`} aria-live="polite">
           {!gap ? 'The gap to your wires shows here once the values above are complete.' : (

@@ -16,6 +16,7 @@ import { traceLines } from '../network/lines';
 import { GroundPt, readGround, setActiveGround } from './surveyGround';
 import { surveyedElev } from './terrain';
 import { typePatch } from './structureEdits';
+import { dropRevisions } from '../ui/revisionDb';
 import type { Overlay, ProjectMeta, Road, RoadClass, Selection, Span, Structure, Tool } from './types';
 
 const ROAD_VIS_KEY = 'phgrid.roadVis';
@@ -280,7 +281,7 @@ export function checkLink(A: Structure, B: Structure, spans: Record<string, Span
   const low = [dA, dB].some((d) => d.id === 'diving' || d.category === 'pole');
   const min = low ? (mA.radius + mB.radius) * 0.75 : Math.max(V.minSpan, mA.radius + mB.radius);
   if (dist > max) return fail(`Span too long: ${dist.toFixed(0)} m (max ${max.toFixed(0)} m for ${V.label})`);
-  if (dist < min) return fail(`Span too short: ${dist.toFixed(0)} m (min ${min.toFixed(0)} m)`);
+  if (dist < min) return fail(`Span too short: ${dist.toFixed(0) === min.toFixed(0) ? Math.floor(dist * 10) / 10 : dist.toFixed(0)} m (min ${min.toFixed(0)} m)`);
   const fa = mA.exclusive ? freeBays(A, spans) : null;
   const fb = mB.exclusive ? freeBays(B, spans) : null;
   const n = Math.min(fa ? fa.length : mA.circuits.length, fb ? fb.length : mB.circuits.length);
@@ -330,7 +331,7 @@ type NetData = {
   explorer: ExplorerData;
 };
 /** A project as it is saved. */
-type Saved = NetData & { treeOpen: Record<string, boolean> };
+export type Saved = NetData & { treeOpen: Record<string, boolean> };
 /** Hand the values used by the drawing and the checks to them. */
 function activate(d: Pick<NetData, 'design' | 'ground'>) {
   setActiveDesign(d.design);
@@ -412,7 +413,8 @@ function loadProjects(): { projects: ProjectMeta[]; projectId: string; data: Sav
   return { projects: [first], projectId: first.id, data };
 }
 
-function sanitize(d: any): Saved {
+/** Read a saved project; what is damaged is left out. */
+export function sanitize(d: any): Saved {
   const structures: Record<string, Structure> = {};
   const spans: Record<string, Span> = {};
   for (const s of Object.values<any>(d.structures)) {
@@ -978,6 +980,7 @@ export const useStore = create<State>()((set, get) => ({
   },
 
   deleteProject: (id) => {
+    void dropRevisions(id);
     const rest = storedList().filter((p) => p.id !== id);
     try {
       localStorage.removeItem(projectKey(id));

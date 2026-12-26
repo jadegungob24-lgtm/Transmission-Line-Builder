@@ -153,7 +153,7 @@ function AccountWindow() {
       </div>
       <div className="info-actions">
         <button className="primary" disabled={busy} onClick={() => run(() => signOut(false))}>Sign out</button>
-        <button disabled={busy} onClick={() => { if (confirm('Sign out and take the projects of your account off this device? They stay in your account.')) void run(() => signOut(true)); }}>Sign out and clear this device</button>
+        <button disabled={busy} onClick={() => { if (confirm('Sign out and take the projects of your account off this device? They stay in your account. Named revisions are kept only in this browser and are deleted with them: to keep them, first save a backup that includes revisions.')) void run(() => signOut(true)); }}>Sign out and clear this device</button>
       </div>
       <p className="muted small">On a computer that others use, clear it. Otherwise your projects stay readable in this browser.</p>
       <div className="info-actions">

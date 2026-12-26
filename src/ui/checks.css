@@ -21,6 +21,7 @@
 .chk-toggle.fail .icon { color: var(--bad); }
 .chk-toggle.warn .icon { color: var(--warn-text); }
 .chk-toggle.pass .icon { color: var(--ok); }
+.chk-toggle.accepted .icon { color: var(--accent); }
 .chk-main { min-width: 0; overflow-wrap: anywhere; }
 .chk-what { font-weight: 600; }
 .chk-facts { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 4px 0 0; font-size: var(--fs-s); font-variant-numeric: tabular-nums; }
@@ -34,6 +35,17 @@
 .chk-do .btn, .chk-more { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; font-size: var(--fs-s); white-space: nowrap; }
 .chk-more { margin: 6px 0; }
 .chk-inner { grid-column: 1 / -1; padding-left: 14px; border-left: 2px solid var(--line); }
+
+/* accepting a finding: its name, reason and day stand beside the result, which stays */
+.chk-accepted { display: flex; align-items: flex-start; gap: 5px; margin-top: 4px; padding-left: 7px; border-left: 3px solid var(--accent); font-size: var(--fs-s); }
+.chk-accepted .icon { flex: none; }
+.chk-form { grid-column: 1 / -1; display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 6px 10px; align-items: start; max-width: 560px; padding: 8px 10px; background: var(--bg2); border: 1px solid var(--line); border-radius: var(--r); font-size: var(--fs-s); }
+.chk-form input, .chk-form textarea { width: 100%; box-sizing: border-box; padding: 4px 7px; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: var(--r); font: inherit; resize: vertical; }
+.chk-form input:focus, .chk-form textarea:focus { outline: none; border-color: var(--accent); }
+.chk-form :is(input, textarea)[aria-invalid='true'] { border-color: var(--bad); background: var(--bad-bg); }
+.chk-form p { grid-column: 1 / -1; margin: 0; }
+.chk-form-do { grid-column: 1 / -1; margin: 0; }
+.chk-lost .btn { margin-left: 4px; padding: 2px 8px; font-size: var(--fs-s); }
 
 /* a narrow panel (at the side, in a window, or on a small screen) */
 .checks { container-type: inline-size; }
@@ -53,3 +65,20 @@
 .check-tag button { flex: none; width: 22px; height: 22px; padding: 0; background: none; border: 0; border-radius: var(--r-s); color: #fff; cursor: pointer; }
 .check-tag button:hover { background: rgba(255, 255, 255, 0.18); }
 .check-tag button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+
+/* what the colours on the map stand for (map/resultLayer.ts) */
+.res-legend {
+  position: absolute; right: 10px; bottom: 40px; z-index: 3; box-sizing: border-box; width: max-content; max-width: min(290px, calc(100% - 20px)); max-height: 42%; overflow: auto; padding: 7px 10px 8px;
+  background: var(--glass-thick); color: var(--text); border: 1px solid var(--glass-edge); border-radius: 13px; box-shadow: var(--glass-rim), var(--e2); font-size: var(--fs-s);
+}
+.res-legend[hidden] { display: none; }
+.res-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.res-head button { flex: none; width: 22px; height: 22px; padding: 0; background: none; border: 0; border-radius: var(--r-s); color: var(--text); cursor: pointer; }
+.res-head button:hover { background: var(--wash); }
+.res-legend table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.res-legend th { padding: 2px 0; font-weight: 400; text-align: left; overflow-wrap: anywhere; }
+.res-legend thead th { color: var(--muted); font-size: var(--fs-xs); overflow-wrap: normal; white-space: nowrap; }
+@media (max-width: 999px) { .res-legend { bottom: 62px; } }
+.res-legend .n { padding-left: 10px; text-align: right; }
+.res-legend p { margin: 4px 0 0; }
+.res-key { display: inline-grid; place-items: center; width: 17px; height: 17px; margin-right: 7px; box-sizing: border-box; border: 1px solid #0b0f13; border-radius: 50%; box-shadow: 0 0 0 1px #fff; font-size: 10px; font-weight: 700; line-height: 1; vertical-align: middle; }

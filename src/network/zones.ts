@@ -1,6 +1,7 @@
 import type { VoltageId } from '../catalog/voltages';
 import { clearanceTarget, LandUse, useClearance, Zone } from '../core/lineDesign';
 import type { Span, Structure } from '../core/types';
+import { spansAt } from './connectivity';
 import { nearestOnSpan, SNAP_M } from './crossings';
 import { lineRoute } from './profile';
 
@@ -45,13 +46,14 @@ export function zonesOnSpans(structures: Record<string, Structure>, spans: Recor
     if (t1 - t0 < 1e-9) return;
     on.set(sp.id, [...(on.get(sp.id) ?? []), { id: z.id, use: z.use, t0, t1, clearance: z.clearance }]);
   };
+  const beside = spansAt(spans);
   const place = (z: Zone): boolean => {
     const A = find(z.a);
     const B = find(z.b);
     for (const a of A) {
       const same = B.find((b) => b.sp.id === a.sp.id);
       if (same) { add(a.sp, z, a.t, same.t); return true; }
-      const route = lineRoute({ kind: 'span', id: a.sp.id }, structures, spans);
+      const route = lineRoute({ kind: 'span', id: a.sp.id }, structures, spans, beside);
       if (!route) continue;
       const at = (sp: Span) => route.findIndex((id, i) => i < route.length - 1 && ((id === sp.a && route[i + 1] === sp.b) || (id === sp.b && route[i + 1] === sp.a)));
       const i = at(a.sp);

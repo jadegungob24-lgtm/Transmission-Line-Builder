@@ -19,6 +19,8 @@ import { attachProfileProbe } from './profileProbe';
 import { attachViews } from './views';
 import { attachCrossingMarkers } from './crossingMarkers';
 import { attachCheckMarker } from './checkMarker';
+import { attachResults } from './resultLayer';
+import { attachLand } from './landLayer';
 import { attachSpanLabels } from './spanLabels';
 import { attachTowerLabels } from './towerLabels';
 import { DrawTools } from './drawTools';
@@ -258,6 +260,8 @@ export function MapView() {
     let detachSpanLabels: (() => void) | undefined;
     let detachCrossings: (() => void) | undefined;
     let detachCheck: (() => void) | undefined;
+    let detachResults: (() => void) | undefined;
+    let detachLand: (() => void) | undefined;
     let detachSelection: (() => void) | undefined;
     let detachTowerLabels: (() => void) | undefined;
     let detachProbe: (() => void) | undefined;
@@ -318,6 +322,8 @@ export function MapView() {
       detachSpanLabels = attachSpanLabels(map);
       detachCrossings = attachCrossingMarkers(map);
       detachCheck = attachCheckMarker(map);
+      detachResults = attachResults(map);
+      detachLand = attachLand(map);
       detachSelection = attachSelection(map);
       detachTowerLabels = attachTowerLabels(map, layer);
       detachProbe = attachProfileProbe(map, layer);
@@ -351,6 +357,8 @@ export function MapView() {
       detachSpanLabels?.();
       detachCrossings?.();
       detachCheck?.();
+      detachResults?.();
+      detachLand?.();
       detachSelection?.();
       detachTowerLabels?.();
       detachProbe?.();

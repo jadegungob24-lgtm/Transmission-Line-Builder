@@ -2,7 +2,7 @@ import { GAP_FROM, STANDARDS } from '../catalog/clearances';
 import { DEF_BY_ID, modelOf } from '../catalog/structures';
 import { VOLTAGES, VoltageId } from '../catalog/voltages';
 import { layoutSpan } from '../conductors/spanWires';
-import { basisState, bundleOf, caseFor, chosenWire, CriterionId, WIRE_LIMITS } from '../core/criteria';
+import { basisState, bundleOf, caseFor, chosenWire, CriterionId, fingerprint, WIRE_LIMITS } from '../core/criteria';
 import { LineMeta, lineMeta } from '../core/explorer';
 import type { LL } from '../core/geo';
 import {
@@ -12,7 +12,9 @@ import type { SagWire, WireData } from '../core/sagTension';
 import { structureTag } from '../core/store';
 import { hasElev } from '../core/terrain';
 import type { Span, Structure } from '../core/types';
+import { areaChecks } from './areas';
 import { angleRemark, lineAngle, SpansAt, spansAt } from './connectivity';
+import { corridorOn } from './corridor';
 import { alongSpan, CrossPoint, findCrossings, nearestOnSpan, SNAP_M, spare } from './crossings';
 import { LineNote, noteOnSpan, noteTitle, placeNotes, STANDING } from './lineNotes';
 import { Line, traceLines } from './lines';
@@ -29,10 +31,10 @@ import { clearanceAt, ZoneMap, zonesOnSpans } from './zones';
 
 export type CheckStatus = 'fail' | 'warn' | 'none' | 'pass';
 export const STATUSES: CheckStatus[] = ['fail', 'warn', 'none', 'pass'];
-export type CheckType = 'ground' | 'objects' | 'crossing' | 'limits' | 'angle' | 'uplift' | 'row' | 'agree' | 'elev' | 'place' | 'basis';
+export type CheckType = 'ground' | 'objects' | 'crossing' | 'limits' | 'angle' | 'uplift' | 'row' | 'area' | 'agree' | 'elev' | 'place' | 'basis';
 export const CHECK_TYPES: Record<CheckType, string> = {
   ground: 'Ground clearance', objects: 'Trees and buildings', crossing: 'Line crossings', limits: 'Tower limits', angle: 'Line angle', uplift: 'Uplift',
-  row: 'Right-of-way', agree: 'Tower type agreement', elev: 'Ground elevations', place: 'Not on a line', basis: 'Design basis',
+  row: 'Right-of-way', area: 'Restricted areas', agree: 'Tower type agreement', elev: 'Ground elevations', place: 'Not on a line', basis: 'Design basis',
 };
 
 /** The exact place a record is about (as `Mark` in ui/mark.ts). */
@@ -49,7 +51,7 @@ export interface CheckPlace {
 }
 export type CheckAction =
   | { do: 'terrain'; text: string }
-  | { do: 'dialog'; text: string; dialog: 'criteria' | 'wires' }
+  | { do: 'dialog'; text: string; dialog: 'criteria' | 'wires' | 'corridor' }
   | { do: 'removeNote' | 'removeCrossing' | 'removeZone'; text: string; id: string; ask: string };
 
 export interface CheckRecord {
@@ -67,11 +69,17 @@ export interface CheckRecord {
   margin?: string;
   /** What is left over the limit, for sorting; below 0 = short. */
   spare?: number;
+  /** Largest share of a limit that is used (1 = all), where the check compares several values with several limits. */
+  used?: number;
   /** Condition, wire and side that govern. */
   governs?: string;
   /** Where the allowed value comes from. */
   source?: string;
   sel?: { kind: 'structure' | 'span'; id: string };
+  /** The span of the project's other line, for a crossing of two of them. */
+  other?: string;
+  /** What else was found or used, where the texts do not say all of it: an acceptance holds only while this stays the same. */
+  basis?: string;
   line?: string;
   place?: CheckPlace;
   steps: string[];
@@ -340,7 +348,7 @@ export function projectChecks(p: CheckInput, idx: LineIndex, cache: LineCache): 
   const cross = crossingChecks(q, idx);
   return [
     ...elevationCheck(p), ...cross, ...structureChecks(q, idx, at, cache), ...rowChecks(q, idx, at), ...lostChecks({ ...p, structures, spans: some }, at),
-    ...basisChecks(q, cross.length > 0),
+    ...areaChecks(q, idx), ...basisChecks(q, cross.length > 0),
   ];
 }
 
@@ -402,11 +410,12 @@ function crossingChecks({ structures, spans, crossings, design }: CheckInput, id
     const usedCold = hasCondition(sp, 'cold', gw ? 'gw' : 'cond');
     const when = c.when === 'hot' && usedHot ? 'Hot' : c.when === 'cold' && usedCold ? CONDITION_LABEL.cold : 'Everyday';
     const away = `${alongSpan(c, sp, structures, sp.a).toFixed(0)} m from ${structureTag(A)}`;
-    const key = `cross-${c.key}`;
+    // the same whichever of the two lines it is seen from, so that an acceptance stays with it
+    const key = `cross-${c.key.split('×').sort().join('×')}`;
     const source = c.min == null ? undefined : !c.minBy || c.minBy === 'own' ? (c.manual && crossings[c.manual]?.min ? 'Own value of this crossing' : basisSource(design, 'crossings')) : c.minBy === 'calc' ? GAP_FROM.calc : STANDARDS[c.minBy].label;
     const bad = c.low;
     const base = {
-      key, type: 'crossing' as const, sel: { kind: 'span' as const, id: c.span }, line: idx.ofSpan.get(c.span)?.key, name: `${name} and the ${c.manual ? c.label : other}`,
+      key, type: 'crossing' as const, sel: { kind: 'span' as const, id: c.span }, ...(c.manual === null && { other: c.key.slice(c.span.length + 1) }), line: idx.ofSpan.get(c.span)?.key, name: `${name} and the ${c.manual ? c.label : other}`,
       place: placeOn(key, sp, A, B, c.t, `${c.known ? `Gap ${len(c.gap)}` : 'Gap not known'}${c.min == null ? '' : `, ${len(c.min)} needed`}`, bad, c.known ? [mine.z, c.z] as [number, number] : undefined),
     };
     const what = `${name}: ${len(c.gap)} from the ${other}`;
@@ -419,8 +428,11 @@ function crossingChecks({ structures, spans, crossings, design }: CheckInput, id
     ];
     const governs = `${when}, ${wire}${c.toGw ? ' to the OPGW of the other line' : ''}`;
     const full = { ...base, what, actual: len(c.gap), governs, source, steps, ...(c.min == null ? {} : { allowed: len(c.min), margin: left(c.gap - c.min), spare: c.gap - c.min }) };
+    const mix = mixed.get(c.key);
     if (c.low) {
-      return { ...full, status: 'fail', detail: `Below the ${len(c.min!)} minimum${gapSource(c.minBy)}, ${away}. Measured to the ${wire}${c.toGw ? ' from the OPGW of the other line' : ''}, ${when.toLowerCase()}.` };
+      // an even smaller gap in the condition that may be asked for belongs to the finding, but does not replace its number
+      const worse = mix?.low && mix.gap < c.gap - 0.005 ? `With our line ${mix.ours} and the other line ${mix.ours === 'hot' ? 'cold' : 'hot'}, the gap would be only ${len(mix.gap)}.` : '';
+      return { ...full, ...(worse && { steps: [...steps, worse], basis: worse }), status: 'fail', detail: `Below the ${len(c.min!)} minimum${gapSource(c.minBy)}, ${away}. Measured to the ${wire}${c.toGw ? ' from the OPGW of the other line' : ''}, ${when.toLowerCase()}.${worse && ` ${worse}`}` };
     }
     if (!c.known) return { ...base, status: 'none', what: `${name}: gap to the ${other} not known`, detail: 'The ground elevation of a structure at this crossing is missing.', steps: ['The heights of the wires cannot be worked out without the ground elevations.'], action: { do: 'terrain', text: 'Load terrain' } };
     if (c.min == null) return { ...full, status: 'none', detail: `No smallest gap is entered for this crossing. The gap is ${len(c.gap)}.`, reason: 'No smallest gap is entered for this crossing.' };
@@ -430,7 +442,6 @@ function crossingChecks({ structures, spans, crossings, design }: CheckInput, id
       const reason = `Not entered: ${list(lacks)}.`;
       return { ...rest, status: 'none', what: `${name}: ${other} not checked at its worst`, detail: `${reason} With the values there are, the gap would be ${len(c.gap)}.`, reason };
     }
-    const mix = mixed.get(c.key);
     if (mix?.low) {
       const [ours, theirs] = mix.ours === 'hot' ? ['hot', 'cold'] : ['cold', 'hot'];
       const text = `With our line ${ours} and the other line ${theirs}, the gap is ${len(mix.gap)}`;
@@ -570,8 +581,8 @@ function limitCheck(mk: Make, st: Structure, type: TowerType | null, row: OnLine
   steps.push(...items.map((i) => `${i.text}.`), 'Up to 0.5 m over a limit counts as rounding.');
   if (lacks.length) steps.push(`Not entered: ${list(lacks)}.`);
   const g = least(items);
-  const nums = g ? { actual: num(g.v, ' m', 1), allowed: `${g.max} m`, margin: left(g.spare, ' m', 1), spare: g.spare, governs: g.governs, source: `Type ${type.code}, ${basisSource(design, 'towers')}` } : {};
-  if (over.length) return mk('limits', 'fail', { what: `past the limits of type ${type.code}`, detail: joined(over), ...nums, steps });
+  const nums = g ? { actual: num(g.v, ' m', 1), allowed: `${g.max} m`, margin: left(g.spare, ' m', 1), spare: g.spare, used: Math.max(...items.map((i) => (i.v <= 0 ? 0 : i.max > 0 ? i.v / i.max : Infinity))), governs: g.governs, source: `Type ${type.code}, ${basisSource(design, 'towers')}` } : {};
+  if (over.length) return mk('limits', 'fail', { what: `past the limits of type ${type.code}`, detail: joined(over), basis: over.join('|'), ...nums, steps });
   if (lacks.length) return none(`Not entered: ${list(lacks)}.`, steps);
   return mk('limits', 'pass', { what: `within the limits of type ${type.code}`, detail: `Nearest to its limit: ${g!.governs}.`, ...nums, steps });
 }
@@ -586,7 +597,7 @@ function angleCheck(mk: Make, st: Structure, type: TowerType | null, row: OnLine
     const steps = [`The line turns ${a.toFixed(2)}° here.`, `Type ${type.code}: ${type.angleMin != null ? `from ${type.angleMin}°` : 'no smallest angle'}, ${type.angleMax != null ? `up to ${type.angleMax}°` : 'no largest angle entered'}.`];
     const sp = max == null ? undefined : under ? a - max : max - a;
     const nums = sp == null ? { actual: `${a.toFixed(1)}°` } : { actual: `${a.toFixed(1)}°`, allowed: under ? `${max}° or more` : `${max}°`, margin: left(sp, '°', 1), spare: sp, source };
-    if (over.length) return mk('angle', 'fail', { what: `line angle ${a.toFixed(1)}°`, detail: joined(over), ...nums, steps });
+    if (over.length) return mk('angle', 'fail', { what: `line angle ${a.toFixed(1)}°`, detail: joined(over), basis: over.join('|'), ...nums, steps });
     if (type.angleMax == null) { const text = `Not entered: the largest line angle of type ${type.code}.`; return mk('angle', 'none', { what: 'line angle not evaluated', detail: text, ...nums, steps }); }
     return mk('angle', 'pass', { what: `line angle ${a.toFixed(1)}°`, detail: `Within type ${type.code}.`, ...nums, steps });
   }
@@ -628,7 +639,7 @@ function upliftCheck(mk: Make, type: TowerType | null, row: OnLine, day: LoadSpa
     ...(level && load.windy.cond == null ? ['With wind it is not looked at: no wind value is entered.'] : []),
   ];
   const nums = g ? { actual: `${spanText(g.v)} m weight span`, allowed: g.max ? `${g.max} m uplift` : 'No uplift', margin: left(g.spare), spare: g.spare, governs: g.governs, source: g.max ? `Type ${type!.code}, ${basisSource(design, 'towers')}` : load.suspension ? 'Suspension strings' : 'No uplift limit entered' } : {};
-  if (over.length) return mk('uplift', 'fail', { what: hung ? 'uplift on a suspension tower' : 'uplift', detail: joined(over), ...nums, steps });
+  if (over.length) return mk('uplift', 'fail', { what: hung ? 'uplift on a suspension tower' : 'uplift', detail: joined(over), basis: over.join('|'), ...nums, steps });
   const none = (detail: string, more: Partial<CheckRecord> = {}) => mk('uplift', 'none', { what: 'uplift not evaluated', detail, steps, ...more });
   if (!level) return none('A ground elevation here or beside it is missing.', { action: { do: 'terrain', text: 'Load terrain' } });
   if (!load.attachments.length) return none('No wires are drawn here.');
@@ -718,6 +729,12 @@ function lostChecks(p: CheckInput, at: SpansAt): CheckRecord[] {
     const z = zones[id];
     lost(`zone-${id}`, `${LAND_USE_LABEL[z.use]} zone is not on any line`, `${z.note ? `${z.note}. ` : ''}The line has moved away from it, so its clearance is not checked.`, z.a, { do: 'removeZone', text: 'Remove', id, ask: 'Remove this land use zone?' });
   }
+  const { corridor } = p.design;
+  for (const id of corridor?.length ? corridorOn(structures, spans, corridor).lost : []) {
+    const c = corridor!.find((q) => q.id === id)!;
+    lost(`corridorlost-${id}`, `Corridor stretch${c.note ? ` "${c.note}"` : ''} is not on any line`, `The line has moved away from it or was split there. Its own widths (left ${c.left} m, right ${c.right} m) are not used: the usual width of the voltage is drawn and exported there.`, c.mid ?? c.a,
+      { do: 'dialog', dialog: 'corridor', text: 'Open corridor widths' });
+  }
   return out;
 }
 
@@ -734,7 +751,7 @@ function basisChecks({ spans, design, structures }: CheckInput, crossed: boolean
   const inUse = [...new Set(Object.values(spans).map((s) => s.voltage))].sort((a, b) => VOLTAGES[a].kv - VOLTAGES[b].kv);
   const criteria: CheckAction = { do: 'dialog', dialog: 'criteria', text: 'Open design criteria' };
   const wires: CheckAction = { do: 'dialog', dialog: 'wires', text: 'Open wires' };
-  const add = (key: string, status: CheckStatus, what: string, detail: string, steps: string[], more: Partial<CheckRecord> = {}) => out.push({ key: `basis-${key}`, type: 'basis', status, what, name: what, detail, steps, ...more });
+  const add = (key: string, status: CheckStatus, what: string, detail: string, steps: string[], more: Partial<CheckRecord> = {}) => void out.push({ key: `basis-${key}`, type: 'basis', status, what, name: what, detail, steps, ...more });
 
   const used: [CriterionId, string][] = [
     ...(inUse.length ? [['clearance', 'Ground clearances'] as [CriterionId, string]] : []),
@@ -745,13 +762,15 @@ function basisChecks({ spans, design, structures }: CheckInput, crossed: boolean
   for (const [id, name] of used) {
     const state = basisState(design, id);
     const b = design.basis?.[id];
+    const own = id.startsWith('wires:') ? Object.values(spans).flatMap((s) => (id === `wires:${s.voltage}` && OWN_KEYS.some((k) => s[k] != null) ? [[s.id, ...OWN_KEYS.map((k) => s[k] ?? null)]] : [])) : [];
+    const basis = JSON.stringify([fingerprint(design, id), own]);
     const steps = [`Source: ${b?.source ? basisSource(design, id) : 'not entered'}.`, b?.ok ? `Confirmed${b.by ? ` by ${b.by}` : ''}${state === 'changed' ? ', before the values were changed' : ''}.` : 'Not confirmed.'];
     const bare = id === 'clearance' && !design.standard ? inUse.filter((v) => design.wires[v]?.clearance == null).map((v) => VOLTAGES[v].label) : [];
-    const apart = id.startsWith('wires:') ? Object.values(spans).filter((s) => id === `wires:${s.voltage}` && OWN_KEYS.some((k) => s[k] != null)).length : 0;
-    if (state === 'confirmed' && bare.length) add(id, 'warn', `${name}: none entered for ${bare.join(', ')}`, 'The usual value of the voltage class is used there, which nobody has confirmed.', steps, { action: criteria });
-    else if (state === 'confirmed' && apart) add(id, 'warn', `${name}: ${apart} span${apart > 1 ? 's have' : ' has'} constants of ${apart > 1 ? 'their' : 'its'} own`, 'What was confirmed are the values of the voltage, not those of the spans.', steps, { action: criteria });
+    const apart = own.length;
+    if (state === 'confirmed' && bare.length) add(id, 'warn', `${name}: none entered for ${bare.join(', ')}`, 'The usual value of the voltage class is used there, which nobody has confirmed.', steps, { basis, action: criteria });
+    else if (state === 'confirmed' && apart) add(id, 'warn', `${name}: ${apart} span${apart > 1 ? 's have' : ' has'} constants of ${apart > 1 ? 'their' : 'its'} own`, 'What was confirmed are the values of the voltage, not those of the spans.', steps, { basis, action: criteria });
     else if (state === 'confirmed') add(id, 'pass', `${name}: confirmed`, b?.by ? `Confirmed by ${b.by}.` : 'Confirmed.', steps, { source: basisSource(design, id) });
-    else add(id, 'warn', `${name}: ${state === 'changed' ? 'changed since they were confirmed' : 'only assumed'}`, state === 'changed' ? 'The checks use values that were changed after they were confirmed.' : 'The checks use values that nobody has confirmed.', steps, { action: criteria });
+    else add(id, 'warn', `${name}: ${state === 'changed' ? 'changed since they were confirmed' : 'only assumed'}`, state === 'changed' ? 'The checks use values that were changed after they were confirmed.' : 'The checks use values that nobody has confirmed.', steps, { basis, action: criteria });
   }
 
   for (const v of inUse) {
@@ -774,7 +793,7 @@ function basisChecks({ spans, design, structures }: CheckInput, crossed: boolean
     else {
       const open = [cond, ...(gw ? [gw] : [])].filter((w) => !w.checkedBy).map((w) => w.name);
       add(`wire-${v}`, open.length ? 'warn' : 'pass', `${label}: wire data ${open.length ? 'not checked' : 'checked'}`, open.length ? `Nobody has compared ${open.join(' and ')} with the data sheet.` : `${[cond, gw].flatMap((w) => (w ? [`${w.name} by ${w.checkedBy}`] : [])).join(', ')}.`,
-        [cond, gw].flatMap((w) => (w ? [`${w.kind === 'gw' ? 'OPGW' : 'Conductor'}: ${w.name}, ${w.source ? `source ${[w.source, w.rev].filter(Boolean).join(', ')}` : 'no source entered'}.`] : [])), open.length ? { action: wires } : {});
+        [cond, gw].flatMap((w) => (w ? [`${w.kind === 'gw' ? 'OPGW' : 'Conductor'}: ${w.name}, ${w.source ? `source ${[w.source, w.rev].filter(Boolean).join(', ')}` : 'no source entered'}.`] : [])), open.length ? { basis: JSON.stringify([cond, gw ?? null]), action: wires } : {});
     }
     const pairs = sag ? ([['Conductor', sag.cond, cond], ['OPGW', sag.gw, gw]] as const).flatMap(([n, a, b]) => (a && b ? [{ n, name: b.name, off: wireDiff(a, b) }] : [])) : [];
     if (pairs.length) {

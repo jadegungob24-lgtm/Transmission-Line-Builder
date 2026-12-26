@@ -179,7 +179,13 @@ Select a tower, pole or span and open the **Plan and profile** tab to see the wh
 - **Tower types:** list each type's angle, wind, weight and uplift limits in **Line settings**. Structures past a limit appear in **Checks**.
 - **Survey:** **Project** tab → **Survey (Excel/CSV)** reads structures or ground points. Import the structures first. Ground points within 10 m of the line replace the satellite terrain.
 - **Structure list:** **Export** tab → **Structure list (Excel)**. Add soil class, extensions, hardware and remarks with **List details**.
+- **Spot:** press **Spot** to drag a structure along the line, add one in a span, or place them at a repeated distance. The results change while you move it. Line crossings are checked after you drop it.
+- **Several conditions:** **View** → **Show conditions** draws hot, everyday and cold together.
+- **Corridor widths:** **Build** tab → **Corridor** sets your own widths left and right of the line. The right of way check still uses the widths of the standard.
+- **Restricted areas:** **Build** tab → **Areas** marks where no structure may stand, one is required, or work costs more.
+- **Accept a finding:** in **Checks**, open a warning or a fail and accept it with your name and reason. It opens again if its numbers change.
 - **Printing:** lay the drawing out on A3 sheets, print, and choose **Save as PDF** in the print window.
+- **Sheet sets:** in **Sheets**, a set remembers its stretch, scale, paper and layout. Record an issue, and sheets that change later are marked.
 - **CAD sheets:** in **Sheets**, **Download DWG** gives the same sheets for AutoCAD, side by side, 1 unit = 1 mm on paper. The satellite picture is not included. Use **Zoom Extents** after opening.
 
 > Lengths and angles are now computed on the WGS 84 ellipsoid. Before, north-south distances read up to 0.7% long, so lengths in older projects may change slightly.
@@ -207,6 +213,7 @@ Open the **Quantities** tab to see what a line needs: tower types, hardware, ins
 - **Autosave:** your network saves in the browser every time you change it.
 - **Export to a file:** **⚙ Settings** → **Export JSON** saves `ph-grid-network.json` to your Downloads.
 - **Load a file:** **⚙ Settings** → **Import JSON**.
+- **Revisions:** **Project** tab → **Revisions** saves a named copy and compares it with now or with another one. Revisions stay in this browser, so include them when you save a backup.
 - **Start over:** **⚙ Settings** → **Clear map**.
 
 > Autosave belongs to one browser. If you switch from Chrome to Edge, export from one and import into the other.

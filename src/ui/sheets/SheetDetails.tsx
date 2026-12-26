@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MAX_REVISIONS, Revision, SheetInfo } from '../../core/sheetInfo';
+import { Content, CONTENT_LABEL, CONTENTS, MAX_REVISIONS, PaperId, PAPERS, Revision, SheetInfo } from '../../core/sheetInfo';
 import { useStore } from '../../core/store';
 import { setLayout } from '../layout';
 import { Modal } from '../Modal';
@@ -9,7 +9,7 @@ import { Icon } from '../Icons';
 
 // The form for everything written around the drawing on the printed sheets.
 
-type TextKey = { [K in keyof SheetInfo]: SheetInfo[K] extends string ? K : never }[keyof SheetInfo];
+type TextKey = { [K in keyof SheetInfo]-?: SheetInfo[K] extends string ? K : never }[keyof SheetInfo];
 
 const TABLES: { key: TextKey; label: string; hint: string }[] = [
   { key: 'conductor', label: 'Conductor details', hint: 'Item | Phase conductor | Earth wire\nName | … | …\nDiameter (mm) | … | …' },
@@ -39,6 +39,10 @@ export function SheetDetails({ onClose }: { onClose: () => void }) {
     onClose();
     setLayout({ dialog: 'record' });
   };
+  const show = (c: Content, on: boolean) => {
+    const hide = CONTENTS.filter((q) => (q === c ? !on : d.hide?.includes(q)));
+    put({ hide: hide.length ? hide : undefined });
+  };
   const pick = async (f?: File) => {
     if (!f) return;
     try {
@@ -65,6 +69,19 @@ export function SheetDetails({ onClose }: { onClose: () => void }) {
       <h3>Sheet details</h3>
       <p className="muted small">Printed on every sheet and saved with the project. Anything left empty stays blank on the sheet.</p>
       <p className="small">The client, titles, location and numbers are the same values as in the <button className="btn" onClick={toInfo}>Project information…</button></p>
+
+      <h4>Paper and contents</h4>
+      <div className="imp-grid">
+        <label htmlFor={`${id}paper`}>Paper</label>
+        <select id={`${id}paper`} value={d.paper ?? 'A3'} onChange={(e) => put({ paper: e.target.value === 'A3' ? undefined : e.target.value as PaperId })}>
+          {(Object.keys(PAPERS) as PaperId[]).map((p) => <option key={p} value={p}>{`${p} landscape, ${PAPERS[p].w} × ${PAPERS[p].h} mm`}</option>)}
+        </select>
+      </div>
+      <fieldset className="sheet-shown">
+        <legend>Shown on the sheets</legend>
+        {CONTENTS.map((c) => <label key={c}><input type="checkbox" checked={!d.hide?.includes(c)} onChange={(e) => show(c, e.target.checked)} /><span>{CONTENT_LABEL[c]}</span></label>)}
+      </fieldset>
+      <p className="muted small">Larger paper shows more of the line at the same scale. Texts, tables and the title block keep their size.</p>
 
       <h4>Title block</h4>
       <div className="imp-grid">
@@ -125,7 +142,7 @@ export function SheetDetails({ onClose }: { onClose: () => void }) {
       ))}
 
       <div className="info-actions imp-actions sheet-save">
-        <button onClick={onClose}>Cancel</button>
+        <button onClick={leave}>Cancel</button>
         <button className="primary" onClick={save}>Save</button>
       </div>
     </Modal>,

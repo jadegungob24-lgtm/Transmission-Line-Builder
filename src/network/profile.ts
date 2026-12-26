@@ -120,7 +120,10 @@ export function computeProfile(
   const at = opts.at ?? 'hot';
   const sts = route.map((id) => structures[id]);
   if (sts.some((s) => !s)) return null;
-  const spanBetween = (a: string, b: string) => Object.values(spans).find((s) => (s.a === a && s.b === b) || (s.a === b && s.b === a));
+  const all = Object.values(spans);
+  // a long line looks each span up instead of going through all of them; the first of two is taken, as in the search
+  const known = route.length > 8 ? new Map(all.reverse().flatMap((s) => [[`${s.a}|${s.b}`, s], [`${s.b}|${s.a}`, s]] as [string, Span][])) : null;
+  const spanBetween = (a: string, b: string) => (known ? known.get(`${a}|${b}`) : all.find((s) => (s.a === a && s.b === b) || (s.a === b && s.b === a)));
 
   const stations: ProfileStation[] = [];
   const out: ProfileSpan[] = [];

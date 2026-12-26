@@ -1,0 +1,23 @@
+/* The Revisions window: saving, the list and the comparison. The frame is that of the line settings. */
+.modal.line-settings.rev-win { width: min(900px, calc(100vw - 24px)); }
+.rev-save { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 10px 0; }
+.rev-save .small { margin: 0; flex: 1 1 220px; }
+.rev-win .pd-what p { margin: 3px 0 0; }
+.rev-win .pd-acts { flex: 0 1 380px; }
+.rev-pick { gap: 8px 14px; }
+.rev-pick label { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.rev-pick select { min-width: 0; max-width: 280px; }
+.rev-t { max-height: min(42vh, 420px); }
+.rev-win .ls-scroll .rev-wrap { white-space: normal; overflow-wrap: anywhere; min-width: 90px; vertical-align: top; }
+.rev-win .ls-scroll .link { text-align: left; white-space: normal; }
+.rev-filter { display: flex; flex-wrap: wrap; gap: 4px; margin: 14px 0 0; }
+.rev-filter .btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; font-size: var(--fs-s); }
+.rev-filter .btn[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--accent); }
+.rev-filter .btn[aria-pressed='false'] { color: var(--muted); box-shadow: none; }
+.rev-filter b { font-variant-numeric: tabular-nums; }
+.rev-more { margin: 6px 0; }
+@media (max-width: 560px) {
+  .rev-win .pd-acts { flex: 1 1 100%; }
+  .rev-pick label { width: 100%; }
+  .rev-pick select { flex: 1; max-width: none; }
+}

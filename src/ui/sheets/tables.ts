@@ -2,6 +2,7 @@ import { VOLTAGES } from '../../catalog/voltages';
 import { bundleOf, chosenWire } from '../../core/criteria';
 import { clearanceTarget, crossingName, gapNeed, LAND_USE_LABEL, LAND_USES, LineDesign, TowerType, useClearance, WireConstants } from '../../core/lineDesign';
 import { sagConstants, SagWire } from '../../core/sagTension';
+import { Content, SheetInfo, tableRows } from '../../core/sheetInfo';
 import { STANDARDS } from '../../catalog/clearances';
 import { chainage, Profile } from '../../network/profile';
 import type { PlacedCrossing } from '../profile/draw';
@@ -48,6 +49,20 @@ export function clearanceRows(profile: Profile, { crossMin, standard }: Pick<Lin
     if (m > 0) rows.push([`Minimum gap to a ${kv} kV line`, `${m} m`]);
   }
   return [...rows, ...ownRows];
+}
+
+export interface SideTable { id: Content; title: string; rows: string[][]; ruled: boolean; head?: boolean }
+/** The tables beside the drawing, as far as they are shown and have rows. */
+export function sideTables(info: SheetInfo, profile: Profile, design: LineDesign, crossings: PlacedCrossing[]): SideTable[] {
+  // what the engineer typed always wins; without it the sheet lists the project's own values
+  const typed = (s: string, own: () => string[][]) => { const rows = tableRows(s); return rows.length ? rows : own(); };
+  const all: SideTable[] = [
+    { id: 'conductor', title: 'CONDUCTOR DETAILS', rows: typed(info.conductor, () => conductorRows(profile, design)), ruled: true },
+    { id: 'spotting', title: 'TOWER SPOTTING DATA', rows: typed(info.spotting, () => towerRows(design.towers)), ruled: true, head: true },
+    { id: 'clearances', title: 'CLEARANCES', rows: typed(info.clearances, () => clearanceRows(profile, design, crossings)), ruled: false },
+    { id: 'sag', title: 'SAG TEMPLATE DATA', rows: typed(info.sag, () => sagRows(profile, design)), ruled: false },
+  ];
+  return all.filter((s) => !info.hide?.includes(s.id) && s.rows.length > 0);
 }
 
 /** The voltages of a line that have a sag design, each with the ending its rows need to be told apart. */

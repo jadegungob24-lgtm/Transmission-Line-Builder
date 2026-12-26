@@ -2,13 +2,17 @@ import writeXlsxFile from 'write-excel-file/browser';
 import { create } from 'zustand';
 import { compareBackup, contentsOf, Report, Totals, totalsOf } from '../core/backup';
 import { gridLine } from '../core/crs';
+import { readRevisions, Revision } from '../core/revisions';
 import { fillElevations, missingElevations } from '../core/elevations';
+import { setOf } from '../core/sheetSets';
 import { useHud, useStore } from '../core/store';
 import { buildStructureListSheets, LIST_PRINT, SheetNos } from '../core/structureList';
 import { readRulers, useDraw } from '../map/drawTools';
 import { lineTakeoff } from '../network/lineTakeoff';
+import { traceLines } from '../network/lines';
 import { computeProfile } from '../network/profile';
 import { withBusy } from './busy';
+import { addRevisions } from './revisionStore';
 import { setLayout } from './layout';
 import { exportDwg, exportKmz, exportScheduleXlsx } from './Schedule';
 import { planSheets } from './sheets/plan';
@@ -32,9 +36,10 @@ const spanLength = (a: Parameters<typeof gridLine>[0], b: Parameters<typeof grid
 export const backupTotals = (): Totals => totalsOf({ ...useStore.getState(), rulers: useDraw.getState().rulers }, spanLength);
 
 /** The whole project as one file: the network, its drawings and its ruler lines, and a count of them. */
-export function backupText() {
+export function backupText(revisions?: Revision[]) {
   const d = { ...JSON.parse(useStore.getState().exportSave()), rulers: useDraw.getState().rulers };
-  return JSON.stringify({ contents: contentsOf(d, new Date(), spanLength), ...d });
+  // the revisions come last and apart: versions of the app that do not know them read the rest as always
+  return JSON.stringify({ contents: { ...contentsOf(d, new Date(), spanLength), ...(revisions ? { revisions: revisions.length } : {}) }, ...d, ...(revisions ? { revisions } : {}) });
 }
 
 /** What came back from the last restored file, for the Backup window; null = the window is about saving one. */
@@ -46,8 +51,8 @@ export function openBackup() {
 
 const some = (n: number, one: string) => (n ? [`${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`] : []);
 
-/** Put a backup file in place of the open project. */
-export function loadBackup(text: string, name: string) {
+/** Put a backup file in place of the open project. The promise is there when revisions are still being stored. */
+export function loadBackup(text: string, name: string): Promise<void> | void {
   let file: any;
   try { file = JSON.parse(text); } catch { file = null; }
   if (!file || typeof file !== 'object' || !file.structures || !file.spans) return say(`${name} is not a valid backup file`, false);
@@ -61,8 +66,28 @@ export function loadBackup(text: string, name: string) {
   if (!s.importSave(text)) return say(`${name} is not a valid backup file`, false);
   if (lines) useDraw.setState({ rulers: readRulers(file.rulers), rulerSel: [] });
   // counted from what the app has now, not from the file
-  useRestored.setState({ report: compareBackup(file, { ...useStore.getState(), rulers: useDraw.getState().rulers }, name, spanLength) });
+  const report = compareBackup(file, { ...useStore.getState(), rulers: useDraw.getState().rulers }, name, spanLength);
+  const told = file.contents?.revisions;
+  const had = Number.isInteger(told) && told > 0 ? told as number : Array.isArray(file.revisions) ? file.revisions.length : 0;
+  if (had) report.revisions = { had, now: null, damaged: [], renamed: [] };
+  useRestored.setState({ report });
   setLayout({ settings: false, dialog: 'backup' });
+  if (had) return restoreRevisions(file.revisions, report, useStore.getState().projectId);
+}
+
+/** Add the revisions of a file to those the project has. Nothing that is here already is replaced. */
+async function restoreRevisions(list: unknown, report: Report, projectId: string) {
+  const { good, damaged } = readRevisions(list);
+  const { had } = report.revisions!;
+  let done: Report['revisions'];
+  try {
+    const { kept, renamed } = await addRevisions(projectId, good);
+    done = { had, now: kept, damaged, renamed, ...(Array.isArray(list) ? {} : { error: 'The list of revisions in the file can not be read.' }) };
+  } catch (e) {
+    done = { had, now: 0, damaged, renamed: [], error: (e as Error).message };
+  }
+  // the window may show another report by now
+  if (useRestored.getState().report === report) useRestored.setState({ report: { ...report, revisions: done } });
 }
 
 /** Download a text as a .json file. */
@@ -75,10 +100,9 @@ export function downloadJson(text: string, name: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-export function backupJson() {
-  const s = useStore.getState();
-  downloadJson(backupText(), s.projects.find((p) => p.id === s.projectId)?.name ?? 'network');
-}
+const downloadBackup = (text: string) => { const s = useStore.getState(); downloadJson(text, s.projects.find((p) => p.id === s.projectId)?.name ?? 'network'); };
+export const backupJson = () => downloadBackup(backupText());
+export const backupWithRevisions = (revisions: Revision[]) => downloadBackup(backupText(revisions));
 
 export function restoreJson() {
   const input = document.createElement('input');
@@ -98,8 +122,12 @@ export const sheetNumbers: SheetNos = (route) => {
   // where the sheets are cut depends on the length only, so the ground is not needed
   const p = computeProfile(route, structures, spans, () => null, new Map());
   if (!p) return [];
-  const { sheets } = planSheets(p, [], sheet);
-  return p.stations.map(({ x }) => sheets.flatMap((s, i) => (x >= s.x0 - 1e-6 && x <= s.x1 + 1e-6 ? [i + 1] : [])));
+  // of two spans between the same structures, the line of the one that the profile and its sheets show
+  const lines = traceLines(structures, spans);
+  const line = lines.find((l) => l.spans.includes(p.spans[0].id)) ?? { spans: p.spans.map((s) => s.id), route };
+  const set = setOf(line, sheet.sets, (id) => !!spans[id], lines);
+  const { sheets } = planSheets(p, [], sheet, set);
+  return p.stations.map(({ x }) => sheets.flatMap((s) => (x >= s.x0 - 1e-6 && x <= s.x1 + 1e-6 ? [s.no] : [])));
 };
 
 /** Download the Structure List (.xlsx), one worksheet per line. */

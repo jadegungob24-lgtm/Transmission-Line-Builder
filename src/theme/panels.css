@@ -8,8 +8,8 @@
   .app:not(.max) .work:has(> .left:not(.going)) .stage { margin-left: -14px; }
   .app:not(.max) .work:has(> .right:not(.going)) .stage { margin-right: -14px; }
   .app:not(.max) .work:has(> .left:not(.going)) .stage :is(.draw-panel, .orbit-hint, .road-legend-map, .maplibregl-ctrl-bottom-left) { margin-left: 14px; }
-  .app:not(.max) .work:has(> .right:not(.going)) .stage :is(.navw, .maplibregl-ctrl-bottom-right) { margin-right: 14px; }
-  .app:not(.max) .centre:has(> .dock:not(.full, .top-dock)) > .stage :is(.road-legend-map, .hint, .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right) { margin-bottom: 14px; }
+  .app:not(.max) .work:has(> .right:not(.going)) .stage :is(.navw, .res-legend, .maplibregl-ctrl-bottom-right) { margin-right: 14px; }
+  .app:not(.max) .centre:has(> .dock:not(.full, .top-dock)) > .stage :is(.road-legend-map, .res-legend, .hint, .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right) { margin-bottom: 14px; }
   .left, .right { z-index: 1; }
   /* a window or list opened from a panel lies over everything */
   .left:has(.modal-bg, .xt-menu, .rmenu, .pp-show, .sg-cols), .right:has(.modal-bg, .xt-menu, .rmenu, .pp-show, .sg-cols) { z-index: 20; }

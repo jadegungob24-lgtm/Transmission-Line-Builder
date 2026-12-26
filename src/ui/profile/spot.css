@@ -1,0 +1,27 @@
+/* plan and profile: Spot (placing structures) and several conditions at once */
+.profile { position: relative; }
+.pp-svg.spotting { outline: none; }
+.pp-svg.spotting:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.spot-grab { cursor: ew-resize; touch-action: none; }
+.pp-adding.spot-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.spot-bar .btn { margin-left: 0; }
+.spot-bar .seg button { padding: 3px 9px; }
+.spot-bar label { display: inline-flex; align-items: center; gap: 5px; }
+.spot-bar input { width: 64px; }
+.spot-bar input, .spot-bar select { background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: var(--r); padding: 3px 5px; max-width: min(280px, 100%); }
+.spot-bar input[aria-invalid='true'] { border-color: var(--bad); }
+.spot-say { flex: 1 1 220px; min-width: 0; max-height: 4.4em; overflow: auto; }
+.profile > .spot-facts {
+  position: absolute; bottom: 6px; z-index: 5; width: min(290px, 62%); overflow: hidden; pointer-events: none;
+  display: flex; flex-direction: column; gap: 2px; padding: 6px 9px; font-size: var(--fs-s); line-height: 1.35;
+}
+/* moved by the keys: the pointer is free to scroll it */
+.spot-facts.still { pointer-events: auto; overflow: auto; }
+.spot-facts > * { flex: none; }
+.spot-facts.left { left: 10px; }
+.spot-facts.right { right: 10px; }
+.pp-show { max-height: calc(100vh - 16px); overflow-y: auto; }
+.pp-conds { margin: 0; padding: 6px 0 0; border: 0; border-top: 1px solid var(--hair); display: flex; flex-direction: column; gap: 6px; }
+.pp-conds legend { float: left; padding: 0; font-weight: 600; }
+.pp-conds label .muted { margin-left: auto; text-align: right; }
+.pp-away { fill: var(--text); font-weight: 600; }

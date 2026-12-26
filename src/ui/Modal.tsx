@@ -3,11 +3,13 @@ import { useEffect, useRef } from 'react';
 /** A window over the app: Esc or a click outside closes it, and Tab stays inside. */
 export function Modal({ label, className = '', onClose, children }: { label: string; className?: string; onClose: () => void; children: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
+  /** Read before a field inside takes the focus. */
+  const opener = useRef(document.activeElement as HTMLElement | null);
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    box.current?.focus();
+    const before = opener.current;
+    if (!box.current?.contains(document.activeElement)) box.current?.focus();
     const key = (e: KeyboardEvent) => {
       if (document.querySelector('.imp-bg')) return; // the import window is on top
       if (e.key === 'Escape') {

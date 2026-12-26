@@ -1,0 +1,3 @@
+/* Wire length along the sag curve, beside the approved lengths in the Quantities panel. */
+.q-curve { max-width: 380px; }
+.q-curve p { margin: 4px 0 0; }

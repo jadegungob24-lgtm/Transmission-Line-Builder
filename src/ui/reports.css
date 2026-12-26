@@ -1,0 +1,56 @@
+/* Reports window, and the pages it prints. The frame is that of the line settings. */
+.modal.line-settings.rep-win { width: min(1160px, calc(100vw - 24px)); height: calc(100vh - 40px); }
+.rep-win .ls-body { display: flex; flex-direction: column; }
+.rep-win .ls-body > * { flex: none; }
+.rep-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; margin: 0 0 8px; font-size: var(--fs-s); }
+.rep-bar label { display: flex; flex-direction: column; gap: 3px; flex: 0 1 240px; min-width: 0; }
+.rep-bar .rep-check { flex-direction: row; align-items: center; gap: 6px; flex: 0 1 auto; padding: 5px 0; }
+.rep-bar .rep-check input { flex: none; margin: 0; }
+.rep-bar > .small { margin: 0; padding: 5px 0; }
+.rep-wait { display: flex; align-items: center; gap: 8px; }
+.rep-win .ls-body > .rep-screen { flex: 1 0 320px; min-height: 0; height: 0; overflow: auto; padding: 14px; background: var(--head); border: 1px solid var(--line); }
+.rep-win .imp-actions button:disabled { opacity: 0.45; cursor: default; }
+@media (max-width: 560px) {
+  .rep-bar label { flex: 1 1 100%; }
+  .rep-win .ls-body > .rep-screen { padding: 6px; }
+}
+
+/* the page itself: dark on white in both themes, as it is on paper */
+.rep-doc { background: #fff; color: #14181f; font: 8.5pt/1.35 Arial, Helvetica, sans-serif; font-variant-numeric: tabular-nums; }
+.rep-screen .rep-doc { min-width: 760px; max-width: 1060px; margin: 0 auto; padding: 22px 26px; box-shadow: var(--shadow); }
+.rep-doc h1 { margin: 0 0 8px; font-size: 15pt; }
+.rep-doc h2 { margin: 14px 0 4px; font-size: 10.5pt; break-after: avoid; }
+.rep-doc h3 { margin: 8px 0 3px; font-size: 8.5pt; break-after: avoid; }
+.rep-doc p { margin: 3px 0; }
+.rep-doc .rep-note { color: #4a5260; }
+.rep-doc .rep-more { font-style: italic; }
+.rep-doc dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; margin: 4px 0; }
+.rep-doc dl > div { display: grid; grid-template-columns: 42% 1fr; gap: 8px; padding: 2px 0; border-bottom: 0.5px solid #cdd2da; break-inside: avoid; }
+.rep-doc dt { color: #4a5260; }
+.rep-doc dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.rep-doc table { width: 100%; border-collapse: collapse; font-size: 7.5pt; }
+.rep-doc th { padding: 3px 4px; background: #e8ecf2; border-bottom: 1px solid #6b7482; text-align: left; vertical-align: bottom; }
+.rep-doc td { padding: 2px 4px; vertical-align: top; overflow-wrap: break-word; }
+.rep-doc td.r { white-space: nowrap; }
+.rep-doc th.r, .rep-doc td.r { text-align: right; }
+.rep-doc tbody { break-inside: avoid; border-bottom: 0.5px solid #cdd2da; }
+/* the words say the state; the mark at the edge and the weight only help to find it */
+.rep-doc tbody.fail { border-left: 3px solid #b00020; }
+.rep-doc tbody.fail > tr:first-child > td:first-child { font-weight: 700; }
+.rep-doc tbody.warn { border-left: 3px solid #b87400; }
+.rep-doc tbody.none { border-left: 3px dashed #7a8290; }
+.rep-doc .rep-how td { padding: 0 4px 4px 16px; color: #333b47; }
+.rep-doc ol { margin: 2px 0 0; padding-left: 18px; }
+.rep-doc .rep-page { margin-top: 22px; padding-top: 6px; border-top: 1px solid #6b7482; }
+.rep-fig { margin: 6px 0 0; break-inside: avoid; }
+.rep-fig svg { display: block; width: 100%; max-width: 640px; margin: 0 auto; }
+.rep-fig text { font: 10px Arial, Helvetica, sans-serif; }
+.rep-fig .rep-dim { font-size: 8.5px; }
+.rep-fig figcaption { color: #4a5260; font-size: 7.5pt; }
+
+/* kept off screen until it is printed */
+.rep-print { position: fixed; top: 0; left: -1000mm; width: 270mm; }
+@media print {
+  .rep-print { position: static; width: auto; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .rep-print .rep-page { break-before: page; margin-top: 0; padding-top: 0; border-top: 0; }
+}

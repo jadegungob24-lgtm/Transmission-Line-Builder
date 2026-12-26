@@ -48,3 +48,17 @@
   .svi-name { grid-template-columns: 70px 1fr; }
   .svi-name > .bad { grid-column: 2; }
 }
+
+/* Saved settings, also in the drawing import */
+.svi-set { display: grid; grid-template-columns: 110px minmax(0, 260px) 1fr; gap: 6px 10px; align-items: center; margin-top: 6px; }
+.svi-set select, .svi-set input { grid-column: 2; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: var(--r); padding: 4px 6px; font: inherit; min-width: 0; }
+.svi-set label { grid-column: 1; }
+.svi-set input { text-align: left; }
+.svi-set input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.svi-set button:disabled { opacity: 0.45; cursor: default; }
+.svi-saved .svi-remove { color: var(--bad); }
+.svi-saved [role='status']:empty { margin: 0; }
+@media (max-width: 480px) {
+  .svi-set { grid-template-columns: 70px 1fr; }
+  .svi-set .svi-links { grid-column: 2; }
+}

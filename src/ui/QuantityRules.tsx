@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useStore } from '../core/store';
 import { EVERY_KEYS, QTY_COLUMNS, RULE_FIELDS, SET_KEYS, TakeoffRules } from '../core/takeoff';
 import { Modal } from './Modal';
+import { openCriteria } from './openCriteria';
 import { readNum } from './StructureDetails';
 import { rowKeys } from './TowerTypes';
 import './lineSettings.css';
@@ -32,7 +33,7 @@ export function RulesDialog({ onClose }: { onClose: () => void }) {
   const first = useMemo(() => ({
     nums: Object.fromEntries(RULE_FIELDS.map((f) => [f.key, text(now[f.key])])) as Record<NumKey, string>,
     every: Object.fromEntries(EVERY_KEYS.map((k) => [k, text(now.every[k])])) as Record<string, string>,
-    rows: design.towers.map((t) => ({ code: t.code, over: text(t.over), ...Object.fromEntries(SET_KEYS.map((k) => [k, text(now.sets[t.code]?.[k])])) }) as Record<string, string>),
+    rows: design.towers.map((t) => ({ code: t.code, ...Object.fromEntries(SET_KEYS.map((k) => [k, text(now.sets[t.code]?.[k])])) }) as Record<string, string>),
     hang: now.spacerAtSuspension,
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
   const [d, setD] = useState(first);
@@ -52,20 +53,13 @@ export function RulesDialog({ onClose }: { onClose: () => void }) {
       return v ?? undefined;
     };
     for (const k of EVERY_KEYS) { const v = count(d.every[k], k); if (v != null) rules.every[k] = v; }
-    const used = new Set<number>();
-    const towers = design.towers.map((t, i) => {
+    design.towers.forEach((t, i) => {
       const r = d.rows[i];
-      const over = readNum(r.over, 0, 180);
-      if (over === null) errors[`${i}.over`] = 'Enter an angle from 0 to 180°';
-      else if (over !== undefined && used.has(over)) errors[`${i}.over`] = 'Two types are chosen above the same angle';
-      else if (over !== undefined) used.add(over);
       const set: Record<string, number> = {};
       for (const k of SET_KEYS) { const v = count(r[k], `${i}.${k}`); if (v != null) set[k] = v; }
       if (Object.keys(set).length) rules.sets[t.code] = set; else delete rules.sets[t.code];
-      const { over: _was, ...rest } = t;
-      return over == null ? rest : { ...rest, over };
     });
-    return { next: { ...design, takeoff: rules, towers }, errors };
+    return { next: { ...design, takeoff: rules }, errors };
   }, [d, design, now]);
   const wrong = Object.keys(errors).length > 0;
   const changed = JSON.stringify(d) !== JSON.stringify(first);
@@ -77,6 +71,7 @@ export function RulesDialog({ onClose }: { onClose: () => void }) {
     onClose();
   };
   const leave = () => { if (!changed || confirm('Close without saving the changes?')) onClose(); };
+  const toTypes = () => { if (!changed || confirm('Close without saving the changes?')) { onClose(); openCriteria('towers'); } };
   const bad = (k: string) => (tried ? errors[k] : undefined);
   const setRow = (i: number, k: string, v: string) => setD({ ...d, rows: d.rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)) });
 
@@ -88,20 +83,22 @@ export function RulesDialog({ onClose }: { onClose: () => void }) {
         <h4><Icon name="lineAngle" /> Tower types</h4>
         <p className="muted small">
           A tower takes the type with the highest angle it is above. The counts are what "Fill in from tower type" puts in; they change nothing by themselves.
-          Types are added and renamed in the line settings, in the plan and profile.
+          The types and the angles are in the Design criteria.
         </p>
+        <div className="info-actions cr-actions"><button onClick={toTypes}>Change the tower types</button></div>
         {design.towers.length > 0 ? (
           <div className="ls-scroll sl-scroll">
             <table>
-              <thead><tr><th className="ls-name sl-name">Type</th><th>Chosen above (°)</th>{SET_KEYS.map((k) => <th key={k}>{label(k)}</th>)}</tr></thead>
+              <thead><tr><th className="ls-name sl-name">Type</th><th className="r">Chosen above (°)</th>{SET_KEYS.map((k) => <th key={k}>{label(k)}</th>)}</tr></thead>
               <tbody onKeyDown={rowKeys}>
                 {design.towers.map((t, i) => (
                   <tr key={t.code}>
                     <th scope="row" className="ls-name sl-name">{t.code}</th>
-                    {['over', ...SET_KEYS].map((k, c) => (
+                    <td className="r muted">{t.over ?? '–'}</td>
+                    {SET_KEYS.map((k, c) => (
                       <td key={k}>
                         <input data-row={i} data-col={c} inputMode="decimal" maxLength={8} value={d.rows[i][k]} aria-invalid={!!bad(`${i}.${k}`)} title={bad(`${i}.${k}`)}
-                          aria-label={`${k === 'over' ? 'Chosen above (°)' : label(k)}, ${t.code}`} onChange={(e) => setRow(i, k, e.target.value)} />
+                          aria-label={`${label(k)}, ${t.code}`} onChange={(e) => setRow(i, k, e.target.value)} />
                       </td>
                     ))}
                   </tr>

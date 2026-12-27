@@ -11,7 +11,9 @@ import { Icon } from './Icons';
 import { setLayout, useLayout } from './layout';
 import { Modal } from './Modal';
 import { readNum } from './readNum';
-import { rowKeys } from './TowerTypes';
+import { TowerErrors } from './towerDraft';
+import { rowKeys, TowerTypes } from './TowerTypes';
+import { WireTable } from './WireTable';
 import './lineSettings.css';
 import './criteria.css';
 
@@ -28,11 +30,26 @@ const BASIS_FIELDS: { key: keyof typeof BASIS_MAX; label: string }[] = [
 ];
 const USES: LoadCase[] = ['hot', 'everyday', 'cold', 'wind'];
 const CROSSED = [...Object.values(VOLTAGES).map((q) => ({ label: q.label, wire: q.kv as number | 'gw' | 'comm' })), { label: 'Shield wire or OPGW', wire: 'gw' as const }, { label: 'Communication line', wire: 'comm' as const }];
-const CONSTANTS: { label: string; key: keyof WireConstants }[] = [
-  { label: 'Conductor, everyday', key: 'C' }, { label: 'Conductor, hot', key: 'hotC' }, { label: 'Conductor, cold', key: 'coldC' }, { label: 'Conductor, with wind', key: 'windC' },
-  { label: 'OPGW, everyday', key: 'gwC' }, { label: 'OPGW, hot', key: 'hotGwC' }, { label: 'OPGW, cold', key: 'coldGwC' }, { label: 'OPGW, with wind', key: 'windGwC' },
-];
-const WEIGHT_AT: Record<LineDesign['weightAt'], string> = { both: 'hot and cold', all: 'hot, cold and with wind', hot: 'hot only', cold: 'cold only' };
+
+/** The clearances a standard gives for one voltage: shown, not typed. */
+function StandardFields({ v, standard, circuits, onCircuits }: { v: VoltageId; standard: StandardId; circuits: 1 | 2; onCircuits: (n: 1 | 2) => void }) {
+  const d = { standard, wires: circuits === 1 ? { [v]: { circuits } } : {} } as unknown as LineDesign;
+  const rows = [null, ...LAND_USES.filter((u) => u !== 'other')].map((u) => ({ label: u ? LAND_USE_LABEL[u] : 'Unmarked ground', ...byStandard(d, v, u)! }));
+  return (
+    <fieldset className="ls-volt">
+      <legend>{VOLTAGES[v].label}</legend>
+      <dl className="ls-std">
+        {rows.map((r) => <div key={r.label}><dt>{r.label}</dt><dd>{r.m.toFixed(2)}{r.by !== standard && <span className="muted"> {GAP_FROM[r.by]}</span>}</dd></div>)}
+      </dl>
+      {standard === 'ngcp' && BY_CIRCUITS.includes(VOLTAGES[v].kv) && (
+        <label className="ls-line">
+          <span>Circuits on the towers, {VOLTAGES[v].label}</span>
+          <select value={circuits} onChange={(e) => onCircuits(e.target.value === '1' ? 1 : 2)}><option value={1}>One</option><option value={2}>Two</option></select>
+        </label>
+      )}
+    </fieldset>
+  );
+}
 
 export function Criteria() {
   const design = useStore((s) => s.design);
@@ -47,7 +64,7 @@ export function Criteria() {
   const focusOn = useRef<string[]>([]);
   const { next, errors, changed, states } = useMemo(() => readCriteriaDraft(design, d, lines), [design, d, lines]);
   const wrong = Object.keys(errors).length > 0;
-  const groups = criteriaInUse(design, lines);
+  const groups = criteriaInUse(next, lines);
   const count = (at: 'now' | 'next') => groups.filter((id) => states[id]?.[at] === 'confirmed').length;
 
   useEffect(() => { if (tried) box.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(); }, [tried]);
@@ -94,7 +111,7 @@ export function Criteria() {
     const invalid = Object.keys(errors).some((e) => e === id || (e.startsWith(`${id}.`) && e !== `${id}.confirm`));
     const press = () => setBasis(id, { ok: b.ok !== 'keep' ? 'keep' : will === 'confirmed' ? 'clear' : 'confirm' });
     return (
-      <section className="cr-group" key={id} aria-label={title}>
+      <section className="cr-group" key={id} data-group={id} aria-label={title}>
         <div className="cr-head">
           <h4><Icon name={icon} /> {title}</h4>
           <span className={`cr-state ${will}`}><Icon name={STATE[will].icon} /> {STATE[will].label}</span>
@@ -144,7 +161,6 @@ export function Criteria() {
 
   const volts = groundVoltages(design, lines);
   const crossVolts = lines.length ? volts.filter((v) => lines.includes(v)) : volts;
-  const byCircuits = volts.filter((v) => BY_CIRCUITS.includes(VOLTAGES[v].kv));
   const setCases = (cases: CaseDraft[], ...focus: string[]) => { focusOn.current = focus; setD({ ...d, cases }); };
   const edit = (id: string, p: Partial<CaseDraft>) => setCases(d.cases.map((c) => (c.id === id ? { ...c, ...p } : c)));
   const moveCase = (i: number, by: 1 | -1) => {
@@ -168,42 +184,39 @@ export function Criteria() {
       {std ? (
         <>
           <p className="muted small">
-            Used for every line in this project. Your own values are kept, and come back when you choose them again.
-            Ground clearance over unmarked ground (m); the values for each land use are in Line settings.
+            Used for every line in this project, in metres. A stretch with a clearance of its own keeps it. Your own values are kept, and come back when you choose them again.
+            {std === 'ngcp' && ' Marked PEC: NGCP gives no value, or a lower one. The NGCP heights depend on the circuits on the towers.'}
           </p>
-          {list(volts.map((v) => {
-            const r = byStandard(next, v, null)!;
-            return { label: VOLTAGES[v].label, value: <>{r.m.toFixed(2)}{r.by !== std && <span className="muted"> {GAP_FROM[r.by]}</span>}</> };
-          }))}
-          {std === 'ngcp' && byCircuits.length > 0 && (
-            <p className="muted small">
-              The NGCP heights depend on the circuits on the towers. Now: {byCircuits.map((v) => `${VOLTAGES[v].label}, ${design.wires[v]?.circuits === 1 ? 'one circuit' : 'two circuits'}`).join('; ')}. Change this in Line settings.
-            </p>
-          )}
+          {volts.map((v) => (
+            <StandardFields
+              key={v} v={v} standard={std} circuits={d.single.includes(v) ? 1 : 2}
+              onCircuits={(n) => setD({ ...d, single: n === 1 ? [...d.single, v] : d.single.filter((q) => q !== v) })}
+            />
+          ))}
         </>
       ) : (
         <>
           <p className="muted small">
-            Ground clearance to keep below the lowest conductor, checked hot. Empty = the value shown, which is the usual one of the voltage class.
-            Clearances by land use are changed in Line settings, and confirmed together with these. NGCP asks new lines to follow its own standard; PEC is the code minimum.
+            Ground clearance to keep below the lowest conductor, checked hot. Empty = the value shown. General is for ground without a marked land use; the others are for the stretches marked with one.
+            NGCP asks new lines to follow its own standard; PEC is the code minimum.
           </p>
-          <div className="ls-fields">
-            {volts.map((v) => (
-              <label key={v}>
-                <span className="muted">{VOLTAGES[v].label} (m)</span>
-                <input
-                  inputMode="decimal" maxLength={12} placeholder={String(groundClearance(VOLTAGES[v].kv))} value={d.ground[v] ?? ''} aria-invalid={!!bad(`clearance.${v}`)}
-                  aria-label={`Ground clearance, ${VOLTAGES[v].label} (m)`} onChange={(e) => setD({ ...d, ground: { ...d.ground, [v]: e.target.value } })}
-                />
-                {bad(`clearance.${v}`) && <span className="bad">{bad(`clearance.${v}`)}</span>}
+          {volts.map((v) => {
+            const general = readNum(d.ground[v] ?? '', 0.1, 50) ?? groundClearance(VOLTAGES[v].kv);
+            const field = (key: string, label: string, value: string, hint: number, put: (t: string) => void) => (
+              <label key={key}>
+                <span className="muted">{label} (m)</span>
+                <input inputMode="decimal" maxLength={12} placeholder={String(hint)} value={value} aria-invalid={!!bad(key)} aria-label={`${label}, ${VOLTAGES[v].label} (m)`} onChange={(e) => put(e.target.value)} />
+                {bad(key) && <span className="bad">{bad(key)}</span>}
               </label>
-            ))}
-          </div>
-          {volts.filter((v) => design.wires[v]?.uses).map((v) => (
-            <p key={v} className="small">
-              {VOLTAGES[v].label} by land use (m): {LAND_USES.flatMap((u) => (design.wires[v]!.uses![u] != null ? [`${LAND_USE_LABEL[u].toLowerCase()} ${design.wires[v]!.uses![u]}`] : [])).join(', ')}.
-            </p>
-          ))}
+            );
+            return (
+              <fieldset key={v} className="ls-fields">
+                <legend>{VOLTAGES[v].label}</legend>
+                {field(`clearance.${v}`, 'General', d.ground[v] ?? '', groundClearance(VOLTAGES[v].kv), (t) => setD({ ...d, ground: { ...d.ground, [v]: t } }))}
+                {LAND_USES.map((u) => field(`clearance.${v}.${u}`, LAND_USE_LABEL[u], d.uses[v]?.[u] ?? '', general, (t) => setD({ ...d, uses: { ...d.uses, [v]: { ...d.uses[v]!, [u]: t } } })))}
+              </fieldset>
+            );
+          })}
           {volts.length === 0 && <p className="small">No lines yet. A voltage appears here once a line uses it.</p>}
         </>
       )}
@@ -305,10 +318,16 @@ export function Criteria() {
 
   const constants = (v: VoltageId) => (
     <>
-      <p className="muted small">H/w (m). Change these in Line settings, in the Plan and profile view of a {VOLTAGES[v].label} line.</p>
-      {list(CONSTANTS.map(({ label, key }) => ({ label, value: design.wires[v]?.[key] ?? <span className="muted">Not entered</span> })))}
+      <p className="muted small">
+        H/w at each temperature, from the sag-tension design, for every line of this voltage. Empty = the value shown. Without a hot constant the line is drawn at everyday sag and its hot clearance is not evaluated;
+        without a cold or wind constant, that condition is not checked. The wind constant is the horizontal tension with wind divided by the bare weight of the wire. It is used for weight spans only.
+        To work them out from a tension, open Line settings in the Plan and profile view of a {VOLTAGES[v].label} line.
+      </p>
+      {d.wires[v] && <WireTable v={v} t={d.wires[v]!} error={(k: keyof WireConstants) => bad(`wires:${v}.${k}`)} onChange={(t) => setD({ ...d, wires: { ...d.wires, [v]: t } })} />}
     </>
   );
+  const towerErrors: Record<number, TowerErrors> = {};
+  if (tried) for (const [k, text] of Object.entries(errors)) { const at = /^towers\.(\d+)\.(\w+)$/.exec(k); if (at) (towerErrors[Number(at[1])] ??= {})[at[2] as keyof TowerErrors] = text; }
   const q = design.takeoff;
 
   return (
@@ -339,9 +358,7 @@ export function Criteria() {
           </>
         ))}
         {group('cases', 'windSpan', 'Weather cases', cases)}
-        {groups.includes('towers') && group('towers', 'suspension', 'Tower types', (
-          <p className="small">{design.towers.map((t) => t.code).join(', ')}. Weight span limits apply {WEIGHT_AT[design.weightAt]}. <span className="muted">Limits are shown and changed in Line settings, in the Plan and profile view.</span></p>
-        ))}
+        {group('towers', 'suspension', 'Tower types', <TowerTypes rows={d.towers} errors={towerErrors} weightAt={d.weightAt} onRows={(towers) => setD({ ...d, towers })} onWeightAt={(weightAt) => setD({ ...d, weightAt })} />)}
         {groups.flatMap((id) => (id.startsWith('wires:') ? group(id, 'sag', `Sag constants, ${VOLTAGES[id.slice(6) as VoltageId].label}`, constants(id.slice(6) as VoltageId)) : []))}
         {q && group('quantities', 'quantities', 'Quantity rules', (
           <>

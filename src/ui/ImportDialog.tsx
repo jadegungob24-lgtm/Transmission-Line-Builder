@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { itemsBounds, KmlDrawing, OverlayItem, readKmlDrawing } from '../core/kmlImport';
 import { useStore } from '../core/store';
-import { runtime } from '../map/runtime';
 import { withBusy } from './busy';
-import { showMap } from './layout';
+import { flyToBounds } from './flyToBounds';
+import { ImportRoads } from './RoadPanel';
 import { Icon } from './Icons';
 
-// Import a Google Earth .kmz / .kml as a drawing on the map: its pins, lines and
-// areas exactly as they are in the file, in their own colours. Nothing is turned into
-// structures or spans. Pick which placemarks to show, then "Add to map".
+// Import a Google Earth .kmz / .kml: as a drawing on the map, its pins, lines and areas exactly
+// as they are in the file, or its lines as access roads. Nothing is turned into structures or
+// spans. For a drawing, pick which placemarks to show, then "Add to map".
 
 const EVENT = 'phgrid:import-kml';
 /** Open the file picker for a Google Earth import (from any button). */
@@ -24,19 +24,16 @@ function Swatch({ it }: { it: OverlayItem }) {
   return <i className="kmz-sw area" style={{ borderColor: it.color, background: it.fill ? it.fillColor : 'transparent' }} />;
 }
 
-/** Fly to a drawing (or part of it). */
-export function flyToBounds(b: [number, number, number, number] | null, padding: number | { top: number; bottom: number; left: number; right: number } = 90) {
-  const map = runtime.map;
-  if (!map || !b) return;
-  showMap();
-  runtime.nav?.interrupt();
-  const pad = b[0] === b[2] && b[1] === b[3] ? 0.01 : 0;
-  map.fitBounds([[b[0] - pad, b[1] - pad], [b[2] + pad, b[3] + pad]], { padding, maxZoom: 16, duration: 1000 });
-}
+const AS_KEY = 'phgrid.kmz.as';
+type As = 'drawing' | 'roads';
+/** How the last file was brought in. */
+const lastAs = (): As => { try { return localStorage.getItem(AS_KEY) === 'roads' ? 'roads' : 'drawing'; } catch { return 'drawing'; } };
 
 export function ImportDialog() {
   const input = useRef<HTMLInputElement>(null);
-  const [file, setFile] = useState<{ name: string; drawing: KmlDrawing } | null>(null);
+  const [file, setFile] = useState<{ name: string; drawing: KmlDrawing; raw: File } | null>(null);
+  const [as, setAs] = useState<As>(lastAs);
+  const choose = (v: As) => { setAs(v); try { localStorage.setItem(AS_KEY, v); } catch { /* storage blocked: just not remembered */ } };
   const [sel, setSel] = useState<boolean[]>([]);
   const [err, setErr] = useState<string | null>(null);
 
@@ -51,7 +48,7 @@ export function ImportDialog() {
     setErr(null);
     try {
       const drawing = await withBusy(`Reading ${f.name}`, () => readKmlDrawing(f), f.size > 300_000);
-      setFile({ name: f.name.replace(/\.(kmz|kml)$/i, ''), drawing });
+      setFile({ name: f.name.replace(/\.(kmz|kml)$/i, ''), drawing, raw: f });
       setSel(drawing.items.map(() => true));
       useStore.getState().set({ showWelcome: false }); // never leave the import under the welcome window
     } catch (e) {
@@ -108,6 +105,14 @@ export function ImportDialog() {
             </div>
             {err && <p className="bad small">{err}</p>}
             {file && (
+              <fieldset className="kmz-as">
+                <legend>Bring it in as</legend>
+                <label><input type="radio" name="kmz-as" checked={as === 'drawing'} onChange={() => choose('drawing')} /> <span><b>A drawing</b><small className="muted">Pins, lines and areas to look at, in their own colours</small></span></label>
+                <label><input type="radio" name="kmz-as" checked={as === 'roads'} onChange={() => choose('roads')} /> <span><b>Access roads</b><small className="muted">Its lines become roads of this project</small></span></label>
+              </fieldset>
+            )}
+            {file && as === 'roads' && <ImportRoads file={file.raw} onClose={close} />}
+            {file && as === 'drawing' && (
               <>
                 <p className="small">
                   <b>{file.name}</b><br />

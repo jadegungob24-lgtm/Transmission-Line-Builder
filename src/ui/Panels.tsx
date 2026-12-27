@@ -33,7 +33,8 @@ import { lineKeyOf } from './locate';
 import { currentTree } from '../core/explorerTree';
 import { stationsOf } from '../core/structureList';
 import { ShortcutList } from './Shortcuts';
-import { flyToBounds, openKmlImport } from './ImportDialog';
+import { flyToBounds } from './flyToBounds';
+import { openKmlImport } from './ImportDialog';
 import { elevText, readNum, StructureDetails } from './StructureDetails';
 import { Icon } from './Icons';
 
@@ -908,12 +909,12 @@ export function Welcome({ onClose }: { onClose: () => void }) {
     <Modal label="Transmission Line Builder" className="welcome" onClose={onClose}>
         <h2>Transmission Line Builder</h2>
         <p>Build electrical transmission lines across a 3D Philippines. Place towers on real terrain, string sagging three-phase conductors between them, and connect power plants to substations to energise the grid.</p>
-        <ShortcutList />
-        <p className="small muted">Press <kbd>?</kbd> at any time for the list of keys alone.</p>
-        <p className="small muted">Tip: start with a Power Plant, then pick a tower and click across the land. Each click adds a tower and strings conductors from the previous one. Finish by clicking a Substation.</p>
+        <p>Start with a power plant on the Build tab, then pick a tower and click across the land. Each click adds a tower and strings conductors from the one before. Finish by clicking a substation.</p>
+        <p>Not sure where a tool is? Press <kbd>/</kbd> and type its name. Press <kbd>?</kbd> for the keys and mouse controls below.</p>
         <div className="info-actions">
           <button className="primary" onClick={onClose}>{hasNetwork ? 'Continue my network' : 'Start with an empty map'}</button>
         </div>
+        <ShortcutList />
     </Modal>
   );
 }

@@ -515,7 +515,7 @@ export function ProfilePanel() {
                 return (
                   <button
                     key={c} className={`${at === c ? 'on' : ''}${lacks ? ' pp-nohot' : ''}`} aria-label={lacks ? `Hot, ${hotSet === 'none' ? '' : 'some '}hot values missing` : undefined} aria-pressed={at === c} disabled={off} onClick={() => setProfileView({ at: c })}
-                    title={off ? 'No cold values are entered for this line. Add them in Line settings.' : `${conditionTitle(c, hotSet)}${c === 'cold' && !allCold ? ' Wires without a cold value are drawn at the everyday sag.' : ''}`}
+                    title={off ? 'No cold values are entered for this line. Add them in Design criteria.' : `${conditionTitle(c, hotSet)}${c === 'cold' && !allCold ? ' Wires without a cold value are drawn at the everyday sag.' : ''}`}
                   >
                     {CONDITION_LABEL[c]}{lacks && <Icon name="warning" />}
                   </button>
@@ -537,7 +537,7 @@ export function ProfilePanel() {
             />
           </>
         )}
-        <button className="btn" onClick={() => setSettings(true)} title="Sag constants, clearances by land use, tower types, structure heights and surveyed elevations"><Icon name="settings" /> Line settings</button>
+        <button className="btn" onClick={() => setSettings(true)} title="Names, wire heights and ground levels of the structures of this line, and its sag worked out from tension"><Icon name="settings" /> Line settings</button>
       </div>
       <div className="pp-line">
       <p className="pp-stats muted">

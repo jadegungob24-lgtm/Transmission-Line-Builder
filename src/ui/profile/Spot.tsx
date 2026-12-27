@@ -10,7 +10,7 @@ import {
 } from '../../network/spotting';
 import { Icon } from '../Icons';
 import { readNum } from '../readNum';
-import { applyNow } from '../StructureListDialog';
+import { applyNow } from '../applyNow';
 import { Frame, sxOf, syOf } from './draw';
 import { applyInsert, unsaved } from './spotApply';
 import './spot.css';

@@ -504,13 +504,3 @@ export function addDrawnItem(item: OverlayItem) {
   }
 }
 
-/** Remove one shape from "My drawings" (the layer goes when it is empty). */
-export function removeDrawnItem(index: number) {
-  const st = useStore.getState();
-  const mine = st.overlays.find((o) => o.drawn);
-  if (!mine) return;
-  const items = mine.items.filter((_, i) => i !== index);
-  useStore.setState({
-    overlays: items.length ? st.overlays.map((o) => (o === mine ? { ...o, items, bounds: itemsBounds(items)! } : o)) : st.overlays.filter((o) => o !== mine),
-  });
-}

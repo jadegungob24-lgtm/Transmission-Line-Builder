@@ -7,6 +7,7 @@ import { useStore } from '../../core/store';
 import { sampleTerrain } from '../../core/terrain';
 import type { Span, Structure } from '../../core/types';
 import type { NotedProfile } from '../../network/lineNotes';
+import { openMenu } from '../ContextMenu';
 import { Icon } from '../Icons';
 import { hotValues } from '../profile/at';
 import type { PlacedCrossing } from '../profile/draw';
@@ -126,7 +127,7 @@ export function SheetsView({ profile: opened, structures, spans, crossings: open
     <div className="sheets">
       <div className="sheet-bar">
         <span className="sheet-count"><b>{n}</b> sheet{n === 1 ? '' : 's'} · {plan.page.id} landscape</span>
-        <label>Paper{' '}
+        <label title="Larger paper shows more of the line at the same scale. Texts, tables and the title block keep their size">Paper{' '}
           <select value={plan.page.id} onChange={(e) => { if (isPaper(e.target.value)) setSheet({ paper: e.target.value === 'A3' ? undefined : e.target.value }); }}>
             {(Object.keys(PAPERS) as PaperId[]).map((p) => <option key={p} value={p}>{p}</option>)}
           </select>
@@ -135,10 +136,15 @@ export function SheetsView({ profile: opened, structures, spans, crossings: open
           ? <span title="The sheet set of this line has a length for each sheet">Horizontal {ratio(plan.scaleH)}, by the sheet set</span>
           : <ScaleSelect label="Horizontal" value={scaleH} fit={`Fit ${plan.page.id} (about 1:3,300)`} list={H_SCALES} onChange={(v) => setSheet({ scaleH: v })} />}
         <ScaleSelect label="Vertical" value={scaleV} fit={scaleV ? 'Fit' : `Fit (${ratio(plan.scaleV)})`} list={V_SCALES} onChange={(v) => setSheet({ scaleV: v })} />
-        <button className="btn" onClick={() => setWin('details')}>Sheet details</button>
-        <button className="btn" onClick={() => setWin('layouts')} title="Save or choose the paper, scales, contents and client texts">Layouts</button>
-        <button className="btn" disabled={!mine} onClick={() => setWin('set')} title="Part of the line, overlap, sheet numbers and match lines of this line">Sheet set</button>
-        <button className="btn" onClick={() => setWin('all')}>All sheet sets</button>
+        <button className="btn" aria-haspopup="menu" title="The title block, the sheets of this line and of all lines, and saved layouts" onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          openMenu({ x: r.left, y: r.bottom + 4 }, [
+            { icon: 'properties', label: 'Sheet details: title block, revisions, tables…', run: () => setWin('details') },
+            { icon: 'sheets', label: 'Sheet set of this line: stretch, numbers…', off: mine ? undefined : 'This line cannot be found in the project', run: () => setWin('set') },
+            { icon: 'layers', label: 'All sheet sets of the project…', run: () => setWin('all') },
+            { icon: 'copy', label: 'Layouts: saved paper, scales, texts…', run: () => setWin('layouts') },
+          ]);
+        }}>Set up sheets <Icon name="chevron" turn="down" /></button>
         <button className="btn" disabled={!mine || looking || (!!set?.issued && changed === false)} onClick={issue} title={set?.issued && changed === false ? 'Nothing changed since these sheets were issued' : 'Keep today and the last revision as the issue of these sheets'}>Mark as issued</button>
         <button className="btn sheet-print-btn" disabled={!!job || !!cad || (looking && !!set?.printMark)} onClick={print} title="In the print window, choose a printer or Save as PDF">{job ? 'Preparing sheets…' : 'Print or save as PDF'}</button>
         <button className="btn" disabled={!!job || !!cad || (looking && !!set?.printMark)} onClick={download} title="All sheets as one AutoCAD drawing (.dwg), side by side, 1 unit = 1 mm on paper. The satellite picture is left out.">
@@ -147,7 +153,7 @@ export function SheetsView({ profile: opened, structures, spans, crossings: open
         {set?.issued && <span className="sheet-issued" role="status">{looking ? <span className="muted">Looking for changes since the issue…</span> : <IssueState q={{ issued: set.issued, changed }} />}</span>}
         <span className="sheet-warn" role="status">
           {plan.problem && <span>{plan.problem}</span>}
-          {plan.of < lastNo(set, n) && <span>The total number of sheets, {plan.of}, is smaller than the number of the last sheet, {lastNo(set, n)}. Change it in Sheet set.</span>}
+          {plan.of < lastNo(set, n) && <span>The total number of sheets, {plan.of}, is smaller than the number of the last sheet, {lastNo(set, n)}. Change it in Set up sheets, Sheet set.</span>}
           {plan.tooTall && <span>The line is too high for this vertical scale, so the top is cut off. Choose Fit.</span>}
           {missing > 0 && <span>The satellite picture did not load on {missing} sheet{missing === 1 ? '' : 's'}. Check the internet connection and print again.</span>}
           {logoError && <span>{LOGO_ERROR}</span>}

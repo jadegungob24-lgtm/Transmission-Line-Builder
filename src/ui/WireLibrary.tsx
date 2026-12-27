@@ -189,7 +189,7 @@ export function WireLibrary() {
         <div role="status">{note && <p className={`small wl-said${note.bad ? ' bad' : ''}`}>{note.text}</p>}</div>
         <h4>Wires of each voltage</h4>
         <p className="muted small">
-          The conductor chosen here is named in the schedule, the labels, the properties and the sheets. It does not change the sag: that comes from Line settings.
+          The conductor chosen here is named in the schedule, the labels, the properties and the sheets. It does not change the sag: that comes from the sag constants in Design criteria.
           {design.takeoff ? ' The line quantities keep the wires per phase of the quantity rules.' : ''}
         </p>
         {volts.length > 0 ? (

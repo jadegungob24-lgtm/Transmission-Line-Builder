@@ -154,3 +154,50 @@ test('the other values of the design are kept', () => {
   assert.deepEqual(r.next.basis.towers, { source: 'List B' });
   assert.equal(d.objectGap, undefined, 'the saved design itself is not touched');
 });
+
+// ---------------------------------------- what used to be typed in the Line settings
+
+const row = (more = {}) => ({ id: 901, code: '', config: '', use: '', over: '', angleMin: '', angleMax: '', wind: '', weight: '', weightGw: '', uplift: '', upliftGw: '', ...more });
+const draft = (d) => m.criteriaDraft(d, LINES);
+
+test('clearances by land use, circuits and sag constants are read by voltage', () => {
+  const d = base();
+  const was = draft(d);
+  const r = read(d, { uses: { v230: { ...was.uses.v230, road: '', rail: '11' } }, single: ['v230'], wires: { v230: { ...was.wires.v230, hotC: '1300', C: '' } } });
+  assert.deepEqual(r.errors, {});
+  assert.deepEqual(r.next.wires.v230, { clearance: 9, uses: { rail: 11 }, circuits: 1, hotC: 1300 });
+  assert.deepEqual(d.wires.v230, { C: 1500, clearance: 9, uses: { road: 10 } }, 'the saved design is not touched');
+  assert.deepEqual(again(r.next), again(again(r.next)));
+  const back = read(r.next, { single: [], uses: { v230: { ...draft(r.next).uses.v230, rail: '' } } });
+  assert.deepEqual(back.next.wires.v230, { clearance: 9, hotC: 1300 });
+});
+
+test('tower types and where their weight limits apply are read', () => {
+  const d = base({ towers: [{ code: 'TA', weight: 500 }] });
+  const r = read(d, { towers: [...draft(d).towers, row({ code: 'TB', over: '5', wind: '400' }), row()], weightAt: 'hot' });
+  assert.deepEqual(r.errors, {});
+  assert.deepEqual(r.next.towers, [{ code: 'TA', weight: 500 }, { code: 'TB', over: 5, wind: 400 }]);
+  assert.equal(r.next.weightAt, 'hot');
+  assert.equal(read(d, { towers: [] }).next.towers.length, 0);
+});
+
+test('mistakes in them are pointed out in their own group, and stop only what can be seen', () => {
+  const d = base();
+  const was = draft(d);
+  const uses = { v230: { ...was.uses.v230, rail: '99' } };
+  const r = read(d, { uses, wires: { v230: { ...was.wires.v230, hotC: '3' } }, towers: [row({ weight: '5' })] });
+  assert.deepEqual(Object.keys(r.errors).sort(), ['clearance.v230.rail', 'towers.901.code', 'wires:v230.hotC']);
+  assert.deepEqual(read(d, { uses, standard: 'pec' }).errors, {}, 'a clearance hidden by a standard');
+});
+
+test('changing them takes back their confirmation, and they are confirmed in the same step', () => {
+  const ok = m.confirmCriterion(m.confirmCriterion(base({ towers: [{ code: 'TA' }] }), 'clearance', true, 'A'), 'wires:v230', true, 'A');
+  const was = draft(ok);
+  assert.equal(read(ok, { uses: { v230: { ...was.uses.v230, rail: '11' } } }).states.clearance.next, 'changed');
+  assert.equal(read(ok, { wires: { v230: { ...was.wires.v230, hotC: '1300' } } }).states['wires:v230'].next, 'changed');
+  assert.equal(read(ok, { wires: { v230: { ...was.wires.v230, hotC: '1300' } } }).states.clearance.next, 'confirmed', 'only their own group');
+  const first = base();
+  const r = read(first, { towers: [row({ code: 'TA' })], name: 'A', basis: ask(first, 'towers') });
+  assert.deepEqual(r.errors, {});
+  assert.equal(r.states.towers.next, 'confirmed');
+});

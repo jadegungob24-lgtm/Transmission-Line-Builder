@@ -1,9 +1,11 @@
 import { StandardId, STANDARDS } from '../catalog/clearances';
 import { VoltageId, VOLTAGES } from '../catalog/voltages';
 import { Basis, BasisState, basisState, SourceText, confirmCriterion, CriterionId, isCriterion, STARTING_CASES, WeatherCase } from '../core/criteria';
-import { CONDITION_LABEL, LineDesign, LoadCase, WIRE_KEYS, WireDesign } from '../core/lineDesign';
+import { CONDITION_LABEL, LAND_USES, LandUse, LineDesign, LoadCase, WIRE_KEYS, WireDesign } from '../core/lineDesign';
 import { DEFAULT_SURVEY_GAP } from '../core/surveyGround';
 import { readNum } from './readNum';
+import { readTowers, TowerDraft, towerDrafts } from './towerDraft';
+import { CONSTANT_ERROR, readWire, WireText, wireText } from './wireText';
 
 // What is typed in the Design criteria window, and how it is read. Only text and values in and
 // out: nothing here reads the project or the screen.
@@ -21,6 +23,14 @@ export interface CriteriaDraft {
   /** The project's own ground clearance by voltage, and its gap to crossing lines by their kV. */
   ground: Partial<Record<VoltageId, string>>;
   cross: Record<string, string>;
+  /** The project's own clearances over each land use, by voltage. */
+  uses: Partial<Record<VoltageId, Record<LandUse, string>>>;
+  /** The voltages with one circuit on the towers. */
+  single: VoltageId[];
+  /** The sag constants by voltage. */
+  wires: Partial<Record<VoltageId, WireText>>;
+  towers: TowerDraft[];
+  weightAt: LineDesign['weightAt'];
   objectGap: string;
   surveyGap: string;
   rowGap: string;
@@ -48,6 +58,7 @@ export function criteriaInUse(d: LineDesign, lines: VoltageId[]): CriterionId[] 
   ];
 }
 
+const usesText = (w: WireDesign | undefined) => Object.fromEntries(LAND_USES.map((u) => [u, String(w?.uses?.[u] ?? '')])) as Record<LandUse, string>;
 const crossText = (n: number | undefined) => (n ? String(n) : '');
 const caseDrafts = (d: LineDesign): CaseDraft[] =>
   (d.cases ?? STARTING_CASES()).map((c) => ({ id: c.id, name: c.name, temp: String(c.temp ?? ''), wind: String(c.wind ?? ''), state: c.state, use: c.use ?? '' }));
@@ -62,6 +73,10 @@ export function criteriaDraft(d: LineDesign, lines: VoltageId[]): CriteriaDraft 
     standard: d.standard,
     ground: Object.fromEntries(groundVoltages(d, lines).map((v) => [v, String(d.wires[v]?.clearance ?? '')])),
     cross: Object.fromEntries(['34.5', '69', '138', '230', ...Object.keys(d.crossMin)].map((kv) => [kv, crossText(d.crossMin[kv])])),
+    uses: Object.fromEntries(groundVoltages(d, lines).map((v) => [v, usesText(d.wires[v])])),
+    single: groundVoltages(d, lines).filter((v) => d.wires[v]?.circuits === 1),
+    wires: Object.fromEntries(groundVoltages(d, lines).map((v) => [v, wireText(d.wires[v])])),
+    towers: towerDrafts(d.towers), weightAt: d.weightAt,
     objectGap: String(d.objectGap ?? ''), surveyGap: String(d.surveyGap), rowGap: String(d.rowGap ?? ''),
     cases: caseDrafts(d),
     name: Object.values(d.basis ?? {}).reduce((last, b) => b?.by ?? last, ''),
@@ -166,7 +181,39 @@ export function readCriteriaDraft(saved: LineDesign, d: CriteriaDraft, lines: Vo
       next.wires[v] = n === undefined ? rest : { ...rest, clearance: n };
     }, !!d.standard);
   }
+  for (const [id, row] of Object.entries(d.uses)) {
+    const v = id as VoltageId;
+    const was = usesText(now.wires[v]);
+    for (const u of LAND_USES) {
+      set(`clearance.${v}.${u}`, row[u], was[u], 0.1, 50, (n) => {
+        const { uses, ...rest }: WireDesign = next.wires[v] ?? {};
+        const { [u]: _was, ...others } = uses ?? {};
+        const all = n === undefined ? others : { ...others, [u]: n };
+        next.wires[v] = Object.keys(all).length ? { ...rest, uses: all } : rest;
+      }, !!d.standard);
+    }
+  }
+  for (const v of Object.keys(d.uses) as VoltageId[]) {
+    const one = d.single.includes(v);
+    if (one === (now.wires[v]?.circuits === 1)) continue;
+    changed = true;
+    const { circuits: _was, ...rest }: WireDesign = next.wires[v] ?? {};
+    next.wires[v] = one ? { ...rest, circuits: 1 } : rest;
+  }
+  for (const [id, t] of Object.entries(d.wires)) {
+    const v = id as VoltageId;
+    const r = readWire(next.wires[v], t, (k) => { errors[`wires:${v}.${k}`] = CONSTANT_ERROR; });
+    if (!r.changed) continue;
+    changed = true;
+    next.wires[v] = r.wire;
+  }
   next.wires = ordered(next.wires);
+  const towers = readTowers(now.towers, d.towers);
+  if (towers.changed || d.weightAt !== now.weightAt) {
+    changed = true;
+    next = { ...next, towers: towers.towers, weightAt: d.weightAt };
+    for (const [row, bad] of Object.entries(towers.errors)) for (const [k, text] of Object.entries(bad)) errors[`towers.${row}.${k}`] = text;
+  }
   // stored as 0, not left out: a missing value would come back as the default
   for (const [kv, t] of Object.entries(d.cross)) set(`crossings.${kv}`, t, crossText(now.crossMin[kv]), 0, 50, (n) => { next.crossMin[kv] = n ?? 0; }, !!d.standard);
   set('objectGap', d.objectGap, String(now.objectGap ?? ''), 0.1, 50, (n) => { if (n === undefined) delete next.objectGap; else next.objectGap = n; });
@@ -210,7 +257,8 @@ export function readCriteriaDraft(saved: LineDesign, d: CriteriaDraft, lines: Vo
   if (next.basis && !Object.keys(next.basis).length) delete next.basis;
 
   const states: CriteriaRead['states'] = {};
-  for (const id of criteriaInUse(now, lines)) {
+  // a group can come up here: the first tower type, or the first constant of a voltage
+  for (const id of new Set<CriterionId>([...criteriaInUse(now, lines), ...criteriaInUse(next, lines), 'towers'])) {
     const was = basisState(now, id);
     // a value that can not be read is no longer the one that was confirmed
     const wrong = Object.keys(errors).some((e) => e === id || e.startsWith(`${id}.`));

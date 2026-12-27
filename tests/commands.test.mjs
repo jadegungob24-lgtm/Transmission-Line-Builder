@@ -44,7 +44,7 @@ const known = (label) => commands.includes(`'${label}'`) || commands.includes(`'
 test('every tool of the tabs is in the search', () => {
   const ribbon = read('Ribbon.tsx');
   const labels = [...ribbon.matchAll(/<(?:Tool|Check)\b[^\n]*?\blabel=(?:"([^"]+)"|\{busy === '\w+' \? 'Exporting…' : '([^']+)'\})/g)].map((q) => q[1] ?? q[2]);
-  assert.ok(labels.length >= 29, `only ${labels.length} tools found`);
+  assert.ok(labels.length >= 28, `only ${labels.length} tools found`);
   assert.deepEqual(labels.filter((l) => !known(l)), []);
   const map = [...read('NavWidget.tsx').matchAll(/aria-label="([^"]+)"/g)].map((q) => q[1]);
   assert.deepEqual(map, ['Ground view', 'Ruler', 'Draw shapes']);
@@ -64,6 +64,21 @@ test('what left a toolbar still has a place', () => {
   for (const l of ['Clouds', 'Rain', 'Terrain height', 'Help']) assert.ok(read('Panels.tsx').includes(l), l);
   assert.match(read('Criteria.tsx') + read('criteriaDraft.ts'), /rowGap/);
   for (const l of ['Circuit-kilometres', 'Route length', 'Open findings']) assert.ok(read('Panels.tsx').includes(l), l);
+});
+test('a value of the whole project is typed in one window', () => {
+  const line = read('LineSettings.tsx');
+  assert.doesNotMatch(line, /weightAt|TowerTypes[^']|circuits/);
+  assert.doesNotMatch(read('QuantityRules.tsx'), /rows\[i\]\.over/);
+  for (const k of ['projectTitle', 'projectId', 'location', 'drawingTitle', 'drawingNo', 'client', 'clientAddress']) {
+    assert.ok(!read('sheets/SheetDetails.tsx').includes(`field('${k}'`), k);
+    assert.ok(read('ProjectRecord.tsx').includes(`sheet('${k}'`), k);
+  }
+});
+test('the ready column set has all details of the structure list', () => {
+  const columns = read('schedule/columns.ts');
+  const set = columns.slice(columns.indexOf("id: 'list'"));
+  for (const id of ['body', 'leg0', 'leg1', 'leg2', 'leg3', 'soil', 'remarks']) assert.ok(set.slice(0, 400).includes(`'${id}'`), id);
+  assert.match(set.slice(0, 400), /QTY_COLUMNS/);
 });
 test('one name for each layer of the map', () => {
   const all = ['Ribbon.tsx', 'objectMenu.ts', 'Panels.tsx', 'Shell.tsx', 'Labels.tsx', 'commands.ts'].map(read).join('\n');

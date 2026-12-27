@@ -14,7 +14,7 @@ import { chainage } from '../network/profile';
 import { Positions, WireLengths, wireLengths } from '../network/wireLengths';
 import { runExport, say } from './actions';
 import { RulesDialog } from './QuantityRules';
-import { applyNow } from './StructureListDialog';
+import { applyNow } from './applyNow';
 import { rowKeys } from './TowerTypes';
 import './quantities.css';
 import './wireLengths.css';

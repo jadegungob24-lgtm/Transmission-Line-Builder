@@ -45,8 +45,8 @@ export function conditionTitle(at: Condition, hot: HotValues): string {
   if (at === 'cold') return `Least sag, at the lowest temperature. ${judged}`;
   return `Most sag, at the highest temperature. ${{
     all: 'Ground clearance is judged here.',
-    some: 'Hot values are missing for some spans. They are drawn at the everyday sag, and their clearance is not evaluated hot. Add the values in Line settings.',
-    none: 'Hot values are missing, so the wires are drawn at the everyday sag and the clearance is not evaluated hot. Add the values in Line settings.',
+    some: 'Hot values are missing for some spans. They are drawn at the everyday sag, and their clearance is not evaluated hot. Add the values in Design criteria.',
+    none: 'Hot values are missing, so the wires are drawn at the everyday sag and the clearance is not evaluated hot. Add the values in Design criteria.',
   }[hot]}`;
 }
 

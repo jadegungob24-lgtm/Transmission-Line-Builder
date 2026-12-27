@@ -1,9 +1,10 @@
 import { useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Content, CONTENT_LABEL, CONTENTS, MAX_REVISIONS, PaperId, PAPERS, Revision, SheetInfo } from '../../core/sheetInfo';
+import { Content, CONTENT_LABEL, CONTENTS, MAX_REVISIONS, Revision, SheetInfo } from '../../core/sheetInfo';
 import { useStore } from '../../core/store';
 import { setLayout } from '../layout';
 import { Modal } from '../Modal';
+import { dayOf, useSavedRevisions } from '../useSavedRevisions';
 import { LOGO_ERROR, LOGO_TYPES, smallLogo } from './logo';
 import { Icon } from '../Icons';
 
@@ -18,12 +19,26 @@ const TABLES: { key: TextKey; label: string; hint: string }[] = [
   { key: 'sag', label: 'Sag template data', hint: 'Ruling span | … m\nTension | … kN' },
 ];
 
+/** Typed in the Project information; shown here as they will be printed. */
+const FROM_INFO: { key: TextKey; label: string }[] = [
+  { key: 'projectTitle', label: 'Project title' }, { key: 'projectId', label: 'Project ID' }, { key: 'location', label: 'Location' }, { key: 'drawingTitle', label: 'Drawing title' },
+  { key: 'drawingNo', label: 'Drawing number' }, { key: 'client', label: 'Client' }, { key: 'clientAddress', label: 'Client address' },
+];
+
 export function SheetDetails({ onClose }: { onClose: () => void }) {
   const id = useId();
   const file = useRef<HTMLInputElement>(null);
   const [start] = useState(() => useStore.getState().sheet);
   const [d, setD] = useState(start);
   const [logoError, setLogoError] = useState(false);
+  const saved = useSavedRevisions();
+  /** A revision saved in Design, Revisions, as a row of the title block. */
+  const addSaved = (rid: string) => {
+    const r = saved.find((q) => q.id === rid);
+    if (!r) return;
+    const short = r.name.trim().length <= 6;
+    put({ revisions: [...d.revisions, { rev: short ? r.name.trim() : String(d.revisions.length), text: (short ? r.note ?? '' : r.name).trim().slice(0, 60), date: dayOf(r.date) }] });
+  };
   const put = (p: Partial<SheetInfo>) => setD((was) => ({ ...was, ...p }));
   const putRev = (i: number, p: Partial<Revision>) => put({ revisions: d.revisions.map((r, j) => (j === i ? { ...r, ...p } : r)) });
 
@@ -68,32 +83,20 @@ export function SheetDetails({ onClose }: { onClose: () => void }) {
     <Modal label="Sheet details" className="sheet-dlg" onClose={leave}>
       <h3>Sheet details</h3>
       <p className="muted small">Printed on every sheet and saved with the project. Anything left empty stays blank on the sheet.</p>
-      <p className="small">The client, titles, location and numbers are the same values as in the <button className="btn" onClick={toInfo}>Project information…</button></p>
 
-      <h4>Paper and contents</h4>
-      <div className="imp-grid">
-        <label htmlFor={`${id}paper`}>Paper</label>
-        <select id={`${id}paper`} value={d.paper ?? 'A3'} onChange={(e) => put({ paper: e.target.value === 'A3' ? undefined : e.target.value as PaperId })}>
-          {(Object.keys(PAPERS) as PaperId[]).map((p) => <option key={p} value={p}>{`${p} landscape, ${PAPERS[p].w} × ${PAPERS[p].h} mm`}</option>)}
-        </select>
-      </div>
       <fieldset className="sheet-shown">
         <legend>Shown on the sheets</legend>
         {CONTENTS.map((c) => <label key={c}><input type="checkbox" checked={!d.hide?.includes(c)} onChange={(e) => show(c, e.target.checked)} /><span>{CONTENT_LABEL[c]}</span></label>)}
       </fieldset>
-      <p className="muted small">Larger paper shows more of the line at the same scale. Texts, tables and the title block keep their size.</p>
 
       <h4>Title block</h4>
+      <dl className="sheet-info">
+        {FROM_INFO.map(({ key, label }) => <div key={key}><dt>{label}</dt><dd>{d[key].trim() || <span className="muted">Empty</span>}</dd></div>)}
+      </dl>
+      <p className="small"><button className="btn" onClick={toInfo}>Change in Project information…</button></p>
       <div className="imp-grid">
         {field('company', 'Company')}
         {field('companyAddress', 'Company address', 2)}
-        {field('projectTitle', 'Project title', 2)}
-        {field('projectId', 'Project ID')}
-        {field('location', 'Location')}
-        {field('drawingTitle', 'Drawing title', 2)}
-        {field('drawingNo', 'Drawing number')}
-        {field('client', 'Client')}
-        {field('clientAddress', 'Client address', 2)}
         <span>Client logo</span>
         <div className="sheet-logo">
           {d.clientLogo && <img src={d.clientLogo} alt="Client logo" />}
@@ -119,6 +122,12 @@ export function SheetDetails({ onClose }: { onClose: () => void }) {
         </div>
       )}
       <button className="btn" disabled={d.revisions.length >= MAX_REVISIONS} onClick={() => put({ revisions: [...d.revisions, { rev: String(d.revisions.length), text: '', date: '' }] })}>Add revision</button>
+      {saved.length > 0 && (
+        <select className="sheet-saved" aria-label="Add a saved revision" value="" disabled={d.revisions.length >= MAX_REVISIONS} onChange={(e) => addSaved(e.target.value)}>
+          <option value="">Add a saved revision…</option>
+          {saved.map((r) => <option key={r.id} value={r.id}>{r.name}, {dayOf(r.date)}</option>)}
+        </select>
+      )}
       <span className="muted small sheet-note">Oldest first, up to {MAX_REVISIONS}.</span>
 
       <h4>Sign-off initials</h4>

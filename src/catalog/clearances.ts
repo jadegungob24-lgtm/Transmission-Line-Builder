@@ -1,5 +1,5 @@
 // The clearances printed in the NGCP, PEC and TransCo documents, for the Clearance tables
-// window. For looking up: the checks use the values set in Line settings.
+// window. For looking up: the checks use the values set in Design criteria.
 
 /** Where a table comes from. `url` is set only for a copy its owner keeps private in Google Drive. */
 export interface Source { id: string; title: string; note: string; url?: string }

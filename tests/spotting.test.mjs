@@ -24,7 +24,7 @@ new Function('module', 'exports', 'require', buildSync({
     export * from './src/core/crs';
     export * from './src/core/lineDesign';
     export { undo, useStore } from './src/core/store';
-    export { applyNow } from './src/ui/StructureListDialog';
+    export { applyNow } from './src/ui/applyNow';
     export { applyInsert, unsaved } from './src/ui/profile/spotApply';
     export { useSpot } from './src/ui/profile/Spot';
     export { createElement, useState } from 'react';

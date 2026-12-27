@@ -14,7 +14,7 @@ import { GROUND_OFFSET_M, MAX_GROUND_PTS } from '../core/surveyGround';
 import { newPoints, pointsNearLines } from '../core/surveyImport';
 import type { Span, Structure } from '../core/types';
 import { withBusy } from './busy';
-import { flyToBounds } from './ImportDialog';
+import { flyToBounds } from './flyToBounds';
 import { Icon } from './Icons';
 import { ImportSettings } from './ImportSettings';
 import { setLayout } from './layout';

@@ -329,7 +329,7 @@ function buildNgcpLineSheet(
 
     // Strings follow the structure placed. A strain tower ends the wires of each span on it; at the
     // end of the line there is one span and no jumper, like at a station. A suspension tower hangs each
-    // phase from one string. Poles do not say how they hold the wires: blank unless entered in List details.
+    // phase from one string. Poles do not say how they hold the wires: blank unless entered in the schedule.
     const hw = st.list?.hw ?? {};
     const strain = !isStation && modelOf(st).strain;
     const hangs = def.category === 'tower' && !isStation && !strain;

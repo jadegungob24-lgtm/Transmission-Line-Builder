@@ -46,8 +46,6 @@ export interface Layout extends Arrangement {
   /** A panel filling the workspace as its own view tab; null = the map is showing. */
   full: DockTab | null;
   settings: boolean;
-  /** The list of keyboard shortcuts is open. */
-  shortcuts: boolean;
   /** The clearance tables are open. */
   clearances: boolean;
   /** The project window that is open (ui/ProjectDialogs.tsx). */
@@ -89,7 +87,7 @@ function load(): Layout {
   const narrow = isNarrow();
   const base: Layout = {
     ...defaultArrangement(), theme: 'dark', tab: 'build', left: false, right: false, dock: false, narrow, max: false, preset: 'general',
-    dockTab: 'schedule', mapView: 'plan', full: null, settings: false, shortcuts: false, clearances: false, dialog: null, tools: true,
+    dockTab: 'schedule', mapView: 'plan', full: null, settings: false, clearances: false, dialog: null, tools: true,
   };
   try {
     const d = JSON.parse(localStorage.getItem(KEY) ?? '{}');

@@ -162,6 +162,14 @@ export function deletePlan(nodes: TreeNode[]) {
   const extra = Object.values(s.spans).filter((sp) => !objects.has(keyOf('c', sp.id)) && (objects.has(keyOf('s', sp.a)) || objects.has(keyOf('s', sp.b)))).length;
   return { objects: [...objects], folders, kept, extra };
 }
+/** One object goes at once: the message about it has Undo. A line, a folder or several objects are asked about first. */
+export const goesAtOnce = (nodes: TreeNode[]) => { const o = outermost(nodes).filter(canDelete); return o.length === 1 && !o[0].children && o[0].kind !== 'group'; };
+export function remove(nodes: TreeNode[]) {
+  if (goesAtOnce(nodes)) useStore.getState().removeObjects(objectsOf(outermost(nodes).filter(canDelete)[0]), []);
+  else ask('delete', nodes);
+}
+/** The dots say that a question comes first. */
+export const deleteWord = (nodes: TreeNode[]) => (goesAtOnce(nodes) ? 'Delete' : 'Delete…');
 export const ask = (kind: 'delete' | 'move', nodes: TreeNode[]) => {
   const keys = outermost(nodes).filter(kind === 'delete' ? canDelete : canMove).map((n) => n.key);
   if (keys.length) useExplorerUi.setState({ dialog: { kind, keys } });

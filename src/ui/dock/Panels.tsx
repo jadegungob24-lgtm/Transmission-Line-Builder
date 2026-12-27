@@ -9,7 +9,6 @@ import { InfoPanel } from '../Panels';
 import { ProfilePanel } from '../Profile';
 import { QuantitiesPanel } from '../Quantities';
 import { SchedulePanel } from '../schedule/SchedulePanel';
-import { LeftSections } from '../Shell';
 import { isShown, PANEL_IDS, PanelId } from './model';
 import { hostOf } from './Slot';
 
@@ -17,7 +16,7 @@ import { hostOf } from './Slot';
 
 function ExplorerPanel() {
   const project = useStore((s) => s.projectId);
-  return <><Explorer key={project} /><div className="side-foot"><LeftSections /></div></>;
+  return <Explorer key={project} />;
 }
 
 const BODY: Record<PanelId, JSX.Element> = {

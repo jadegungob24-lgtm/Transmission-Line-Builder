@@ -293,6 +293,7 @@ export const SpotButton = ({ s }: { s: Spotting }) => (
 );
 
 export function SpotBar({ s }: { s: Spotting }) {
+  const orient = useStore((q) => q.autoOrient);
   const structures = useStore((q) => q.structures);
   const tag = (id: string | null) => (id && structures[id] ? structureTag(structures[id]) : null);
   const canCopy = s.type === 'copy' ? s.copyId : s.sel;
@@ -318,6 +319,7 @@ export function SpotBar({ s }: { s: Spotting }) {
       )}
       {s.pending && <><button className="btn" onClick={s.apply} disabled={s.busy}>Apply</button><button className="btn" onClick={s.cancel}>Cancel</button></>}
       {s.mode === 'repeat' && <button className="btn" onClick={s.applyRepeat} disabled={!r?.t || !!r.problem || s.busy}>{n ? `Place ${n} structure${n === 1 ? '' : 's'}` : 'Place'}</button>}
+      <label className="rcheck" title="Structures that are placed or moved turn with the direction of the line"><input type="checkbox" checked={orient} onChange={(e) => useStore.getState().set({ autoOrient: e.target.checked })} /> Turn crossarms to the line</label>
       <span className="spot-say">
         {s.mode === 'move' && !s.msg && (s.pending ? 'Enter applies it, Esc puts it back.' : 'Drag a structure along the line, or select one and press the left or right arrow: 1 m, with Shift 10 m. Esc ends Spot.')}
         {s.mode === 'add' && !s.msg && 'Click in a span. It is split there, and both parts keep its voltage and wires. Esc ends Spot.'}

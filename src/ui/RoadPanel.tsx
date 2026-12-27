@@ -227,6 +227,14 @@ export function RoadProps({ sel }: { sel: Road }) {
         <b>{roadId(sel)}</b>
         <span className="muted">{fmtRoadLen(pathLengthM(path))} · {sel.pts.length} points</span>
       </div>
+      <div className="info-actions act-grid">
+        <button onClick={() => zoomTo(sel)}>Zoom to</button>
+        <button onClick={() => s.setVisible([`r:${sel.id}`], !shown)}>{shown ? 'Hide' : 'Show'}</button>
+        <button className="danger" onClick={() => s.removeRoad(sel.id)} title="Delete this road (Delete)">Delete</button>
+        {editing
+              ? <button onClick={() => s.set({ roadSel: null })}>Done</button>
+              : <button onClick={() => { s.setTool('road'); useStore.setState({ roadSel: sel.id }); }} title="Drag, add or delete its points on the map">Edit points</button>}
+      </div>
       <label className="draw-row"><span className="muted">Road name</span>
         <TextField value={sel.name ?? ''} placeholder="e.g. Brgy. Sampaloc access" max={MAX_NAME} onSave={(name) => s.patchRoad(sel.id, { name })} />
       </label>
@@ -240,14 +248,6 @@ export function RoadProps({ sel }: { sel: Road }) {
         <TextField area value={sel.remarks ?? ''} placeholder="Not shown on the map" max={MAX_REMARKS} onSave={(remarks) => s.patchRoad(sel.id, { remarks })} />
       </label>
       {editing && <p className="muted small">Drag a vertex to move it, drag a mid-point to add one, Alt+click a vertex to delete it. Vertices snap to structures and to other roads.</p>}
-      <div className="info-actions">
-        <button onClick={() => zoomTo(sel)}>Zoom to</button>
-        <button onClick={() => s.setVisible([`r:${sel.id}`], !shown)}>{shown ? 'Hide' : 'Show'}</button>
-        <button className="danger" onClick={() => s.removeRoad(sel.id)} title="Delete this road (Delete)">Delete</button>
-        {editing
-              ? <button onClick={() => s.set({ roadSel: null })}>Done</button>
-              : <button onClick={() => { s.setTool('road'); useStore.setState({ roadSel: sel.id }); }} title="Drag, add or delete its points on the map">Edit points</button>}
-      </div>
     </div>
   );
 }

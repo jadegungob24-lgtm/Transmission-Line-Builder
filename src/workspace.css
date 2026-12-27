@@ -77,7 +77,7 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .stage { flex: 1; min-height: 0; position: relative; overflow: hidden; background: #0c2236; }
 /* another view is on top: the map keeps its size and camera underneath */
 .stage.covered, .stage.covered * { visibility: hidden !important; }
-.only-narrow { display: none !important; }
+.only-narrow, .only-phone { display: none !important; }
 
 /* title bar */
 .titlebar {
@@ -99,13 +99,13 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .proj-btn:hover { border-color: var(--bar-muted); }
 .proj-btn b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .proj-menu, .search-drop { color: var(--text); }
-.titlebar .search { width: 220px; }
+.titlebar .search { flex: 0 1 290px; min-width: 150px; }
 .titlebar .search input { height: 28px; border-radius: var(--r); background: var(--bar2); border-color: var(--bar-line); color: var(--bar-text); }
 .titlebar .search input:focus { background: var(--bar2); border-color: var(--accent); }
 .titlebar .search input::placeholder, .titlebar .search-icon, .titlebar .search-clear { color: var(--bar-muted); }
 .titlebar .search-icon { top: 6px; }
 .titlebar .search-clear { top: 2px; }
-.titlebar .search-drop { top: 34px; }
+.titlebar .search-drop { top: 34px; left: auto; right: 0; width: max(100%, 380px); }
 
 /* tool tabs, in the title bar */
 .rtabs { align-self: stretch; flex: none; display: flex; margin-left: 4px; }
@@ -123,7 +123,9 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .left-end { left: 0; border-right: 1px solid var(--line); }
 .right-end { right: 0; border-left: 1px solid var(--line); }
 .rgroup { flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--line); padding: 4px 7px 3px; }
-.rgroup-body { flex: 1; min-height: 0; display: flex; align-items: stretch; gap: 1px; }
+.rgroup-body { flex: 1; min-height: 0; min-width: 0; margin: 0; padding: 0; border: 0; display: flex; align-items: stretch; gap: 1px; }
+.rgroup.off .rgroup-body { opacity: 0.45; }
+.rgroup.off .rcheck { cursor: default; }
 .rgroup-label { text-align: center; font-size: var(--fs-xs); line-height: 14px; color: var(--muted); white-space: nowrap; }
 .rtool-wrap { display: flex; }
 .rtool {
@@ -151,8 +153,6 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .rcheck { display: flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; }
 .rcheck input { margin: 0; }
 .rspec { font-size: var(--fs-s); color: var(--muted); }
-.rslide { display: flex; flex-direction: column; justify-content: center; gap: 2px; width: 110px; text-align: center; font-size: var(--fs-s); }
-.rslide input { width: 100%; margin: 0; }
 .v-badge { padding: 1px 6px; border-radius: var(--r-s); }
 .rnote { flex: 0 1 auto; min-width: 220px; margin: 0; padding: 0 16px; max-width: 360px; align-self: center; color: var(--muted); font-size: var(--fs-s); line-height: 1.45; }
 .rtip, .rmenu { position: fixed; z-index: 40; width: 330px; }
@@ -201,15 +201,6 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .right-rail { border-left: 1px solid var(--line); }
 .side-rail-name { writing-mode: vertical-rl; font-size: var(--fs-s); white-space: nowrap; }
 .p-explorer { display: flex; flex-direction: column; }
-.side-foot { flex: none; max-height: 45%; overflow-y: auto; scrollbar-width: thin; border-top: 1px solid var(--line); }
-.lsec { border-bottom: 1px solid var(--line); }
-.lsec-head { width: 100%; padding: 7px 10px; background: none; border: 0; text-align: left; font-weight: 600; }
-.lsec-head:hover { background: var(--wash); }
-.lsec-body { padding: 0 12px 10px; }
-.lsec-body .row { border-bottom-color: var(--hair); }
-.lsec-body .toggle { padding: 4px 0; }
-.lsec-body .kmz-list { margin: 0; padding: 0; border: 0; }
-.lsec-body .kmz-list-head { font-weight: 400; }
 .info { padding: 12px; }
 /* a value that doesn't fit beside its label in a narrow panel goes on the next line */
 .p-properties .row { flex-wrap: wrap; row-gap: 2px; }
@@ -217,7 +208,7 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .p-properties .coord > span { white-space: nowrap; }
 .info.panel { border: 0; border-radius: 0; box-shadow: none; background: none; }
 .props-empty p:first-child { margin: 0 0 4px; font-weight: 600; font-size: var(--fs-m); }
-.row-trigger input, .road-panel select, .road-name, .road-width input, .road-remarks, .crs-select, .road-import-row select {
+.road-panel select, .road-name, .road-width input, .road-remarks, .crs-select, .road-import-row select {
   background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: var(--r);
 }
 
@@ -398,6 +389,20 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 @media (min-width: 1000px) {
   .stage:has(.road-panel) .hint { left: auto; right: 12px; transform: none; max-width: max(240px, calc(100% - 510px)); }
 }
+/* the options of the tool that places, over the message */
+.placing {
+  position: absolute; left: 50%; bottom: 38px; transform: translateX(-50%); z-index: 4; width: max-content; max-width: calc(100% - 24px);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 16px; padding: 7px 8px 7px 14px;
+}
+.placing b { font-weight: 600; }
+.stage:has(.placing) .hint { bottom: 92px; }
+.stage:not(.covered):has(.placing) + .toasts > div { bottom: 92px; }
+.stage:not(.covered):has(.placing):has(.hint:not([hidden])) + .toasts > div { bottom: 134px; }
+@media (max-width: 760px) {
+  .stage:has(.placing) .hint { bottom: 146px; }
+  .stage:not(.covered):has(.placing) + .toasts > div { bottom: 146px; }
+  .stage:not(.covered):has(.placing):has(.hint:not([hidden])) + .toasts > div { bottom: 210px; }
+}
 .orbit-hint kbd { background: #26364a; border-color: #4a6078; color: #fff; }
 
 /* medium: tighter ribbon */
@@ -433,7 +438,7 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
   .tb-btn { width: 28px; }
   .titlebar { padding: 0 4px; gap: 2px; }
   .titlebar .search { width: auto; flex: 1; min-width: 0; }
-  .titlebar .search-drop { position: fixed; top: 40px; left: 6px; right: 6px; }
+  .titlebar .search-drop { position: fixed; top: 40px; left: 6px; right: 6px; width: auto; }
   .tb-gap { display: none; }
   .titlebar .search input { padding: 0 2px 0 28px; }
   .titlebar .search-icon { left: 8px; }
@@ -548,6 +553,8 @@ button, .rcheck, .toggle, .proj-item, .xt-tools > * { transition: background-col
 @media (max-width: 600px) {
   /* room for the account button */
   .titlebar:has(.tb-account) .tb-logo, .titlebar:has(.tb-account) .tb-help { display: none; }
+  /* Help is in the Settings then */
+  .app:has(.tb-account) .only-phone { display: flex !important; }
   .tb-account { margin: 0 2px; padding: 0 8px; }
   .tb-user { padding: 0; }
 }
@@ -567,7 +574,7 @@ button, .rcheck, .toggle, .proj-item, .xt-tools > * { transition: background-col
 .navw-col button .icon { margin: 0 auto; }
 .side-hide .icon, .search-clear .icon { width: 18px; height: 18px; }
 .rtool-name .icon, .proj-btn .icon, .btn .icon.down { width: 12px; height: 12px; vertical-align: -2px; }
-.psec > .icon, .lsec-head > .icon { width: 14px; height: 14px; color: var(--muted); }
+.psec > .icon { width: 14px; height: 14px; color: var(--muted); }
 .check-mark .icon { display: block; width: 18px; height: 18px; }
 .spin { animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(1turn); } }

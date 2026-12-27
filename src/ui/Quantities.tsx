@@ -319,7 +319,7 @@ export function QuantitiesPanel() {
         <span className="tb-gap" />
         <button className="btn" onClick={fill} title="Fill in the empty string and assembly counts from the tower type, and grounding, signs and numbers">Fill in from tower type</button>
         <button className="btn" onClick={() => setRules(true)}>Rules</button>
-        <button className="btn" disabled={busy} onClick={async () => { setBusy(true); await runExport('xlsx'); setBusy(false); }} title="Tower schedule with these quantities (.xlsx)">{busy ? 'Exporting…' : 'Excel'}</button>
+        <button className="btn" disabled={busy} onClick={async () => { setBusy(true); await runExport('xlsx'); setBusy(false); }} title="Tower schedule with these quantities (.xlsx)">{busy ? 'Exporting…' : 'Tower schedule (Excel)'}</button>
       </div>
       <div className="q-body">
         <div className="ls-scroll sl-scroll">

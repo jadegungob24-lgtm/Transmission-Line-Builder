@@ -99,7 +99,7 @@ function LabelsWindow() {
         <fieldset>
           <legend>Structures</legend>
           <div className="lab-two">
-            <Tick label="On the map" v={names} on={(v) => useStore.getState().setEnv({ towerNames: v })} title="The same as Tower names on the View tab" />
+            <Tick label="On the map" v={names} on={(v) => useStore.getState().setEnv({ towerNames: v })} title="The same as Structure names on the View tab" />
             <Tick label="In plan and profile" v={o.inProfile} on={(inProfile) => setLabels({ inProfile })} />
           </div>
           <div className="lab-two" role="group" aria-label="Structure labels show">

@@ -4,7 +4,7 @@ import { useStore } from '../../core/store';
 import { openKmlImport } from '../ImportDialog';
 import { moveTime } from '../motion';
 import {
-  ask, canDelete, canDrop, canMove, canRename, choose, isOpen, maxName, newFolder, nodesOf, outermost, ownName, parentsOf, rename, renameProblem, setOpen,
+  ask, canDelete, canDrop, canMove, canRename, choose, isOpen, maxName, newFolder, nodesOf, outermost, ownName, parentsOf, remove, rename, renameProblem, setOpen,
   shownOf, toggleShown, useExplorerUi, zoomTo,
 } from './actions';
 import { Menu } from './Menu';
@@ -183,7 +183,7 @@ export function Explorer() {
       Enter: () => { if (n) { if (picked.has(n.key)) zoomTo(about(n)); else pick(n); } },
       ' ': () => { if (n && n.total) toggleShown(about(n)); },
       F2: () => { if (n && canRename(n)) useExplorerUi.setState({ renaming: n.key }); },
-      Delete: () => { if (n && about(n).every(canDelete)) ask('delete', about(n)); },
+      Delete: () => { if (n && about(n).every(canDelete)) remove(about(n)); },
       ContextMenu: () => { if (n) openMenu(n); },
     };
     const run = e.key === 'F10' && e.shiftKey ? act.ContextMenu : act[e.key];
@@ -298,9 +298,9 @@ function SelectionBar({ nodes, onClear }: { nodes: TreeNode[]; onClear: () => vo
     <div className="xt-sel" role="toolbar" aria-label="Selected objects">
       <span role="status">{nodes.length.toLocaleString()} selected</span>
       {vis && <button onClick={() => toggleShown(nodes)} title={eye} aria-label={eye}><Eye vis={vis} /></button>}
-      <button onClick={() => zoomTo(nodes)} title="Zoom to them" aria-label="Zoom to them"><Icon name="target" /></button>
+      <button onClick={() => zoomTo(nodes)} title="Zoom to them" aria-label="Zoom to them"><Icon name="locate" /></button>
       <button disabled={!nodes.every(canMove)} onClick={() => ask('move', nodes)} title="Move them to a folder" aria-label="Move them to a folder"><Icon name="moveToFolder" /></button>
-      <button disabled={!nodes.every(canDelete)} onClick={() => ask('delete', nodes)} title="Delete them" aria-label="Delete them"><Icon name="trash" /></button>
+      <button disabled={!nodes.every(canDelete)} onClick={() => remove(nodes)} title="Delete them" aria-label="Delete them"><Icon name="trash" /></button>
       <button onClick={onClear} title="Clear the selection (Esc)" aria-label="Clear the selection"><Icon name="close" /></button>
     </div>
   );

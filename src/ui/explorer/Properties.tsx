@@ -18,7 +18,7 @@ import { SpanFields } from '../PropFields';
 import { PropSection } from '../PropSection';
 import { RoadProps, TextField } from '../RoadPanel';
 import { useShallow } from 'zustand/react/shallow';
-import { ask, canDelete, canMove, countWords, maxName, ownName, parentsOf, rename, renameProblem, shownOf, toggleShown, zoomTo } from './actions';
+import { ask, canDelete, canMove, countWords, deleteWord, maxName, ownName, parentsOf, remove, rename, renameProblem, shownOf, toggleShown, zoomTo } from './actions';
 import { Icon } from '../Icons';
 
 // Properties of what is selected in the Project Explorer and has no panel of its own.
@@ -83,13 +83,13 @@ export function ExplorerProperties({ empty }: { empty: React.ReactNode }) {
   return (
     <div className="info panel">
       <div className="info-head"><b>{TYPE[n.kind] ?? 'Object'}</b>{close}</div>
-      {n.kind === 'group' ? <Row k="Name" v={n.name} /> : <NameField n={n} />}
-      <Facts n={n} />
-      <div className="info-actions">
+      <div className="info-actions act-grid">
         {n.count > 0 && <button onClick={() => zoomTo([n])}>Zoom to</button>}
         {shownOf([n]) && <button onClick={() => toggleShown([n])}>{shownOf([n]) === 'all' ? 'Hide' : shownOf([n]) === 'some' ? 'Show all' : 'Show'}</button>}
-        {(n.kind !== 'group' || n.file) && <button className="danger" onClick={() => ask('delete', [n])}>Delete…</button>}
+        {(n.kind !== 'group' || n.file) && <button className="danger" onClick={() => remove([n])}>{deleteWord([n])}</button>}
       </div>
+      {n.kind === 'group' ? <Row k="Name" v={n.name} /> : <NameField n={n} />}
+      <Facts n={n} />
     </div>
   );
 }
@@ -102,6 +102,12 @@ function SeveralProperties({ nodes, close }: { nodes: TreeNode[]; close: React.R
   return (
     <div className="info panel">
       <div className="info-head"><b>{nodes.length.toLocaleString()} selected</b>{close}</div>
+      <div className="info-actions act-grid">
+        <button onClick={() => zoomTo(nodes)}>Zoom to</button>
+        {vis && <button onClick={() => toggleShown(nodes)}>{vis === 'all' ? 'Hide' : vis === 'some' ? 'Show all' : 'Show'}</button>}
+        {nodes.every(canMove) && <button onClick={() => ask('move', nodes)}>Move to folder…</button>}
+        {nodes.every(canDelete) && <button className="danger" onClick={() => remove(nodes)}>{deleteWord(nodes)}</button>}
+      </div>
       <Row k="Together" v={countWords(objects) || 'Nothing yet'} />
       <div className="multi-tags">
         {nodes.slice(0, LISTED).map((n) => (
@@ -110,12 +116,6 @@ function SeveralProperties({ nodes, close }: { nodes: TreeNode[]; close: React.R
         {nodes.length > LISTED && <span className="muted small">and {(nodes.length - LISTED).toLocaleString()} more</span>}
       </div>
       {nodes.every((n) => n.kind === 'span') && <PropSection id="multi-span" title={`Change all ${nodes.length}`}><SpanFields ids={nodes.map((n) => n.key.slice(2))} /></PropSection>}
-      <div className="info-actions">
-        <button onClick={() => zoomTo(nodes)}>Zoom to</button>
-        {vis && <button onClick={() => toggleShown(nodes)}>{vis === 'all' ? 'Hide' : vis === 'some' ? 'Show all' : 'Show'}</button>}
-        {nodes.every(canMove) && <button onClick={() => ask('move', nodes)}>Move to folder…</button>}
-        {nodes.every(canDelete) && <button className="danger" onClick={() => ask('delete', nodes)}>Delete…</button>}
-      </div>
       <p className="muted small">In the Project Explorer: Ctrl+click adds or takes out one, Shift+click selects up to there.</p>
     </div>
   );

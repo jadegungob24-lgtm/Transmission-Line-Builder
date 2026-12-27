@@ -7,14 +7,14 @@ import { flyHome, resetView } from '../map/navigation';
 import { runtime } from '../map/runtime';
 import { say } from './actions';
 import { MenuItem } from './ContextMenu';
-import { ask, nodesOf, openProperties, shownOf, toggleShown, useExplorerUi } from './explorer/actions';
+import { nodesOf, openProperties, remove, shownOf, toggleShown, useExplorerUi } from './explorer/actions';
 import { menuFor } from './explorer/Menu';
 import { isNarrow, setLayout } from './layout';
 import { openLabels } from './labelsView';
 import { lineKeyOf, noProfile, showInExplorer, showInMap, showInProfile, showInSchedule, spanKeys } from './locate';
 
 // What a right-click lists in the map, the profile and the tower schedule. Every action is one
-// the app also has elsewhere; deleting goes through the same window as in the Project Explorer.
+// the app also has elsewhere; deleting works as in the Project Explorer.
 
 export type From = 'map' | 'profile' | 'schedule';
 
@@ -62,7 +62,7 @@ function structureItems(id: string, from: From): MenuItem[] {
     { icon: 'string', label: 'String to another structure…', key: 'C', run: () => { s.setTool('connect'); s.set({ chainFrom: id }); runtime.ctrl?.refresh(); } },
     null,
     hideItem(key),
-    { icon: 'trash', label: 'Delete…', danger: true, run: () => ask('delete', nodesOf([key])) },
+    { icon: 'trash', label: 'Delete', key: 'Del', danger: true, run: () => remove(nodesOf([key])) },
   ].filter((it): it is MenuItem => it !== false);
 }
 
@@ -85,7 +85,7 @@ function spanItems(id: string, from: From): MenuItem[] {
     { icon: 'line', label: 'Select the whole line', off: line ? undefined : 'It is not on a line', run: () => s.choose(line) },
     null,
     hideItem(key),
-    { icon: 'trash', label: 'Remove conductors…', danger: true, run: () => ask('delete', nodesOf([key])) },
+    { icon: 'trash', label: 'Delete', key: 'Del', danger: true, run: () => remove(nodesOf([key])) },
   ].filter((it): it is MenuItem => it !== false);
 }
 
@@ -107,7 +107,7 @@ export function mapItems(p: LL): MenuItem[] {
     { icon: 'draw', label: 'Draw', key: 'P', run: () => s.setTool('draw') },
     { icon: 'copy', label: `Copy ${at}`, run: () => { void navigator.clipboard.writeText(at).then(() => say('Coordinates copied'), () => say('The browser did not allow copying', false)); } },
     null,
-    flip('row', 'ROW corridors'), flip('centerline', 'Line centerlines'), flip('towerNames', 'Structure names'), flip('labels', 'Place names'),
+    flip('row', 'ROW corridor'), flip('centerline', 'Centreline'), flip('towerNames', 'Structure names'), flip('labels', 'Place names'),
     { icon: 'labels', label: 'Labels and symbols…', run: openLabels },
     null,
     { icon: 'close', label: 'Clear the selection', key: 'Esc', off: some && selectedKeys(s).length ? undefined : 'Nothing is selected', run: () => s.choose(null) },

@@ -35,10 +35,6 @@
 .xt-row::before { background: repeating-linear-gradient(90deg, var(--edge) 0 1px, transparent 1px 13px); }
 .xt-row.on::before { background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--accent) 40%, transparent) 0 1px, transparent 1px 13px); }
 .xt-check { border-radius: 4px; border-color: var(--edge2); }
-.side-foot { border-top-color: var(--edge); background: var(--s2); }
-.lsec { border-bottom-color: var(--edge); }
-.lsec:last-child { border-bottom: 0; }
-.lsec-head:hover { background: var(--hover); }
 
 /* properties: headings stand on space, not on bars */
 .info { padding: 12px 14px; }

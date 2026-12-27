@@ -47,7 +47,7 @@ account the app works as before, with everything saved in the browser.
 |---|---|---|
 | Map + terrain | **MapLibre GL JS 5** with `raster-dem` terrain | Free, open; streams tiles at every zoom (LOD for terrain is built in) |
 | Elevation data | AWS / Mapzen **Terrarium** tiles (z ≤ 15, includes bathymetry) | Global, keyless; the sign of the elevation tells land from sea |
-| Basemaps | Esri World Imagery (satellite), OpenStreetMap, OpenTopoMap + Esri labels | Switchable in Settings |
+| Basemaps | Esri World Imagery (satellite), OpenStreetMap, OpenTopoMap + Esri labels | Switchable on the View tab |
 | 3D | **Three.js** rendered *inside* MapLibre's WebGL context as a custom layer | Shares the depth buffer, so towers are occluded by hills correctly |
 | UI | **React 18 + TypeScript**, **Zustand** store, **IBM Plex Sans** (bundled, OFL) | Plain React for HUD panels; the 3D layer subscribes to the store directly (no React re-render per frame) |
 | Models | Procedural geometry (no external assets) | Every voltage class gets correctly proportioned towers; one merged, vertex-coloured mesh per model = 1 draw call |
@@ -123,7 +123,9 @@ src/
   ui/Toast.tsx, busy.ts     "Deleted ... Undo" messages, and what a long task is doing
   ui/Shortcuts.tsx          the list of keys (press ?), also shown in Help
   ui/PropSection.tsx        the parts of the Properties panel that fold away
-  ui/Shell.tsx              title bar, left panel (Project Explorer, lines, layers) and status bar
+  ui/Shell.tsx              title bar and status bar
+  ui/Search.tsx             the search box: tools (commands.ts, findCommands.ts), objects of the project, places
+  ui/PlacingBar.tsx         the options over the map while a tool that places is on
   ui/explorer/              Project Explorer: tree, search, menu, folders, show / hide
   ui/Side.tsx               side panel frame: heading, hide button, draggable edge (width is remembered)
   ui/ViewTabs.tsx           view tabs: Plan view, 3D view, Plan and profile, Tower schedule, Checks
@@ -148,7 +150,7 @@ satellite/streets/topo basemaps, terrain exaggeration. The camera navigates like
 the Laguna Floating TL Map (Cesium-style): right-drag zoom, middle/Ctrl/Shift-drag
 tilt and rotate, double-click fly-in with a slow orbit, Esc to return, and R to reset
 to north-up top-down. Google Earth extras: a draggable compass, a 2D/3D toggle,
-place search (OpenStreetMap Nominatim, Philippines only, or typed coordinates),
+search for tools, structures and places (OpenStreetMap Nominatim, Philippines only, or typed coordinates),
 keyboard flight, and an eye-altitude status bar with a scale bar.
 
 **Phase 2 — placement:** 12 structure types: DC/SC suspension, angle, DC/SC
@@ -157,7 +159,7 @@ distribution pole, a substation, a thermal plant and a solar farm. Each has a
 ghost preview that turns green or red with a reason, T to rotate, and checks for
 territory, water and spacing. You can move a structure (wires update live, and the
 info panel shows its PRS92 coordinates changing) or type PRS92 coordinates to put it
-at an exact spot, and bulldoze it with a topple/collapse animation.
+at an exact spot, and delete it with a topple/collapse animation.
 Each tower or pole's **insulator length** can be adjusted in its info panel
 (− / +, or type a value; the crossarms stay fixed, so longer strings hang the
 conductors lower and the sag/clearance update). **Straighten section** lines up the suspension towers between two angle/dead-end
@@ -196,7 +198,8 @@ are not shown. Survey ground points and ruler lines are not in the tree.
   one step; so do the menu and dragging. Ctrl+click on a tower on the map adds it too.
 - **Folders:** add folders and subfolders, rename them (F2), and drag objects, lines or
   folders into them, or use "Move to folder". An object in no folder is in its usual
-  group. Deleting asks first; removing only the folder keeps what is in it.
+  group. One object is deleted at once, with Undo in the message; a line, a folder or several
+  objects ask first. Removing only the folder keeps what is in it.
 - **Show / hide:** the eye shows or hides one object, or everything under a folder, in
   Plan view and 3D view. A half eye means some are hidden; click it to show all. Hiding
   changes only the map, never the data, checks, schedule, profile or exports. Land use
@@ -210,14 +213,24 @@ are not shown. Survey ground points and ruler lines are not in the tree.
 Folders, names and what is hidden are saved with the project and can be undone. Which
 folders are open is saved too, but is not a step to undo. The backup file has all of this,
 with the drawings and ruler lines. Backups made before 24 December 2026 have neither; restoring one
-keeps the drawings and ruler lines already in the project. Below the tree are the Lines
-totals and the Layers switches.
+keeps the drawings and ruler lines already in the project.
 
-**Tower names & ROW overlaps:** each structure's name floats above it (toggle "Tower
-names" under Layers in the left panel). A tower can't be placed, routed or moved so that its
+**Properties (right panel):** with nothing selected it shows the circuit length by voltage, the
+route length, the structures and the open findings. What can be done to the selected object is
+right under its name.
+
+**What the map shows:** the base map, place names, structure names, the ROW corridor and the
+centreline are on the View tab, and the last four also in the right-click menu of the map.
+Clouds, rain and the terrain height are in Settings.
+
+**While placing:** a bar over the map has "Connect to the last tower" and "Turn crossarms to the
+line". It shows only while a tool that uses them is on.
+
+**Structure names & ROW overlaps:** each structure's name floats above it (toggle "Structure
+names" on the View tab). A tower can't be placed, routed or moved so that its
 centre stands inside another line's right-of-way (half the NGCP total width per voltage);
 overlapping or crossing ROW corridors are allowed. Towers whose centre is inside
-another line's ROW are listed as a warning under Lines in the left panel.
+another line's ROW are listed in Checks.
 
 **Clearance tables:** Project > Clearance tables shows the NGCP and PEC 2020 clearances and the
 right-of-way widths, with the document and page each one comes from. The

@@ -8,13 +8,13 @@ type Item = [keys: string, does: string];
 const GROUPS: { name: string; items: Item[] }[] = [
   {
     name: 'Tools', items: [
-      ['V', 'Select'], ['M', 'Move'], ['X', 'Demolish'], ['C', 'String conductors'], ['K', 'Unstring'], ['G', 'Access roads'], ['L', 'Ruler'], ['P', 'Draw shapes'],
+      ['V', 'Select'], ['M', 'Move'], ['X', 'Delete by clicking'], ['C', 'String conductors'], ['K', 'Unstring'], ['G', 'Access roads'], ['L', 'Ruler'], ['P', 'Draw shapes'],
       ['F1–F4', 'Towers, poles, substations, plants'], ['[ ]', 'Change the voltage'],
     ],
   },
   {
     name: 'Editing', items: [
-      ['Ctrl+Z', 'Undo'], ['Ctrl+Y', 'Redo'], ['Delete', 'Delete what is selected'], ['T', 'Turn a structure'], ['Shift+T', 'Turn it the other way'],
+      ['Ctrl+Z', 'Undo'], ['Ctrl+Y', 'Redo'], ['Delete', 'Delete what is selected. Several objects: it asks first'], ['T', 'Turn a structure'], ['Shift+T', 'Turn it the other way'],
       ['Enter', 'Finish a shape, or save the changes'], ['Esc', 'Cancel, end the line or clear the selection'],
     ],
   },
@@ -36,7 +36,7 @@ const GROUPS: { name: string; items: Item[] }[] = [
     ],
   },
   { name: 'Spot, in the profile', items: [['← →', 'Move the selected structure 1 m'], ['Shift+Arrows', 'Move it 10 m'], ['Enter', 'Apply'], ['Esc', 'Put it back, or end Spot']] },
-  { name: 'App', items: [['/', 'Search places, or press Ctrl+F'], ['?', 'This list'], ['Double-click', 'On a tool tab: hide or show the tools']] },
+  { name: 'App', items: [['/', 'Search tools, structures and places, or press Ctrl+F'], ['?', 'This list'], ['Double-click', 'On a tool tab: hide or show the tools']] },
 ];
 
 export function ShortcutList() {

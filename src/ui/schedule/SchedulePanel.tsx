@@ -491,10 +491,7 @@ function Schedule() {
     const out = (run: () => unknown) => () => { try { void run(); } catch { say('Export failed. Please try again.', false); } };
     const none = rows.length ? undefined : 'No row is showing';
     openMenu({ x: r.left, y: r.bottom + 2 }, [
-      { icon: 'excel', label: 'Tower schedule with formulas (Excel)', run: () => void runExport('xlsx') },
-      { icon: 'structureList', label: 'Structure List (Excel)', run: () => void runExport('list') },
-      { icon: 'googleEarth', label: 'Google Earth', run: () => void runExport('kmz') },
-      { icon: 'autocad', label: 'AutoCAD', run: () => void runExport('dwg') },
+      { icon: 'excel', label: 'Tower schedule (Excel)', run: () => void runExport('xlsx') },
       null,
       { icon: 'schedule', label: 'These rows and columns (Excel)', off: none, run: out(() => viewToXlsx(cols, rows)) },
       { icon: 'schedule', label: 'These rows and columns (CSV)', off: none, run: out(() => viewToCsv(cols, rows)) },

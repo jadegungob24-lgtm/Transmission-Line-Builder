@@ -1,6 +1,6 @@
 import { MenuItem, openMenu } from '../ContextMenu';
 import type { IconName } from '../iconData';
-import { hidePanel, movePanels, setLayout, toggleGroup, useLayout } from '../layout';
+import { hidePanel, movePanels, toggleGroup, useLayout } from '../layout';
 import { FLOAT_SIZE, groupOf, isDockTab, PANEL_NAME, PanelId, Rect, Side, SIDES, spotOf } from './model';
 import { restoreDefault } from './presets';
 
@@ -38,7 +38,6 @@ export function panelItems(id: PanelId): MenuItem[] {
       { icon: 'chevron' as const, label: 'Move the tab forward', off: i === g.tabs.length - 1 ? 'It is the last' : undefined, run: go(() => movePanels([id], to, i + 2)) },
     ] : []),
     null,
-    ...(isDockTab(id) ? [{ icon: 'maximize' as const, label: 'Maximize', run: () => setLayout({ full: id }) }] : []),
     { icon: 'minus', label: g.open ? 'Fold away' : 'Open', run: go(() => toggleGroup(to, !g.open)) },
     { icon: 'eyeOff', label: `Hide ${PANEL_NAME[id]}`, run: () => { hidePanel(id); window.setTimeout(() => document.getElementById('rtab-view')?.focus()); } },
     null,

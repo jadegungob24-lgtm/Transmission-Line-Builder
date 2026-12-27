@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { startDrag } from './dock/drag';
 import { MenuButton, PanelTabs, tabMenu } from './dock/Head';
-import { PANEL_NAME } from './dock/model';
+import { isDockTab, PANEL_NAME } from './dock/model';
 import { Slot } from './dock/Slot';
 import { letGo, useLeaving } from './dock/glide';
 import { clampDock, DockTab, drawnTree, setLayout, toggleGroup, useLayout } from './layout';
@@ -27,7 +27,9 @@ export function Dock({ side }: { side: 'top' | 'bottom' }) {
   useLayoutEffect(() => { if (!going) letGo(box.current); }, [going]);
   const isLayer = useIsLayer();
   const covered = useCovered();
-  if (!tabs.length || (s.max && !going)) return null;
+  // folded at the bottom nothing stays: the view tabs above the map have the same names. A panel without a view tab keeps its handle
+  const whole = s.max || (side === 'bottom' && tabs.every(isDockTab));
+  if (!tabs.length || (!open && whole)) return null;
   const key = side === 'top' ? 'topH' : 'dockH';
   const up = side === 'bottom' ? 1 : -1; // the way the edge moves to make it higher
   const height = s[key];
@@ -59,7 +61,7 @@ export function Dock({ side }: { side: 'top' | 'bottom' }) {
   };
   const words = `the ${side} panel`;
   return (
-    <section ref={box} className={`dock ${side}-dock${open ? '' : ' shut'}${going ? ' going' : ''}${covered ? ' covered' : ''}`} data-group={s.full ? undefined : side} style={open ? { height } : undefined} aria-label={side === 'top' ? 'Top panel' : 'Bottom panel'}>
+    <section ref={box} className={`dock ${side}-dock${open ? '' : ' shut'}${going ? ' going' : ''}${covered ? ' covered' : ''}`} data-whole={whole || undefined} data-group={s.full ? undefined : side} style={open ? { height } : undefined} aria-label={side === 'top' ? 'Top panel' : 'Bottom panel'}>
       {open && (
         <div className="dock-grip" role="separator" aria-orientation="horizontal" aria-label="Resize the panel" tabIndex={0} onPointerDown={drag}
           onKeyDown={(e) => {
@@ -71,7 +73,7 @@ export function Dock({ side }: { side: 'top' | 'bottom' }) {
         <PanelTabs tabs={tabs} on={set ? on : null} label={side === 'top' ? 'Top panel' : 'Bottom panel'} />
         <div>
           <MenuButton id={front} />
-          <button className="dock-shut" onClick={() => toggleGroup(side, !set)} title={set ? 'Hide this panel' : 'Show this panel'} aria-label={`${set ? 'Hide' : 'Show'} ${words}`}><Icon name="chevron" turn={set === (side === 'bottom') ? 'down' : 'up'} /></button>
+          <button className="dock-shut" onClick={() => { toggleGroup(side, !set); if (whole) document.querySelector<HTMLElement>('.vtabs-with')?.focus({ preventScroll: true }); }} title={set ? 'Hide this panel' : 'Show this panel'} aria-label={`${set ? 'Hide' : 'Show'} ${words}`}><Icon name="chevron" turn={set === (side === 'bottom') ? 'down' : 'up'} /></button>
         </div>
       </div>
       {open && <Slot tabs={tabs.filter((id) => !isLayer(id))} on={covered || (on && isLayer(on)) ? null : on} tabbed />}

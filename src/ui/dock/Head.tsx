@@ -44,7 +44,8 @@ export function tabMenu(e: React.MouseEvent, id: PanelId) {
   else menuUnder(id, e.currentTarget);
 }
 
-function ChecksCount() {
+/** How many findings are open, beside the name Checks. */
+export function ChecksCount() {
   const { checks, pending } = useCheckList();
   const accepted = useStore((s) => s.design.accepted);
   const n = useMemo(() => countOpen(checks, accepted), [checks, accepted]);

@@ -94,17 +94,9 @@ export function openMapView(to: MapViewId, at?: Place) {
   enter(to, { ...dest, ...(angle[to] ?? { bearing: map.getBearing() || -30, pitch: OBLIQUE_PITCH }) }, 600);
 }
 
-/** Top-down ↔ oblique about the screen centre, keeping the heading (the 2D / 3D button). */
-export function toggleTilt() {
-  const map = runtime.map;
-  if (!map) return;
-  const flat = map.getPitch() <= FLAT;
-  enter(flat ? '3d' : 'plan', { ...here(map), bearing: map.getBearing(), pitch: flat ? OBLIQUE_PITCH : 0 }, 800);
-}
-
 export type ViewMode = 'top' | 'iso' | 'ground';
 
-/** The camera buttons on the View tab, and keys 1, 2 and 3. */
+/** Keys 1, 2 and 3, and the ground view button on the map. */
 export function setView(mode: ViewMode) {
   const map = runtime.map;
   if (!map) return;

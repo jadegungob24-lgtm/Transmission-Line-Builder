@@ -4,12 +4,9 @@ import { Category, defSupports, STRUCTURE_DEFS, StructureDef } from '../catalog/
 import { VOLTAGES, VoltageId } from '../catalog/voltages';
 import { conductorName } from '../core/criteria';
 import { CRS_LIST, CrsId } from '../core/crs';
-import { ROAD_CLASSES, ROAD_STYLE } from '../core/roads';
 import { useStore } from '../core/store';
+import type { Tool as MapTool } from '../core/types';
 import { COLOUR_BY, ColourBy } from '../network/resultColours';
-import { flyHome } from '../map/navigation';
-import { runtime } from '../map/runtime';
-import { setView } from '../map/views';
 import { openBackup, restoreJson, runExport } from './actions';
 import { setColourBy, useColourBy } from './colourBy';
 import { WorkspaceTools } from './dock/Workspaces';
@@ -17,7 +14,7 @@ import { StructureIcon, Icon } from './Icons';
 import { LabelsHost } from './Labels';
 import { openLabels } from './labelsView';
 import { openKmlImport } from './ImportDialog';
-import { RibbonTab, setLayout, showMap, useLayout } from './layout';
+import { RibbonTab, setLayout, useLayout } from './layout';
 import { isStringingActive, startStringingTool, STRINGING_TOOLS } from './stringingTools';
 import { StructureListDialog } from './StructureListDialog';
 import { openSurveyImport } from './SurveyImport';
@@ -28,11 +25,8 @@ import { openSurveyImport } from './SurveyImport';
 const TABS: { id: RibbonTab; label: string }[] = [
   { id: 'project', label: 'Project' },
   { id: 'build', label: 'Build' },
-  { id: 'stringing', label: 'Stringing' },
-  { id: 'roads', label: 'Access roads' },
-  { id: 'measure', label: 'Measure and draw' },
+  { id: 'design', label: 'Design' },
   { id: 'view', label: 'View' },
-  { id: 'export', label: 'Export' },
 ];
 
 const VOLT_ORDER: VoltageId[] = ['v13', 'v34', 'v69', 'v115', 'v138', 'v230', 'v350', 'v500'];
@@ -99,11 +93,8 @@ export function Ribbon() {
       <div ref={row} className="ribbon" id="ribbon" role="tabpanel" aria-labelledby={`rtab-${tab}`}>
         {tab === 'project' && <ProjectTab />}
         {tab === 'build' && <BuildTab />}
-        {tab === 'stringing' && <StringingTab />}
-        {tab === 'roads' && <RoadsTab />}
-        {tab === 'measure' && <MeasureTab />}
+        {tab === 'design' && <DesignTab />}
         {tab === 'view' && <ViewTab />}
-        {tab === 'export' && <ExportTab />}
       </div>
       {more.right && <button className="ribbon-more right-end" tabIndex={-1} aria-hidden title="More tools" onClick={() => along(1)}><Icon name="chevron" /></button>}
     </div>
@@ -133,8 +124,8 @@ function Tool({ icon, label, on, danger, title, disabled, onClick }: {
   );
 }
 
-function Check({ label, v, on, onHide }: { label: string; v: boolean; on?: (v: boolean) => void; onHide?: () => void }) {
-  return <label className="rcheck"><input type="checkbox" checked={v} onChange={(e) => (on ? on(e.target.checked) : onHide?.())} /> {label}</label>;
+function Check({ label, v, on }: { label: string; v: boolean; on: (v: boolean) => void }) {
+  return <label className="rcheck"><input type="checkbox" checked={v} onChange={(e) => on(e.target.checked)} /> {label}</label>;
 }
 
 /** Something that opens below its button, outside the ribbon's scroll area. */
@@ -245,6 +236,31 @@ function DefMenu({ cat, label, icon }: { cat: Category; label: string; icon: str
   );
 }
 
+/** One button for the kinds of structure a line can be routed with. */
+function AutoRoute() {
+  const kinds = STRINGING_TOOLS.filter((t) => t.tool === 'route');
+  const active = useStore((s) => kinds.find((t) => isStringingActive(s.tool, s.buildDefId, t)));
+  const m = useDrop();
+  return (
+    <>
+      <button ref={m.btn} className={`rtool menu${active ? ' on' : ''}`} data-tool="Auto route" aria-haspopup="menu" aria-expanded={!!m.at} title={active ? active.name : 'Click the start and the end of a line: structures are placed along the ground and strung. Choose the type'} onClick={m.toggle}>
+        <span className="rtool-icon"><StructureIcon icon="route" /></span>
+        <span className="rtool-name">Auto route <Icon name="chevron" turn="down" /></span>
+      </button>
+      {m.at && createPortal(
+        <div ref={m.box} className="rmenu panel" role="menu" aria-label="Auto route" style={{ left: m.at.x, top: m.at.y }}>
+          {kinds.map((t) => (
+            <button key={t.id} role="menuitem" className={active === t ? 'on' : ''} onClick={() => { m.setAt(null); startStringingTool(t); }}>
+              <span className="rmenu-icon"><StructureIcon icon={t.icon} /></span>
+              <span><b>{t.name.replace('Auto Route · ', '')}</b><small>{t.desc}</small></span>
+            </button>
+          ))}
+        </div>, document.body,
+      )}
+    </>
+  );
+}
+
 function Voltages() {
   const voltage = useStore((s) => s.voltage);
   const buildDefId = useStore((s) => s.buildDefId);
@@ -259,7 +275,7 @@ function Voltages() {
             <button
               key={v} className={`rvolt ${voltage === v ? 'on' : ''}`} style={{ ['--vc' as string]: VOLTAGES[v].color }}
               aria-pressed={voltage === v} disabled={!ok} onClick={() => useStore.getState().setVoltage(v)}
-              title={ok ? `${conductorName(design, v)} · ROW ±${VOLTAGES[v].rowHalfWidthM} m  ( [ and ] to change )` : `${def!.short} is not made for ${VOLTAGES[v].label}`}
+              title={ok ? `${conductorName(design, v)} · ${VOLTAGES[v].groundWires} × OPGW / ground wire · ruling span about ${Math.round(VOLTAGES[v].maxSpan * 0.82)} m · ROW ±${VOLTAGES[v].rowHalfWidthM} m  ( [ and ] to change )` : `${def!.short} is not made for ${VOLTAGES[v].label}`}
             >{VOLTAGES[v].label}</button>
           );
         })}
@@ -282,21 +298,34 @@ function ProjectTab() {
         <Tool icon={<Icon name="survey" />} label="Survey (Excel/CSV)" title="Read a survey from an Excel or CSV file" onClick={openSurveyImport} />
         <Tool icon={<Icon name="drawing" />} label="DXF or SHP" title="Read lines, points and text from a DXF drawing or a shapefile" onClick={() => setLayout({ dialog: 'drawingImport' })} />
       </Group>
+      <ExportTools />
+      <Group label="Start from">
+        <Tool icon={<Icon name="copy" />} label="Templates" title="Save the design basis of this project and start others from it" onClick={() => setLayout({ dialog: 'templates' })} />
+      </Group>
+    </>
+  );
+}
+
+function DesignTab() {
+  return (
+    <>
+      <Group label="Plan">
+        <Tool icon={<Icon name="steps" />} label="Design steps" title="What is done and what is still open, from criteria to reports" onClick={() => setLayout({ dialog: 'steps' })} />
+      </Group>
       <Group label="Design basis">
         <Tool icon={<Icon name="properties" />} label="Project info" title="Client, line, stage, survey and notes: the title block and reports read them" onClick={() => setLayout({ dialog: 'record' })} />
         <Tool icon={<Icon name="check" />} label="Design criteria" title="Every value the checks use, where it comes from, and whether it is confirmed" onClick={() => setLayout({ dialog: 'criteria' })} />
         <Tool icon={<Icon name="wireLibrary" />} label="Wire library" title="Conductors and OPGW with their data sheet, and which one each voltage uses" onClick={() => setLayout({ dialog: 'wires' })} />
-        <Tool icon={<Icon name="copy" />} label="Templates" title="Save the design basis of this project and start others from it" onClick={() => setLayout({ dialog: 'templates' })} />
-      </Group>
-      <Group label="Review">
-        <Tool icon={<Icon name="steps" />} label="Design steps" title="What is done and what is still open, from criteria to reports" onClick={() => setLayout({ dialog: 'steps' })} />
-        <Tool icon={<Icon name="revisions" />} label="Revisions" title="Keep what was issued, and see what changed since" onClick={() => setLayout({ dialog: 'revisions' })} />
-        <Tool icon={<Icon name="reports" />} label="Reports" title="Design checks, crossings, and positions and heights, as PDF or Excel" onClick={() => setLayout({ dialog: 'reports' })} />
-      </Group>
-      <Group label="Reference">
         <Tool icon={<Icon name="clearanceTables" />} label="Clearance tables" title="NGCP and PEC clearances, right-of-way widths, and the documents they come from" onClick={() => setLayout({ clearances: true })} />
       </Group>
-      <p className="rnote">The project saves itself in this browser. Keep a backup file elsewhere: Restore opens it on any computer.</p>
+      <Group label="Land">
+        <Tool icon={<Icon name="row" />} label="Corridor" title="Different widths of the corridor to the left and right, by stretch" onClick={() => setLayout({ dialog: 'corridor' })} />
+        <Tool icon={<Icon name="landUse" />} label="Areas" title="Areas where no structure may stand, where it costs more, or where one is needed" onClick={() => setLayout({ dialog: 'areas' })} />
+      </Group>
+      <Group label="Issue">
+        <Tool icon={<Icon name="reports" />} label="Reports" title="Design checks, crossings, and positions and heights, as PDF or Excel" onClick={() => setLayout({ dialog: 'reports' })} />
+        <Tool icon={<Icon name="revisions" />} label="Revisions" title="Keep what was issued, and see what changed since" onClick={() => setLayout({ dialog: 'revisions' })} />
+      </Group>
     </>
   );
 }
@@ -304,7 +333,7 @@ function ProjectTab() {
 function BuildTab() {
   const tool = useStore((s) => s.tool);
   const setTool = useStore((s) => s.setTool);
-  const flip = (t: 'move' | 'bulldoze') => setTool(tool === t ? 'select' : t);
+  const flip = (t: MapTool) => setTool(tool === t ? 'select' : t);
   return (
     <>
       <Group label="Edit">
@@ -322,82 +351,14 @@ function BuildTab() {
       </Group>
       <Voltages />
       <Group label="Line">
-        {STRINGING_TOOLS.filter((t) => t.id === 'connect' || t.id === 'route-dc').map((t) => (
-          <Tool key={t.id} icon={<StructureIcon icon={t.icon} />} label={t.id === 'connect' ? 'String' : 'Auto route'} title={`${t.name}${t.key ? ` (${t.key})` : ''}. ${t.desc}`} onClick={() => startStringingTool(t)} />
+        {STRINGING_TOOLS.filter((t) => t.tool !== 'route').map((t) => (
+          <Tool key={t.id} icon={<StructureIcon icon={t.icon} />} label={t.id === 'connect' ? 'String' : t.name} on={tool === t.tool} title={`${t.desc} (${t.key})`} onClick={() => flip(t.tool)} />
         ))}
+        <AutoRoute />
       </Group>
-      <Group label="Land">
-        <Tool icon={<Icon name="row" />} label="Corridor" title="Different widths of the corridor to the left and right, by stretch" onClick={() => setLayout({ dialog: 'corridor' })} />
-        <Tool icon={<Icon name="landUse" />} label="Areas" title="Areas where no structure may stand, where it costs more, or where one is needed" onClick={() => setLayout({ dialog: 'areas' })} />
+      <Group label="Access">
+        <Tool icon={<Icon name="road" />} label="Roads" on={tool === 'road'} title="Draw, edit, import and list access roads (G)" onClick={() => flip('road')} />
       </Group>
-    </>
-  );
-}
-
-function StringingTab() {
-  const tool = useStore((s) => s.tool);
-  const buildDefId = useStore((s) => s.buildDefId);
-  const voltage = useStore((s) => s.voltage);
-  const design = useStore((s) => s.design);
-  const V = VOLTAGES[voltage];
-  const btn = (t: (typeof STRINGING_TOOLS)[number], label: string) => {
-    const on = isStringingActive(tool, buildDefId, t);
-    return (
-      <Tool
-        key={t.id} icon={<StructureIcon icon={t.icon} />} label={label} on={on}
-        title={`${t.desc}${t.key ? ` (${t.key})` : ''}`} onClick={() => (on ? useStore.getState().setTool('select') : startStringingTool(t))}
-      />
-    );
-  };
-  const [c, u, ...routes] = STRINGING_TOOLS;
-  return (
-    <>
-      <Group label="Conductors">{btn(c, 'String')}{btn(u, 'Unstring')}</Group>
-      <Group label="Auto route: click the start, then the end">
-        {routes.map((t) => btn(t, t.name.replace('Auto Route · ', '')))}
-      </Group>
-      <Voltages />
-      <Group label={`${V.label} conductor`}>
-        <div className="rspec">
-          <span>{conductorName(design, voltage)}</span>
-          <span>{V.groundWires} × OPGW / ground wire</span>
-          <span>Ruling span about {Math.round(V.maxSpan * 0.82)} m · ROW {V.rowHalfWidthM * 2} m</span>
-        </div>
-      </Group>
-    </>
-  );
-}
-
-function RoadsTab() {
-  const tool = useStore((s) => s.tool);
-  const vis = useStore((s) => s.roadVis);
-  return (
-    <>
-      <Group label="Access roads">
-        <Tool icon={<Icon name="road" />} label="Draw and edit" on={tool === 'road'} title="Draw, edit, import and list access roads (G)" onClick={() => useStore.getState().setTool(tool === 'road' ? 'select' : 'road')} />
-      </Group>
-      <Group label="Show on the map">
-        <div className="rchecks">
-          {ROAD_CLASSES.map((c) => <Check key={c} label={ROAD_STYLE[c].plural} v={vis[c]} on={(v) => useStore.getState().setRoadVis(c, v)} />)}
-        </div>
-      </Group>
-      <p className="rnote">Turn on Draw and edit to add roads by clicking on the map, import them from a KMZ or KML file, or change the ones in the list.</p>
-    </>
-  );
-}
-
-function MeasureTab() {
-  const tool = useStore((s) => s.tool);
-  const flip = (t: 'ruler' | 'draw') => useStore.getState().setTool(tool === t ? 'select' : t);
-  return (
-    <>
-      <Group label="Measure">
-        <Tool icon={<Icon name="ruler" />} label="Ruler" on={tool === 'ruler'} title="Measure distances (L)" onClick={() => flip('ruler')} />
-      </Group>
-      <Group label="Draw">
-        <Tool icon={<Icon name="draw" />} label="Shapes" on={tool === 'draw'} title="Draw lines, areas, rectangles and circles (P)" onClick={() => flip('draw')} />
-      </Group>
-      <p className="rnote">Drawn shapes are kept with the project and listed in the Project Explorer.</p>
     </>
   );
 }
@@ -406,17 +367,11 @@ function ViewTab() {
   const by = useColourBy((s) => s.by);
   const env = useStore((s) => s.env);
   const setEnv = useStore((s) => s.setEnv);
-  const { left, right, dock, max, places, narrow, full } = useLayout();
+  const { narrow, full } = useLayout();
   /** These only change the map, which a full-size table or drawing covers. */
   const off = full ? 'This changes the map. Open Plan view or 3D view first' : undefined;
   return (
     <>
-      <Group label="Camera">
-        <Tool icon={<Icon name="plan" />} label="Top" title="Look straight down (1)" onClick={() => setView('top')} />
-        <Tool icon={<Icon name="view3d" />} label="3D" title="Oblique 3D view (2)" onClick={() => setView('iso')} />
-        <Tool icon={<Icon name="groundView" />} label="Ground" title="Ground-level view (3)" onClick={() => setView('ground')} />
-        <Tool icon={<Icon name="fit" />} label="Fit line" title="Fit the whole network in view" onClick={() => { showMap(); runtime.nav?.forgetReturn(); if (runtime.map) flyHome(runtime.map); }} />
-      </Group>
       <Group label="Base map" off={off}>
         <div className="rchecks">
           {(['satellite', 'streets', 'topo'] as const).map((b) => (
@@ -442,20 +397,13 @@ function ViewTab() {
       <Group label="Labels">
         <Tool icon={<Icon name="labels" />} label="Labels" title="What the labels of structures and spans show, how they look, and the plan symbols" onClick={openLabels} />
       </Group>
-      <Group label="Panels">
-        <div className="rchecks two">
-          <Check label="Project Explorer" v={left && !max} on={(v) => setLayout({ left: v })} />
-          <Check label="Properties" v={right && !max} on={(v) => setLayout({ right: v })} />
-          {(narrow || places.bottom.tabs.length > 0) && <Check label="Bottom panel" v={dock && !max} on={(v) => setLayout({ dock: v, full: null })} />}
-          <Check label="Tools row" v onHide={() => { setLayout({ tools: false }); document.getElementById('rtab-view')?.focus(); }} />
-        </div>
-      </Group>
       {!narrow && <Group label="Workspace"><WorkspaceTools /></Group>}
     </>
   );
 }
 
-function ExportTab() {
+/** The files that go out, and the coordinates they are in. */
+function ExportTools() {
   const crs = useStore((s) => s.crs);
   const none = useStore((s) => !Object.keys(s.structures).length);
   const noLine = useStore((s) => !Object.keys(s.spans).length);
@@ -464,19 +412,16 @@ function ExportTab() {
   const go = async (k: 'xlsx' | 'kmz' | 'dwg' | 'list') => { setBusy(k); await runExport(k); setBusy(''); };
   return (
     <>
-      <Group label="Export this project">
+      <Group label="Export" off={none ? 'Add structures first; then export them from here' : undefined}>
         <Tool icon={busy === 'xlsx' ? <Icon name="loading" className="spin" /> : <Icon name="excel" />} label={busy === 'xlsx' ? 'Exporting…' : 'Tower schedule'} disabled={none || !!busy} title="Tower schedule with formulas, as an Excel workbook (.xlsx)" onClick={() => go('xlsx')} />
         <Tool icon={busy === 'kmz' ? <Icon name="loading" className="spin" /> : <Icon name="googleEarth" />} label={busy === 'kmz' ? 'Exporting…' : 'Google Earth'} disabled={none || !!busy} title="Structures, lines and ROW corridors (.kmz)" onClick={() => go('kmz')} />
         <Tool icon={busy === 'dwg' ? <Icon name="loading" className="spin" /> : <Icon name="autocad" />} label={busy === 'dwg' ? 'Exporting…' : 'AutoCAD'} disabled={none || !!busy} title="Structures, lines and ROW corridors in PRS92 / PTM (.dwg)" onClick={() => go('dwg')} />
-      </Group>
-      <Group label="Structure list">
         <Tool icon={busy === 'list' ? <Icon name="loading" className="spin" /> : <Icon name="structureList" />} label={busy === 'list' ? 'Exporting…' : 'Structure list'} disabled={noLine || !!busy} title="Stations, spans, angles, coordinates and hardware of every line (.xlsx)" onClick={() => go('list')} />
         <Tool icon={<Icon name="properties" />} label="List details" disabled={noLine} title="Enter extensions, soil class, remarks and hardware for the structure list" onClick={() => setDetails(true)} />
       </Group>
       <Group label="Coordinate system">
         <CrsSelect value={crs} />
       </Group>
-      <p className="rnote">{none ? 'Add structures first; then export them from here.' : 'Ground elevations are checked before each export.'}</p>
       {details && createPortal(<StructureListDialog onClose={() => setDetails(false)} />, document.body)}
     </>
   );

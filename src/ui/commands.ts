@@ -14,7 +14,7 @@ import type { IconName } from './iconData';
 import { structureIcon } from './Icons';
 import { openKmlImport } from './ImportDialog';
 import { openLabels } from './labelsView';
-import { DockTab, isDark, openPanel, ProjectDialog, setLayout, showMap, showPanel, useLayout } from './layout';
+import { DockTab, isDark, ProjectDialog, setLayout, showMap, showPanel, splitView, useLayout } from './layout';
 import { startStringingTool, STRINGING_TOOLS } from './stringingTools';
 import { openSurveyImport } from './SurveyImport';
 
@@ -44,14 +44,14 @@ export function commands(): Command[] {
     { icon: 'importFile', label: 'Import KMZ', where: 'Project tab', words: 'kml google earth drawing', run: openKmlImport },
     { icon: 'survey', label: 'Survey (Excel/CSV)', where: 'Project tab', words: 'import ground points', run: openSurveyImport },
     { icon: 'drawing', label: 'DXF or SHP', where: 'Project tab', words: 'import autocad drawing shapefile', run: dialog('drawingImport') },
-    { icon: 'properties', label: 'Project info', where: 'Project tab', words: 'information client title block', run: dialog('record') },
-    { icon: 'check', label: 'Design criteria', where: 'Project tab', words: 'ground clearance limits standard weather cases gaps distance other lines basis', run: dialog('criteria') },
-    { icon: 'wireLibrary', label: 'Wire library', where: 'Project tab', words: 'conductor opgw ground cable data', run: dialog('wires') },
+    { icon: 'properties', label: 'Project info', where: 'Design tab', words: 'information client title block', run: dialog('record') },
+    { icon: 'check', label: 'Design criteria', where: 'Design tab', words: 'ground clearance limits standard weather cases gaps distance other lines basis', run: dialog('criteria') },
+    { icon: 'wireLibrary', label: 'Wire library', where: 'Design tab', words: 'conductor opgw ground cable data', run: dialog('wires') },
     { icon: 'copy', label: 'Templates', where: 'Project tab', words: 'start from design basis', run: dialog('templates') },
-    { icon: 'steps', label: 'Design steps', where: 'Project tab', words: 'progress what is open', run: dialog('steps') },
-    { icon: 'revisions', label: 'Revisions', where: 'Project tab', words: 'compare issue history versions', run: dialog('revisions') },
-    { icon: 'reports', label: 'Reports', where: 'Project tab', words: 'pdf excel print', run: dialog('reports') },
-    { icon: 'clearanceTables', label: 'Clearance tables', where: 'Project tab', words: 'ngcp pec right of way standard', run: () => setLayout({ clearances: true }) },
+    { icon: 'steps', label: 'Design steps', where: 'Design tab', words: 'progress what is open', run: dialog('steps') },
+    { icon: 'revisions', label: 'Revisions', where: 'Design tab', words: 'compare issue history versions', run: dialog('revisions') },
+    { icon: 'reports', label: 'Reports', where: 'Design tab', words: 'pdf excel print', run: dialog('reports') },
+    { icon: 'clearanceTables', label: 'Clearance tables', where: 'Design tab', words: 'ngcp pec right of way standard', run: () => setLayout({ clearances: true }) },
     { icon: 'folderOpen', label: 'New or open project', where: 'Project name menu', words: 'projects rename delete switch create', run: () => document.querySelector<HTMLButtonElement>('.proj-btn')?.click() },
     { icon: 'trash', label: 'Clear map…', where: 'Project name menu', words: 'remove everything start over empty', careful: true, run: clearMap },
     { icon: 'undo', label: 'Undo', where: 'Title bar', key: 'Ctrl+Z', run: () => { if (undo()) runtime.ctrl?.refresh(); } },
@@ -69,27 +69,27 @@ export function commands(): Command[] {
       // as its button: not while a structure is placed that is not made for it
       run: () => { const def = s.buildDefId ? DEF_BY_ID[s.buildDefId] : null; if (def && !defSupports(def, v)) setTool('select'); useStore.getState().setVoltage(v); },
     })),
-    { icon: 'row', label: 'Corridor', where: 'Build tab', words: 'right of way row width left', run: dialog('corridor') },
-    { icon: 'landUse', label: 'Areas', where: 'Build tab', words: 'restricted no structure cost land', run: dialog('areas') },
-    // stringing, roads, measuring
+    { icon: 'row', label: 'Corridor', where: 'Design tab', words: 'right of way row width left', run: dialog('corridor') },
+    { icon: 'landUse', label: 'Areas', where: 'Design tab', words: 'restricted no structure cost land', run: dialog('areas') },
+    // lines, roads, measuring
     ...STRINGING_TOOLS.map((t): Command => ({
-      icon: structureIcon(t.icon), label: t.id === 'connect' ? 'String' : t.name.replace('Auto Route · ', 'Auto route, '), where: 'Stringing tab', key: t.key,
+      icon: structureIcon(t.icon), label: t.id === 'connect' ? 'String' : t.name.replace('Auto Route · ', 'Auto route, '), where: t.tool === 'route' ? 'Build tab, Auto route' : 'Build tab', key: t.key,
       words: t.id === 'connect' ? 'conductors wires connect span' : t.id === 'unstring' ? 'remove conductors wires span' : 'line automatic towers', run: () => startStringingTool(t),
     })),
-    { icon: 'road', label: 'Access roads', where: 'Access roads tab', key: 'G', words: 'draw edit road', run: () => setTool('road') },
-    ...ROAD_CLASSES.map((c): Command => ({ icon: 'layers', label: ROAD_STYLE[c].plural, where: 'Access roads tab', words: 'show hide layer', on: s.roadVis[c], run: () => s.setRoadVis(c, !s.roadVis[c]) })),
-    { icon: 'ruler', label: 'Ruler', where: 'Measure and draw tab', key: 'L', words: 'measure distance length', run: () => setTool('ruler') },
-    { icon: 'draw', label: 'Shapes', where: 'Measure and draw tab', key: 'P', words: 'draw line area rectangle circle', run: () => setTool('draw') },
+    { icon: 'road', label: 'Roads', where: 'Build tab', key: 'G', words: 'access road draw edit', run: () => setTool('road') },
+    ...ROAD_CLASSES.map((c): Command => ({ icon: 'layers', label: ROAD_STYLE[c].plural, where: 'Road list on the map', words: 'show hide layer', on: s.roadVis[c], run: () => s.setRoadVis(c, !s.roadVis[c]) })),
+    { icon: 'ruler', label: 'Ruler', where: 'Map buttons', key: 'L', words: 'measure distance length', run: () => setTool('ruler') },
+    { icon: 'draw', label: 'Shapes', where: 'Map buttons', key: 'P', words: 'draw line area rectangle circle', run: () => setTool('draw') },
     // views
     { icon: 'plan', label: 'Plan view', where: 'View tabs', key: '1', words: 'top map 2d', run: () => openMapView('plan') },
     { icon: 'view3d', label: '3D view', where: 'View tabs', key: '2', words: 'oblique map', run: () => openMapView('3d') },
     ...(['profile', 'schedule', 'quantities', 'checks'] as const).map((id): Command => ({
       icon: id, label: PANEL_NAME[id], where: 'View tabs', words: { profile: 'sheets sag drawing print dwg spot', schedule: 'table coordinates list structures soil extension', quantities: 'take-off materials bill hardware', checks: 'findings errors warnings clearance' }[id], run: full(id),
     })),
-    { icon: 'splitView', label: 'Show with map', where: 'View tabs', words: 'split below panel', run: () => openBelow(l.full ?? l.dockTab) },
-    { icon: 'groundView', label: 'Ground', where: 'View tab', key: '3', words: 'level view camera', run: () => setView('ground') },
-    { icon: 'fit', label: 'Fit line', where: 'View tab', words: 'whole project network zoom all home', run: () => { showMap(); runtime.nav?.forgetReturn(); if (runtime.map) flyHome(runtime.map); } },
-    { icon: 'resetView', label: 'Reset the view', where: 'Map buttons', key: 'R', words: 'north camera', run: () => { showMap(); runtime.nav?.forgetReturn(); if (runtime.map) resetView(runtime.map); } },
+    { icon: 'splitView', label: 'Split view', where: 'View tabs', words: 'show with map below bottom panel', on: l.dock && !l.full && !l.max, run: splitView },
+    { icon: 'groundView', label: 'Ground view', where: 'Map buttons, in 3D', key: '3', words: 'level view camera', run: () => setView('ground') },
+    { icon: 'fit', label: 'Fit the network', where: 'Map buttons', words: 'whole project line zoom all home', run: () => { showMap(); runtime.nav?.forgetReturn(); if (runtime.map) flyHome(runtime.map); } },
+    { icon: 'resetView', label: 'Reset the view', where: 'Right-click on the map', key: 'R', words: 'north camera', run: () => { showMap(); runtime.nav?.forgetReturn(); if (runtime.map) resetView(runtime.map); } },
     { icon: 'locate', label: 'Face north', where: 'Compass', key: 'N', words: 'rotate bearing', run: () => { showMap(); if (runtime.map) northUp(runtime.map); } },
     // what the map shows
     { icon: 'layers', label: 'Place names', where: 'View tab', words: 'place labels towns show hide layer', ...flip('labels') },
@@ -99,18 +99,17 @@ export function commands(): Command[] {
     ...(['satellite', 'streets', 'topo'] as const).map((b): Command => ({ icon: 'layers', label: { satellite: 'Satellite', streets: 'Streets', topo: 'Topographic' }[b], where: 'View tab', words: 'base map basemap', on: env.basemap === b, run: () => setEnv({ basemap: b }) })),
     ...(Object.keys(COLOUR_BY) as ColourBy[]).map((k): Command => ({ icon: 'layers', label: `Colour by: ${COLOUR_BY[k].toLowerCase()}`, where: 'View tab', words: 'color', run: () => setColourBy(k) })),
     { icon: 'labels', label: 'Labels', where: 'View tab', words: 'symbols text structures spans', run: openLabels },
-    { icon: 'explorer', label: 'Project Explorer', where: 'View tab, Panels', words: 'show panel tree list', run: () => showPanel('explorer') },
-    { icon: 'properties', label: 'Properties', where: 'View tab, Panels', words: 'show panel edit', run: () => showPanel('properties') },
-    { icon: 'splitView', label: 'Bottom panel', where: 'View tab, Panels', words: 'show hide below', on: l.dock, run: () => setLayout({ dock: !l.dock, full: null }) },
-    { icon: 'columns', label: 'Tools row', where: 'View tab, Panels', words: 'show hide ribbon', on: l.tools, run: () => setLayout({ tools: !l.tools }) },
+    { icon: 'explorer', label: 'Project Explorer', where: 'View tab, Workspace', words: 'show panel tree list', run: () => showPanel('explorer') },
+    { icon: 'properties', label: 'Properties', where: 'View tab, Workspace', words: 'show panel edit', run: () => showPanel('properties') },
+    { icon: 'columns', label: 'Tools row', where: 'View tab, Workspace', words: 'show hide ribbon', on: l.tools, run: () => setLayout({ tools: !l.tools }) },
     { icon: l.max ? 'unmaximize' : 'maximize', label: l.max ? 'Bring the panels back' : 'Maximize the drawing', where: 'View tabs', words: 'maximize hide panels full screen', run: () => setLayout({ max: !l.max }) },
     // export
-    { icon: 'excel', label: 'Tower schedule (Excel)', where: 'Export tab', words: 'export xlsx coordinates', run: () => void runExport('xlsx') },
-    { icon: 'structureList', label: 'Structure list', where: 'Export tab', words: 'export excel xlsx', run: () => void runExport('list') },
-    { icon: 'googleEarth', label: 'Google Earth', where: 'Export tab', words: 'export kmz kml', run: () => void runExport('kmz') },
-    { icon: 'autocad', label: 'AutoCAD', where: 'Export tab', words: 'export dwg cad', run: () => void runExport('dwg') },
-    { icon: 'properties', label: 'List details', where: 'Export tab', words: 'structure list extensions soil class remarks hardware', run: () => { setLayout({ tab: 'export', tools: true }); window.setTimeout(() => document.querySelector<HTMLButtonElement>('.ribbon [data-tool="List details"]')?.click()); } },
-    { icon: 'schedule', label: 'Coordinate system', where: 'Export tab', words: 'prs92 ptm utm luzon wgs84 zone easting northing', run: () => { setLayout({ tab: 'export', tools: true }); window.setTimeout(() => document.querySelector<HTMLElement>('.ribbon .crs-select')?.focus()); } },
+    { icon: 'excel', label: 'Tower schedule (Excel)', where: 'Project tab', words: 'export xlsx coordinates', run: () => void runExport('xlsx') },
+    { icon: 'structureList', label: 'Structure list', where: 'Project tab', words: 'export excel xlsx', run: () => void runExport('list') },
+    { icon: 'googleEarth', label: 'Google Earth', where: 'Project tab', words: 'export kmz kml', run: () => void runExport('kmz') },
+    { icon: 'autocad', label: 'AutoCAD', where: 'Project tab', words: 'export dwg cad', run: () => void runExport('dwg') },
+    { icon: 'properties', label: 'List details', where: 'Project tab', words: 'structure list extensions soil class remarks hardware', run: () => { setLayout({ tab: 'project', tools: true }); window.setTimeout(() => document.querySelector<HTMLButtonElement>('.ribbon [data-tool="List details"]')?.click()); } },
+    { icon: 'schedule', label: 'Coordinate system', where: 'Project tab', words: 'prs92 ptm utm luzon wgs84 zone easting northing', run: () => { setLayout({ tab: 'project', tools: true }); window.setTimeout(() => document.querySelector<HTMLElement>('.ribbon .crs-select')?.focus()); } },
     // app
     { icon: 'settings', label: 'Settings', where: 'Title bar', words: 'preferences options shadows glow wind terrain height exaggeration effects', run: () => setLayout({ settings: true }) },
     { icon: isDark(l.theme) ? 'sun' : 'moon', label: isDark(l.theme) ? 'Light theme' : 'Dark theme', where: 'Title bar', words: 'light dark mode theme appearance', run: () => setLayout({ theme: isDark(l.theme) ? 'light' : 'dark' }) },
@@ -120,8 +119,3 @@ export function commands(): Command[] {
   ];
 }
 
-/** Open a panel below the map, also from a full view. */
-function openBelow(id: DockTab) {
-  setLayout({ full: null });
-  openPanel(id);
-}

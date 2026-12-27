@@ -1,16 +1,20 @@
 import { useRef } from 'react';
-import { useHud } from '../core/store';
-import { flyHome, northUp, resetView } from '../map/navigation';
+import { useHud, useStore } from '../core/store';
+import { flyHome, northUp } from '../map/navigation';
 import { runtime } from '../map/runtime';
-import { toggleTilt } from '../map/views';
+import { setView } from '../map/views';
 import { Icon } from './Icons';
+import { useLayout } from './layout';
 
 // Google Earth–style camera control: a compass ring you can drag to rotate the
-// view (click to face north), a 2D/3D tilt toggle, zoom buttons and "home".
+// view (click to face north), zoom buttons and "home". Below them the tools that work on the map
+// itself. Plan and 3D are view tabs; the ground view is here while the map is in 3D.
 
 export function NavWidget() {
   const bearing = useHud((h) => h.bearing);
-  const pitch = useHud((h) => h.pitch);
+  const is3D = useLayout((s) => s.mapView === '3d');
+  const tool = useStore((s) => s.tool);
+  const flip = (t: 'ruler' | 'draw') => useStore.getState().setTool(tool === t ? 'select' : t);
   const drag = useRef<{ startAngle: number; startBearing: number; moved: boolean } | null>(null);
   const ring = useRef<HTMLDivElement>(null);
 
@@ -47,7 +51,6 @@ export function NavWidget() {
     if (d && !d.moved && runtime.map) northUp(runtime.map);
   };
 
-  const is3D = pitch > 5;
   const zoom = (dir: 1 | -1) => {
     const map = runtime.map;
     if (map) (dir > 0 ? map.zoomIn : map.zoomOut).call(map, { duration: 300 });
@@ -72,19 +75,16 @@ export function NavWidget() {
         </svg>
       </div>
       <div className="navw-col panel">
-        <button onClick={toggleTilt} title={is3D ? 'Switch to top-down view (U)' : 'Switch to oblique 3D view'}>
-          <b>{is3D ? '3D' : '2D'}</b>
-        </button>
-        <button onClick={() => { runtime.nav?.forgetReturn(); if (runtime.map) resetView(runtime.map); }} title="Reset view: face north and look straight down here (R)">
-          <Icon name="resetView" />
-        </button>
-        <span className="sep" />
         <button onClick={() => zoom(1)} title="Zoom in (+ / Page Up)"><Icon name="plus" /></button>
         <button onClick={() => zoom(-1)} title="Zoom out (− / Page Down)"><Icon name="minus" /></button>
         <span className="sep" />
         <button onClick={() => { runtime.nav?.forgetReturn(); if (runtime.map) flyHome(runtime.map); }} title="Fit your whole network in view (or the whole country if it's empty)">
           <Icon name="fit" />
         </button>
+        {is3D && <button onClick={() => setView('ground')} title="Look from near the ground (3)" aria-label="Ground view"><Icon name="groundView" /></button>}
+        <span className="sep" />
+        <button aria-pressed={tool === 'ruler'} onClick={() => flip('ruler')} title="Ruler: measure distances (L)" aria-label="Ruler"><Icon name="ruler" /></button>
+        <button aria-pressed={tool === 'draw'} onClick={() => flip('draw')} title="Draw lines, areas, rectangles and circles (P)" aria-label="Draw shapes"><Icon name="draw" /></button>
       </div>
     </div>
     </>

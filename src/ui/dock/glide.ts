@@ -12,7 +12,7 @@ import { move, timeOf } from '../motion';
 const shape = (s: Layout) => (['left', 'right', 'top', 'bottom'] as const).map((p) => `${s.places[p].open && s.places[p].tabs.length > 0}${s.places[p].tabs.length > 0}`).join() + s.max + s.preset;
 
 /** Everything that keeps its size but may stand elsewhere afterwards. */
-const RIDERS = '.vtabs-list, .vtabs-max, .vtabs-more, .stage > .navw, .stage .maplibregl-ctrl-bottom-left, .stage .maplibregl-ctrl-bottom-right, .centre > .dock.full, .centre > .dock:not(.full)';
+const RIDERS = '.vtabs-list, .vtabs-max, .vtabs-with, .stage > .navw, .stage .maplibregl-ctrl-bottom-left, .stage .maplibregl-ctrl-bottom-right, .centre > .dock.full, .centre > .dock:not(.full)';
 
 let before: { covered: boolean; map: DOMRect; riders: Map<Element, DOMRect> } | null = null;
 let gliding: (() => void) | null = null;
@@ -54,7 +54,7 @@ export function useGlide() {
     // a panel on its way out gives up its room at once, and slides over what comes in its place
     const going = [...work.querySelectorAll<HTMLElement>('.centre > .dock.going')].map((el) => {
       const tabs = el.querySelector<HTMLElement>('.dock-tabs');
-      const gone = el.offsetHeight - (max || !tabs ? 0 : tabs.offsetHeight + el.offsetHeight - el.clientHeight);
+      const gone = el.offsetHeight - (max || !tabs || el.dataset.whole ? 0 : tabs.offsetHeight + el.offsetHeight - el.clientHeight);
       el.style.setProperty('--gone', `${gone}px`);
       return { el, gone };
     });

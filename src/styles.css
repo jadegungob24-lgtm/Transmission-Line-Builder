@@ -64,7 +64,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
   height: 30px; background: none; border: 0; border-radius: var(--r); font-size: var(--fs-l); line-height: 1;
   display: grid; place-items: center; color: var(--text);
 }
-.navw-col button b { font-size: var(--fs-s); letter-spacing: 0.3px; }
 .navw-col button:hover { background: var(--wash); }
 .navw-col .sep { height: 1px; background: var(--line); margin: 2px 4px; }
 .chip { background: var(--field); border: 1px solid transparent; border-radius: var(--r); padding: 3px 7px; opacity: 0.55; }

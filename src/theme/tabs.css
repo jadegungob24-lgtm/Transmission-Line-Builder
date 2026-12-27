@@ -11,35 +11,29 @@
 .vtabs-with, .vtabs-max {
   height: 30px; margin: 0; border-radius: 10px; background: var(--glass); color: var(--text); border: 1px solid var(--glass-edge); box-shadow: var(--glass-rim), var(--e2); backdrop-filter: var(--glass-fx);
 }
-.vtabs-with { padding: 0 11px; }
+.vtabs-with { padding: 0 10px; display: flex; align-items: center; gap: 6px; }
 .vtabs-max { width: 32px; }
-.vtabs-with:hover, .vtabs-max:hover, .vtabs-max[aria-pressed='true'] { background: var(--sel); border-color: var(--accent); }
+.vtabs-with:hover, .vtabs-max:hover, .vtabs-max[aria-pressed='true'], .vtabs-with[aria-pressed='true'] { background: var(--sel); border-color: var(--accent); }
 
 /* It floats over the map, in the map's own column (App.tsx): always as wide as the map, never over a side panel.
    On a narrow window it is a row of its own above the map. */
 .centre-col { flex: 1; min-width: 0; min-height: 0; position: relative; display: flex; flex-direction: column; }
 .centre-col > .centre { min-height: 0; }
 .centre-col > .vtabs {
-  position: absolute; inset: 0 0 auto; z-index: 8; height: auto; padding: 6px 86px 0 clamp(8px, 100% - 772px, 86px); justify-content: center; /* clear of the compass; a narrow map gives up the space at the left */
+  position: absolute; inset: 0 0 auto; z-index: 8; height: auto; padding: 6px 86px 0 clamp(8px, 100% - 832px, 86px); justify-content: center; /* clear of the compass; a narrow map gives up the space at the left */
   background: none; pointer-events: none; container-type: inline-size;
 }
 .centre-col > .vtabs > * { pointer-events: auto; }
 .centre-col > .vtabs > .vtabs-list { flex: 0 1 auto; }
-/* "Show with map" stands at the far end of the row, not in the group: the tabs look the same in every view */
-.centre-col > .vtabs > .vtabs-more { position: absolute; top: 6px; right: 8px; white-space: nowrap; }
-.vtabs-with { transition: opacity var(--t2) var(--ease), visibility var(--t2), background var(--t1), border-color var(--t1); }
-.vtabs-with:disabled { opacity: 0; visibility: hidden; }
-/* the row of its own on a narrow window: the button always has its place there, as an icon */
-.vtabs:not(.centre-col > .vtabs) { position: relative; padding-right: 54px; }
-.vtabs:not(.centre-col > .vtabs) > .vtabs-more { position: absolute; top: 0; bottom: 0; right: 8px; display: flex; align-items: center; }
-.vtabs:not(.centre-col > .vtabs) .vtabs-with { font-size: 0; }
+/* the row of its own on a narrow window: the button is an icon */
+.vtabs:not(.centre-col > .vtabs) .vtabs-with span { display: none; }
 @media (min-width: 480px) and (max-width: 690px) { .vtabs:not(.centre-col > .vtabs) .vtab-icon { display: none; } }
 /* the open tab is bolder: each name keeps the room for that */
 .vtab-name { display: inline-grid; }
 .vtab-name::after { content: attr(data-name); height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
-/* a narrow map: "Show with map" becomes its icon, then the tabs lose theirs */
-@container (max-width: 820px) { .vtabs-with { font-size: 0; } }
-@container (max-width: 660px) { .vtab { padding: 0 5px; } .vtab .vtab-icon { display: none; } }
+/* a narrow map: "Split view" becomes its icon, then the tabs lose theirs */
+@container (max-width: 812px) { .vtabs-with span { display: none; } }
+@container (max-width: 735px) { .vtab { padding: 0 5px; } .vtab .vtab-icon { display: none; } }
 .vtabs + .centre .stage :is(.draw-panel, .orbit-hint) { top: 46px; }
 .vtabs + .centre .stage .draw-panel { max-height: calc(100% - 56px); }
 /* a full view, or a panel docked at the top, starts under it */
@@ -56,3 +50,4 @@
 .side-head > .ptabs { margin-left: -8px; }
 .dock-shut, .panel-menu { height: 24px; border-radius: 7px; }
 .count { font-weight: 600; }
+.vtab .count { margin-left: 1px; }

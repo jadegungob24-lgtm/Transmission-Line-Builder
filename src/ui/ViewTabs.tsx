@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { openMapView } from '../map/views';
+import { openMenu } from './ContextMenu';
+import { ChecksCount } from './dock/Head';
 import type { IconName } from './iconData';
 import { Icon } from './Icons';
-import { DockTab, MapViewId, setLayout, useLayout } from './layout';
+import { DockTab, MapViewId, setLayout, splitView, useLayout } from './layout';
 
 // The view tabs under the ribbon: each one fills the workspace. Plan and 3D are the map;
 // the others are the bottom panels at full size (one copy of each, see dock/Slot.tsx).
-// The button at the end hides every panel, so the view has the whole work area.
+// The buttons at the end put a panel below the map, and hide every panel, so the view has the whole work area.
 
 const VIEWS: { id: MapViewId | DockTab; label: string; icon: IconName; title: string }[] = [
   { id: 'plan', label: 'Plan view', icon: 'plan', title: 'The map from straight above' },
@@ -22,6 +24,7 @@ const isMap = (id: MapViewId | DockTab): id is MapViewId => id === 'plan' || id 
 export function ViewTabs() {
   const full = useLayout((s) => s.full);
   const max = useLayout((s) => s.max);
+  const split = useLayout((s) => s.dock && !s.full && !s.max);
   const narrow = useLayout((s) => s.narrow);
   const mapView = useLayout((s) => s.mapView);
   const active = full ?? mapView;
@@ -45,15 +48,25 @@ export function ViewTabs() {
           <button
             key={v.id} role="tab" aria-selected={active === v.id} className={`vtab${active === v.id ? ' on' : ''}`} title={v.title}
             onClick={() => (isMap(v.id) ? openMapView(v.id) : setLayout({ full: v.id }))}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              const id = v.id;
+              if (isMap(id)) return;
+              const r = e.currentTarget.getBoundingClientRect();
+              openMenu({ x: e.clientX || r.left, y: e.clientY || r.bottom + 2 }, [
+                { icon: v.icon, label: 'Open as a full view', off: full === id ? 'It is open now' : undefined, run: () => setLayout({ full: id }) },
+                { icon: 'splitView', label: 'Open below the map', run: () => setLayout({ full: null, dock: true, dockTab: id, max: false }) },
+              ]);
+            }}
           >
             <span className="vtab-icon" aria-hidden><Icon name={v.icon} /></span><span className="vtab-name" data-name={v.label}>{v.label}</span>
+            {v.id === 'checks' && <ChecksCount />}
           </button>
         ))}
         {mark && <i className="vmark" aria-hidden style={mark} />}
       </div>
       {!narrow && <button className="vtabs-max" aria-pressed={max} onClick={() => setLayout({ max: !max })} title={max ? 'Bring the panels back' : 'Maximize this view: hide the panels'} aria-label={max ? 'Bring the panels back' : 'Maximize this view'}><Icon name={max ? 'unmaximize' : 'maximize'} /></button>}
-      {/* at the far end of the row: the tabs and the button beside them are the same in every view */}
-      <span className="vtabs-more"><button className="vtabs-with" disabled={!full} onClick={() => { if (full) setLayout({ full: null, dock: true, dockTab: full }); }} title="Show this below the map instead"><Icon name="splitView" /> Show with map</button></span>
+      <button className="vtabs-with" aria-pressed={split} onClick={splitView} title={full ? 'Show this below the map instead' : split ? 'Close the panel below the map' : 'Open a panel below the map'} aria-label="Split view"><Icon name="splitView" /><span>Split view</span></button>
     </nav>
   );
 }

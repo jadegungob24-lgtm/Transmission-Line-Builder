@@ -11,7 +11,7 @@ import { STRINGING_TOOL_IDS } from './stringingTools';
 // shown and the bottom panel closed.
 
 export type Theme = 'system' | 'light' | 'dark';
-export type RibbonTab = 'project' | 'build' | 'stringing' | 'roads' | 'measure' | 'view' | 'export';
+export type RibbonTab = 'project' | 'build' | 'design' | 'view';
 export type { DockTab, PanelId, Side };
 export type MapViewId = 'plan' | '3d';
 export type ProjectDialog = 'criteria' | 'record' | 'wires' | 'templates' | 'backup' | 'reports' | 'steps' | 'corridor' | 'areas' | 'drawingImport' | 'revisions';
@@ -243,6 +243,13 @@ export const openPanel = (t: DockTab) => {
   if (!at || at === 'top' || at === 'bottom') setLayout({ full: t });
 };
 
+/** The map with the last panel below it, or the map alone again. From a full view that panel goes below. */
+export function splitView() {
+  const s = useLayout.getState();
+  if (!s.full && s.dock && !s.max) return setLayout({ dock: false });
+  setLayout({ full: null, dock: true, dockTab: s.full ?? s.dockTab, max: false });
+}
+
 /** Open a dock tab (or close the dock when that tab is already showing). */
 export function toggleDock(t: DockTab) {
   const s = useLayout.getState();
@@ -254,10 +261,8 @@ export function toggleDock(t: DockTab) {
 // (button, keyboard, or the properties panel), and asking for a profile opens it.
 useStore.subscribe((s, p) => {
   if (s.tool !== p.tool) {
-    if (s.tool === 'build' || s.tool === 'move' || s.tool === 'bulldoze') setLayout({ tab: 'build' });
-    else if (STRINGING_TOOL_IDS.includes(s.tool)) setLayout({ tab: 'stringing' });
-    else if (s.tool === 'road') setLayout({ tab: 'roads' });
-    else if (s.tool === 'ruler' || s.tool === 'draw') setLayout({ tab: 'measure' });
+    // the ruler and the drawing tools are on the map itself
+    if (['build', 'move', 'bulldoze', 'road', ...STRINGING_TOOL_IDS].includes(s.tool)) setLayout({ tab: 'build' });
   }
   // tools that work on the map bring the map back
   if (s.tool !== 'select' && (s.tool !== p.tool || (s.buildDefId && s.buildDefId !== p.buildDefId))) showMap();

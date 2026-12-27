@@ -176,8 +176,7 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
 .vmark { position: absolute; bottom: 0; height: 3px; background: var(--accent); }
 .vtab-icon { width: 16px; height: 16px; flex: none; }
 .vtab.on .vtab-icon { color: var(--accent); }
-.vtabs-with { flex: none; align-self: center; margin-left: 8px; padding: 2px 9px; font-size: var(--fs-s); background: var(--bg2); border: 1px solid var(--line); border-radius: var(--r); white-space: nowrap; }
-.vtabs-with:hover { border-color: var(--accent); }
+.vtabs-with { flex: none; font-size: var(--fs-s); white-space: nowrap; }
 
 /* side panels */
 .left, .right { flex: none; position: relative; display: flex; flex-direction: column; background: var(--bg); max-width: 36vw; }

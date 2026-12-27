@@ -43,10 +43,14 @@ export function WorkspaceTools() {
     ...(current ? [{ icon: 'undo' as const, label: `Put ${current.name} back as it was`, off: changed ? undefined : 'Nothing was moved', run: () => switchTo(current.id) }] : []),
     { icon: 'resetView', label: 'Restore the default workspace', run: restoreDefault },
   ];
-  const panels = (): MenuItem[] => PANEL_IDS.map((id) => {
-    const there = spotOf(s, id) != null;
-    return { icon: 'plus', label: PANEL_NAME[id], on: there, run: () => (there ? hidePanel(id) : showPanel(id)) };
-  });
+  const panels = (): MenuItem[] => [
+    ...PANEL_IDS.map((id): MenuItem => {
+      const there = spotOf(s, id) != null;
+      return { icon: 'plus', label: PANEL_NAME[id], on: there, run: () => (there ? hidePanel(id) : showPanel(id)) };
+    }),
+    null,
+    { icon: 'plus', label: 'Tools row', on: true, run: () => { setLayout({ tools: false }); document.getElementById('rtab-view')?.focus(); } },
+  ];
   return (
     <div className="ws">
       <select aria-label="Workspace" title="Where the panels are. Your own workspaces are kept in this browser" value={current?.id ?? ''} onChange={(e) => switchTo(e.target.value)}>
@@ -56,8 +60,7 @@ export function WorkspaceTools() {
       </select>
       <div>
         <button className="btn" aria-haspopup="menu" title="Save, rename, delete or restore a workspace" onClick={(e) => openMenu(under(e), manage())}>Manage <Icon name="chevron" turn="down" /></button>
-        <button className="btn" aria-haspopup="menu" title="Show or hide each panel" onClick={(e) => openMenu(under(e), panels())}>Panels <Icon name="chevron" turn="down" /></button>
-        <button className="btn" aria-pressed={s.max} title={s.max ? 'Bring the panels back' : 'Hide every panel until you bring them back'} aria-label={s.max ? 'Bring the panels back' : 'Maximize the drawing'} onClick={() => setLayout({ max: !s.max })}><Icon name={s.max ? 'unmaximize' : 'maximize'} /></button>
+        <button className="btn" aria-haspopup="menu" title="Show or hide each panel and the row of tools" onClick={(e) => openMenu(under(e), panels())}>Panels <Icon name="chevron" turn="down" /></button>
       </div>
       {naming && createPortal(<NameDialog {...naming} onClose={() => setNaming(null)} />, document.body)}
     </div>

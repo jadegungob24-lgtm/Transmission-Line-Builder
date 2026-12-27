@@ -1,8 +1,4 @@
-import { setLayout } from './layout';
-import { Modal } from './Modal';
-import { Icon } from './Icons';
-
-// Every key and mouse control in one list: opened with ? and shown in Help.
+// Every key and mouse control in one list, in Help. The key ? opens Help at this list.
 
 type Item = [keys: string, does: string];
 const GROUPS: { name: string; items: Item[] }[] = [
@@ -36,7 +32,7 @@ const GROUPS: { name: string; items: Item[] }[] = [
     ],
   },
   { name: 'Spot, in the profile', items: [['← →', 'Move the selected structure 1 m'], ['Shift+Arrows', 'Move it 10 m'], ['Enter', 'Apply'], ['Esc', 'Put it back, or end Spot']] },
-  { name: 'App', items: [['/', 'Search tools, structures and places, or press Ctrl+F'], ['?', 'This list'], ['Double-click', 'On a tool tab: hide or show the tools']] },
+  { name: 'App', items: [['/', 'Search tools, structures and places, or press Ctrl+F'], ['?', 'Help, at this list'], ['Double-click', 'On a tool tab: hide or show the tools']] },
 ];
 
 export function ShortcutList() {
@@ -51,15 +47,5 @@ export function ShortcutList() {
         </section>
       ))}
     </div>
-  );
-}
-
-export function Shortcuts() {
-  const close = () => setLayout({ shortcuts: false });
-  return (
-    <Modal label="Keyboard and mouse" className="keys-dlg" onClose={close}>
-      <div className="info-head"><b>Keyboard and mouse</b><button className="x" onClick={close} title="Close (Esc)" aria-label="Close"><Icon name="close" /></button></div>
-      <ShortcutList />
-    </Modal>
   );
 }

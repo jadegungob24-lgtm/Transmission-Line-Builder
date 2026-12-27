@@ -4,7 +4,7 @@ import type { LL } from '../../core/geo';
 import type { Structure } from '../../core/types';
 import { runtime } from '../../map/runtime';
 import { surveyAt } from '../../core/structureEdits';
-import { applyNow } from '../StructureListDialog';
+import { applyNow } from '../applyNow';
 import { COL_BY_ID } from './columns';
 
 // Taking typed, pasted or imported cells into the project. Every value goes through the rules of

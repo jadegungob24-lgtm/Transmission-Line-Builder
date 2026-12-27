@@ -16,7 +16,6 @@ import { openLabels } from './labelsView';
 import { openKmlImport } from './ImportDialog';
 import { RibbonTab, setLayout, useLayout } from './layout';
 import { isStringingActive, startStringingTool, STRINGING_TOOLS } from './stringingTools';
-import { StructureListDialog } from './StructureListDialog';
 import { openSurveyImport } from './SurveyImport';
 
 // The tools, grouped by task: the tabs are in the title bar, and one tab's tools are shown
@@ -294,7 +293,7 @@ function ProjectTab() {
         <Tool icon={<Icon name="restore" />} label="Restore" title="Load a .json backup into this project" onClick={restoreJson} />
       </Group>
       <Group label="Import">
-        <Tool icon={<Icon name="importFile" />} label="Import KMZ" title="Show a Google Earth .kmz / .kml drawing on the map" onClick={openKmlImport} />
+        <Tool icon={<Icon name="importFile" />} label="KMZ or KML" title="Bring in a Google Earth .kmz / .kml file, as a drawing or as access roads" onClick={openKmlImport} />
         <Tool icon={<Icon name="survey" />} label="Survey (Excel/CSV)" title="Read a survey from an Excel or CSV file" onClick={openSurveyImport} />
         <Tool icon={<Icon name="drawing" />} label="DXF or SHP" title="Read lines, points and text from a DXF drawing or a shapefile" onClick={() => setLayout({ dialog: 'drawingImport' })} />
       </Group>
@@ -408,7 +407,6 @@ function ExportTools() {
   const none = useStore((s) => !Object.keys(s.structures).length);
   const noLine = useStore((s) => !Object.keys(s.spans).length);
   const [busy, setBusy] = useState('');
-  const [details, setDetails] = useState(false);
   const go = async (k: 'xlsx' | 'kmz' | 'dwg' | 'list') => { setBusy(k); await runExport(k); setBusy(''); };
   return (
     <>
@@ -416,13 +414,11 @@ function ExportTools() {
         <Tool icon={busy === 'xlsx' ? <Icon name="loading" className="spin" /> : <Icon name="excel" />} label={busy === 'xlsx' ? 'Exporting…' : 'Tower schedule'} disabled={none || !!busy} title="Tower schedule with formulas, as an Excel workbook (.xlsx)" onClick={() => go('xlsx')} />
         <Tool icon={busy === 'kmz' ? <Icon name="loading" className="spin" /> : <Icon name="googleEarth" />} label={busy === 'kmz' ? 'Exporting…' : 'Google Earth'} disabled={none || !!busy} title="Structures, lines and ROW corridors (.kmz)" onClick={() => go('kmz')} />
         <Tool icon={busy === 'dwg' ? <Icon name="loading" className="spin" /> : <Icon name="autocad" />} label={busy === 'dwg' ? 'Exporting…' : 'AutoCAD'} disabled={none || !!busy} title="Structures, lines and ROW corridors in PRS92 / PTM (.dwg)" onClick={() => go('dwg')} />
-        <Tool icon={busy === 'list' ? <Icon name="loading" className="spin" /> : <Icon name="structureList" />} label={busy === 'list' ? 'Exporting…' : 'Structure list'} disabled={noLine || !!busy} title="Stations, spans, angles, coordinates and hardware of every line (.xlsx)" onClick={() => go('list')} />
-        <Tool icon={<Icon name="properties" />} label="List details" disabled={noLine} title="Enter extensions, soil class, remarks and hardware for the structure list" onClick={() => setDetails(true)} />
+        <Tool icon={busy === 'list' ? <Icon name="loading" className="spin" /> : <Icon name="structureList" />} label={busy === 'list' ? 'Exporting…' : 'Structure list'} disabled={noLine || !!busy} title="Stations, spans, angles, coordinates and hardware of every line (.xlsx). Extensions, soil class, hardware and remarks are typed in the Tower schedule: Columns, Structure list" onClick={() => go('list')} />
       </Group>
       <Group label="Coordinate system">
         <CrsSelect value={crs} />
       </Group>
-      {details && createPortal(<StructureListDialog onClose={() => setDetails(false)} />, document.body)}
     </>
   );
 }

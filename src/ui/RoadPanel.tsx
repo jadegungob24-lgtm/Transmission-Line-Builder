@@ -8,12 +8,13 @@ import { MAX_NAME, MAX_REMARKS, roadPath, structureTag, useStore } from '../core
 import type { Road, RoadClass, RoadPt, Structure } from '../core/types';
 import { useRoadDraft } from '../map/roadTools';
 import { runtime } from '../map/runtime';
-import { flyToBounds } from './ImportDialog';
+import { flyToBounds } from './flyToBounds';
+import { showPanel } from './layout';
 import { Icon } from './Icons';
 
 // Access roads: the on-map legend (toggle each classification) and the Access Road
-// manager (the road tool's panel): the list of the project's roads, the selected
-// road's properties, settings for new roads, and KML / KMZ import.
+// panel of the road tool: settings for new roads, editing the points of one, and KML / KMZ import.
+// The roads are listed in the Project Explorer; their details are in the Properties.
 
 function bounds(pts: { lng: number; lat: number }[]): [number, number, number, number] {
   const lngs = pts.map((q) => q.lng);
@@ -150,7 +151,8 @@ function attachEnds(pts: { lng: number; lat: number }[], structures: Record<stri
   });
 }
 
-function ImportRoads({ onClose }: { onClose: () => void }) {
+/** Lines of a Google Earth file as roads. `file` = one that was chosen already, in the import window. */
+export function ImportRoads({ file, onClose }: { file?: File; onClose: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [items, setItems] = useState<(ImportedRoad & { use: boolean; as: RoadClass })[] | null>(null);
   const [fallback, setFallback] = useState<RoadClass>('public');
@@ -168,6 +170,9 @@ function ImportRoads({ onClose }: { onClose: () => void }) {
       setErr(e instanceof Error ? e.message : 'Could not read this file.');
     }
   };
+  useEffect(() => { if (file) void read(file); }, [file]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Lines without a class of their own follow this. */
+  const setRest = (c: RoadClass) => { setFallback(c); setItems((l) => l?.map((r) => (r.cls ? r : { ...r, as: c })) ?? null); };
   const add = () => {
     if (!items) return;
     const s = useStore.getState();
@@ -181,14 +186,14 @@ function ImportRoads({ onClose }: { onClose: () => void }) {
   };
   return (
     <div className="road-import">
-      <div className="kmz-list-head"><span>Import roads from Google Earth</span><button className="link" onClick={onClose}>Cancel</button></div>
+      {!file && <div className="kmz-list-head"><span>Import roads from Google Earth</span><button className="link" onClick={onClose}>Cancel</button></div>}
+          <p className="muted small">Every line in the .kmz / .kml becomes a road. Folder names such as "Existing Public Roads", "Proposed Access Roads" or "barangay road" set the classification; the rest get the one below. Road ends within 20 m of a structure are connected to it.</p>
+          <label className="draw-row"><span className="muted">Unclassified lines</span><ClassSelect value={fallback} onChange={setRest} /></label>
+          <label className="draw-row"><span className="muted">Width if not given</span><WidthInput value={width} onChange={setWidth} /></label>
       {!items ? (
         <>
-          <p className="muted small">Every line in the .kmz / .kml becomes a road. Folder names such as "Existing Public Roads", "Proposed Access Roads" or "barangay road" set the classification; the rest get the one below. Road ends within 20 m of a structure are connected to it.</p>
-          <label className="draw-row"><span className="muted">Unclassified lines</span><ClassSelect value={fallback} onChange={setFallback} /></label>
-          <label className="draw-row"><span className="muted">Width if not given</span><WidthInput value={width} onChange={setWidth} /></label>
           <input ref={fileRef} type="file" accept=".kmz,.kml" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) read(f); e.target.value = ''; }} />
-          <div className="info-actions"><button className="primary" onClick={() => fileRef.current?.click()}>Choose .kmz / .kml…</button></div>
+          {!file && <div className="info-actions"><button className="primary" onClick={() => fileRef.current?.click()}>Choose .kmz / .kml…</button></div>}
           {err && <p className="bad small">{err}</p>}
         </>
       ) : (
@@ -204,7 +209,7 @@ function ImportRoads({ onClose }: { onClose: () => void }) {
           </div>
           <div className="info-actions">
             <button className="primary" disabled={!items.some((r) => r.use)} onClick={add}>Add {items.filter((r) => r.use).length} road{items.filter((r) => r.use).length === 1 ? '' : 's'}</button>
-            <button onClick={() => setItems(null)}>Choose another file</button>
+            {file ? <button onClick={onClose}>Cancel</button> : <button onClick={() => setItems(null)}>Choose another file</button>}
           </div>
         </>
       )}
@@ -212,7 +217,7 @@ function ImportRoads({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** A road's properties, in the road manager and in the properties panel. */
+/** A road's properties, in the properties panel. */
 export function RoadProps({ sel }: { sel: Road }) {
   const structures = useStore((q) => q.structures);
   const editing = useStore((q) => q.tool === 'road');
@@ -231,9 +236,7 @@ export function RoadProps({ sel }: { sel: Road }) {
         <button onClick={() => zoomTo(sel)}>Zoom to</button>
         <button onClick={() => s.setVisible([`r:${sel.id}`], !shown)}>{shown ? 'Hide' : 'Show'}</button>
         <button className="danger" onClick={() => s.removeRoad(sel.id)} title="Delete this road (Delete)">Delete</button>
-        {editing
-              ? <button onClick={() => s.set({ roadSel: null })}>Done</button>
-              : <button onClick={() => { s.setTool('road'); useStore.setState({ roadSel: sel.id }); }} title="Drag, add or delete its points on the map">Edit points</button>}
+        {!editing && <button onClick={() => { s.setTool('road'); useStore.setState({ roadSel: sel.id }); }} title="Drag, add or delete its points on the map">Edit points</button>}
       </div>
       <label className="draw-row"><span className="muted">Road name</span>
         <TextField value={sel.name ?? ''} placeholder="e.g. Brgy. Sampaloc access" max={MAX_NAME} onSave={(name) => s.patchRoad(sel.id, { name })} />
@@ -247,7 +250,6 @@ export function RoadProps({ sel }: { sel: Road }) {
       <label className="draw-row road-remarks-row"><span className="muted">Remarks</span>
         <TextField area value={sel.remarks ?? ''} placeholder="Not shown on the map" max={MAX_REMARKS} onSave={(remarks) => s.patchRoad(sel.id, { remarks })} />
       </label>
-      {editing && <p className="muted small">Drag a vertex to move it, drag a mid-point to add one, Alt+click a vertex to delete it. Vertices snap to structures and to other roads.</p>}
     </div>
   );
 }
@@ -256,7 +258,6 @@ export function RoadPanel() {
   const tool = useStore((s) => s.tool);
   const roads = useStore((s) => s.roads);
   const structures = useStore((s) => s.structures);
-  const vis = useStore((s) => s.roadVis);
   const selId = useStore((s) => s.roadSel);
   const draft = useRoadDraft();
   const [importing, setImporting] = useState(false);
@@ -273,7 +274,16 @@ export function RoadPanel() {
         <button className="x" onClick={() => s.setTool('select')} title="Close (Esc)"><Icon name="close" /></button>
       </div>
 
-      {importing ? <ImportRoads onClose={() => setImporting(false)} /> : sel ? <RoadProps sel={sel} /> : (
+      {importing ? <ImportRoads onClose={() => setImporting(false)} /> : sel ? (
+        <>
+          <div className="road-props-head"><RoadSwatch cls={sel.cls} /><b>{sel.name || roadId(sel)}</b></div>
+          <p className="muted small">Drag a vertex to move it, drag a mid-point to add one, Alt+click a vertex to delete it. Vertices snap to structures and to other roads.</p>
+          <div className="info-actions">
+            <button className="primary" onClick={() => s.set({ roadSel: null })}>Done</button>
+            <button onClick={() => showPanel('properties')} title="Name, class, width, ends and remarks of this road">Properties</button>
+          </div>
+        </>
+      ) : (
         <>
           <p className="muted small">
             {draft.points.length === 0
@@ -289,40 +299,13 @@ export function RoadPanel() {
                 <button onClick={() => useRoadDraft.setState({ points: [] })}>Discard</button>
               </>
             ) : (
-              <button onClick={() => setImporting(true)} title="Add roads from a Google Earth .kmz / .kml">Import KMZ / KML…</button>
+              <button onClick={() => setImporting(true)} title="Add roads from a Google Earth .kmz / .kml">Import roads from KMZ…</button>
             )}
           </div>
         </>
       )}
 
-      {list.length > 0 && (
-        <div className="road-table-wrap">
-          <div className="kmz-list-head"><span>Roads ({list.length}) · {fmtRoadLen(total)}</span></div>
-          <table className="road-table">
-            <thead><tr><th /><th>ID</th><th>Name</th><th>Class</th><th className="r">Length</th><th className="r">Width</th><th>Connected</th><th /></tr></thead>
-            <tbody>
-              {list.map((r) => {
-                const conn = roadConnections(r, structures).all.map((c) => structureTag(c));
-                const shown = !r.hidden && vis[r.cls];
-                return (
-                  <tr key={r.id} className={`${r.id === selId ? 'on' : ''}${shown ? '' : ' dim'}`} onClick={() => { s.set({ roadSel: r.id }); zoomTo(r); }} title="Select and zoom to it">
-                    <td onClick={(e) => e.stopPropagation()}>
-                      <input type="checkbox" checked={!r.hidden} onChange={(e) => s.patchRoad(r.id, { hidden: !e.target.checked })} title={vis[r.cls] ? 'Show / hide this road' : `${ROAD_STYLE[r.cls].plural} are hidden in the legend`} />
-                    </td>
-                    <td><b>{roadId(r)}</b></td>
-                    <td className="road-cell-name">{r.name ?? <span className="muted">—</span>}</td>
-                    <td><RoadSwatch cls={r.cls} w={18} /> {ROAD_STYLE[r.cls].label.replace(/ road$/, '').replace('Existing access', 'Ex. access').replace('Proposed access', 'Proposed').replace('Existing public', 'Public')}</td>
-                    <td className="r">{fmtRoadLen(pathLengthM(roadPath(r, structures)))}</td>
-                    <td className="r">{r.widthM} m</td>
-                    <td className="road-cell-conn">{conn.length ? conn.join(', ') : <span className="muted">—</span>}</td>
-                    <td onClick={(e) => e.stopPropagation()}><button className="proj-icon danger" onClick={() => s.removeRoad(r.id)} title="Delete this road"><Icon name="close" /></button></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {list.length > 0 && <p className="small"><button className="link" onClick={() => showPanel('explorer')}>{list.length} road{list.length === 1 ? '' : 's'}, {fmtRoadLen(total)}, in the Project Explorer</button></p>}
     </div>
   );
 }

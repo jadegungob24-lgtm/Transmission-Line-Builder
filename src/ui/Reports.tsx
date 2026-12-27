@@ -16,6 +16,7 @@ import { readNum } from './readNum';
 import { Paper } from './reports/Paper';
 import { PrintReport } from './reports/Print';
 import { saveReport } from './reports/xlsx';
+import { dayOf, useSavedRevisions } from './useSavedRevisions';
 import './lineSettings.css';
 import './projectDialogs.css';
 import './reports.css';
@@ -45,6 +46,7 @@ export function Reports() {
   const [kind, setKind] = useState<ReportKind>('checks');
   const [lineSet, setLine] = useState('');
   const [revision, setRevision] = useState(() => { const last = sheet.revisions[sheet.revisions.length - 1]; return last ? [last.rev, last.text, last.date].filter(Boolean).join(', ') : ''; });
+  const saved = useSavedRevisions();
   const [passes, setPasses] = useState(false);
   const [steps, setSteps] = useState(true);
   /** What is being printed: a copy, so changes made meanwhile do not mix into it. */
@@ -96,7 +98,8 @@ export function Reports() {
               {lines.map((l) => <option key={l.key} value={l.key}>{l.name}</option>)}
             </select>
           </label>
-          <label><span className="muted">Revision</span><input maxLength={120} value={revision} placeholder="Not entered" onChange={(e) => setRevision(e.target.value)} /></label>
+          <label><span className="muted">Revision</span><input maxLength={120} value={revision} placeholder="Not entered" list="rep-revs" title="Choose a saved revision, or type your own" onChange={(e) => setRevision(e.target.value)} /></label>
+          <datalist id="rep-revs">{saved.map((r) => <option key={r.id} value={[r.name, r.note, dayOf(r.date)].filter(Boolean).join(', ').slice(0, 120)} />)}</datalist>
           {kind === 'checks' && (
             <>
               <label className="rep-check"><input type="checkbox" checked={passes} onChange={(e) => setPasses(e.target.checked)} /> List passed checks</label>

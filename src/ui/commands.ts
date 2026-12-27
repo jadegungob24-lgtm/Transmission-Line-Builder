@@ -13,8 +13,11 @@ import type { Findable } from './findCommands';
 import type { IconName } from './iconData';
 import { structureIcon } from './Icons';
 import { openKmlImport } from './ImportDialog';
+import { openCriteria } from './openCriteria';
 import { openLabels } from './labelsView';
 import { DockTab, isDark, ProjectDialog, setLayout, showMap, showPanel, splitView, useLayout } from './layout';
+import { SETS } from './schedule/columns';
+import { applySet } from './schedule/view';
 import { startStringingTool, STRINGING_TOOLS } from './stringingTools';
 import { openSurveyImport } from './SurveyImport';
 
@@ -41,11 +44,12 @@ export function commands(): Command[] {
     // project
     { icon: 'save', label: 'Save backup', where: 'Project tab', words: 'json file download copy network', run: openBackup },
     { icon: 'restore', label: 'Restore', where: 'Project tab', words: 'backup json file load open', run: restoreJson },
-    { icon: 'importFile', label: 'Import KMZ', where: 'Project tab', words: 'kml google earth drawing', run: openKmlImport },
+    { icon: 'importFile', label: 'KMZ or KML', where: 'Project tab', words: 'import google earth drawing access roads', run: openKmlImport },
     { icon: 'survey', label: 'Survey (Excel/CSV)', where: 'Project tab', words: 'import ground points', run: openSurveyImport },
     { icon: 'drawing', label: 'DXF or SHP', where: 'Project tab', words: 'import autocad drawing shapefile', run: dialog('drawingImport') },
     { icon: 'properties', label: 'Project info', where: 'Design tab', words: 'information client title block', run: dialog('record') },
-    { icon: 'check', label: 'Design criteria', where: 'Design tab', words: 'ground clearance limits standard weather cases gaps distance other lines basis', run: dialog('criteria') },
+    { icon: 'check', label: 'Design criteria', where: 'Design tab', words: 'ground clearance limits standard weather cases gaps distance other lines basis sag constants circuits land use', run: dialog('criteria') },
+    { icon: 'suspension', label: 'Tower types', where: 'Design tab, Design criteria', words: 'weight span wind angle limits uplift', run: () => openCriteria('towers') },
     { icon: 'wireLibrary', label: 'Wire library', where: 'Design tab', words: 'conductor opgw ground cable data', run: dialog('wires') },
     { icon: 'copy', label: 'Templates', where: 'Project tab', words: 'start from design basis', run: dialog('templates') },
     { icon: 'steps', label: 'Design steps', where: 'Design tab', words: 'progress what is open', run: dialog('steps') },
@@ -108,7 +112,7 @@ export function commands(): Command[] {
     { icon: 'structureList', label: 'Structure list', where: 'Project tab', words: 'export excel xlsx', run: () => void runExport('list') },
     { icon: 'googleEarth', label: 'Google Earth', where: 'Project tab', words: 'export kmz kml', run: () => void runExport('kmz') },
     { icon: 'autocad', label: 'AutoCAD', where: 'Project tab', words: 'export dwg cad', run: () => void runExport('dwg') },
-    { icon: 'properties', label: 'List details', where: 'Project tab', words: 'structure list extensions soil class remarks hardware', run: () => { setLayout({ tab: 'project', tools: true }); window.setTimeout(() => document.querySelector<HTMLButtonElement>('.ribbon [data-tool="List details"]')?.click()); } },
+    { icon: 'columns', label: 'Structure list details', where: 'Tower schedule, Columns', words: 'extension soil class remarks hardware legs body', run: () => { setLayout({ full: 'schedule' }); applySet(SETS.find((q) => q.id === 'list')!.cols); } },
     { icon: 'schedule', label: 'Coordinate system', where: 'Project tab', words: 'prs92 ptm utm luzon wgs84 zone easting northing', run: () => { setLayout({ tab: 'project', tools: true }); window.setTimeout(() => document.querySelector<HTMLElement>('.ribbon .crs-select')?.focus()); } },
     // app
     { icon: 'settings', label: 'Settings', where: 'Title bar', words: 'preferences options shadows glow wind terrain height exaggeration effects', run: () => setLayout({ settings: true }) },

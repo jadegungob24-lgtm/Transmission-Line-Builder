@@ -1,5 +1,5 @@
 import { useStore } from '../core/store';
-import { DRAW_COLORS, DrawMode, fmtLen, removeDrawnItem, removeRulers, selectRuler, useDraw } from '../map/drawTools';
+import { DRAW_COLORS, DrawMode, fmtLen, removeRulers, selectRuler, useDraw } from '../map/drawTools';
 import type { LL } from '../core/geo';
 import { Icon } from './Icons';
 
@@ -9,11 +9,11 @@ function rulerBounds(pts: LL[]): [number, number, number, number] {
   return [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)];
 }
 import { runtime } from '../map/runtime';
-import { flyToBounds } from './ImportDialog';
-import { itemsBounds } from '../core/kmlImport';
+import { flyToBounds } from './flyToBounds';
+import { showPanel } from './layout';
 
 // Small panel for the Ruler and Draw tools: the ruler's total, and the drawing
-// options (shape, colour, width, fill) with the list of shapes drawn so far.
+// options (shape, colour, width, fill). What was drawn is listed in the Project Explorer.
 
 const MODES: { id: DrawMode; label: string; how: string }[] = [
   { id: 'line', label: 'Line', how: 'Click points · double-click or Enter to finish' },
@@ -108,18 +108,7 @@ export function DrawPanel() {
           Fill the shape
         </label>
       )}
-      {mine && mine.items.length > 0 && (
-        <div className="draw-list">
-          <div className="kmz-list-head"><span>My drawings ({mine.items.length})</span></div>
-          {mine.items.map((it, i) => (
-            <div key={i} className="kmz-layer">
-              <i className={`kmz-sw ${it.kind === 'line' ? 'line' : 'area'}`} style={it.kind === 'line' ? { background: it.color } : { borderColor: it.color, background: it.fill ? it.fillColor : 'transparent' }} />
-              <button className="link draw-item" onClick={() => flyToBounds(itemsBounds([it]))} title="Zoom to it">{it.name}</button>
-              <button className="proj-icon danger" onClick={() => removeDrawnItem(i)} title="Delete this shape"><Icon name="close" /></button>
-            </div>
-          ))}
-        </div>
-      )}
+      {mine && mine.items.length > 0 && <p className="small"><button className="link" onClick={() => showPanel('explorer')}>{mine.items.length} drawing{mine.items.length === 1 ? '' : 's'} in the Project Explorer</button></p>}
     </div>
   );
 }

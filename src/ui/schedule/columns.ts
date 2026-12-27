@@ -274,6 +274,10 @@ export const SETS: { id: string; label: string; title: string; cols: string[] }[
     id: 'takeoff', label: 'Schedule and take-off', title: 'Station, spans, angle, type, coordinates and hardware counts, in the order of a tower schedule sheet',
     cols: ['name', 'station', 'ahead', 'wind', 'angle', 'dms', 'typeCode', 'height', 'easting', 'northing', 'elev', ...QTY_COLUMNS.map((c) => `hw-${c.key}`), 'remarks'],
   },
+  {
+    id: 'list', label: 'Structure list', title: 'What the Structure list says beside the drawing: extensions, soil class, hardware counts and remarks',
+    cols: ['name', 'line', 'station', 'typeCode', 'body', 'leg0', 'leg1', 'leg2', 'leg3', 'soil', ...QTY_COLUMNS.map((c) => `hw-${c.key}`), 'remarks'],
+  },
   { id: 'spans', label: 'Spans and limits', title: 'Wind and weight spans beside the checks', cols: ['name', 'typeCode', 'station', 'angle', 'back', 'ahead', 'wind', 'w-hot-cond', 'w-cold-cond', 'w-windy-cond', 'w-hot-gw', 'w-cold-gw', 'checks'] },
   { id: 'place', label: 'Coordinates', title: 'Position in every form', cols: ['name', 'line', 'station', 'easting', 'northing', 'zone', 'elev', 'lat', 'lng'] },
 ];

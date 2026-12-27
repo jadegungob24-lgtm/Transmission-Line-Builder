@@ -12,7 +12,7 @@ import {
 } from '../core/surveyImport';
 import { matchTable, tableSettings, TableSettings } from '../core/importSettings';
 import { Book, colName, openTable, Table } from '../core/tableRead';
-import { flyToBounds } from './ImportDialog';
+import { flyToBounds } from './flyToBounds';
 import { ImportSettings } from './ImportSettings';
 import { Modal } from './Modal';
 import { readDetails } from './StructureDetails';

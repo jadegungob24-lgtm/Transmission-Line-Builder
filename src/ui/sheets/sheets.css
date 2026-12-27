@@ -56,3 +56,10 @@
 @media print {
   .sheet-print { position: static; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
+
+/* what comes from the project information, to read */
+.sheet-info { margin: 0 0 8px; }
+.sheet-info > div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--hair); }
+.sheet-info dt { color: var(--muted); }
+.sheet-info dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sheet-saved { margin-left: 8px; max-width: 220px; }

@@ -28,12 +28,12 @@ import { StatusBar, TitleBar } from './ui/Shell';
 import { Side } from './ui/Side';
 import { Clearances } from './ui/Clearances';
 import { ProjectDialogs } from './ui/ProjectDialogs';
-import { Shortcuts } from './ui/Shortcuts';
 import { Toast } from './ui/Toast';
 import { MenuHost, openMenu } from './ui/ContextMenu';
 import { mapItems, objectItems } from './ui/objectMenu';
 import { Tooltips } from './ui/Tooltip';
 import { useCovered } from './ui/viewLayers';
+import { openHelp } from './ui/help';
 import { ViewTabs } from './ui/ViewTabs';
 
 runtime.menu = (at, key, p) => openMenu(at, key ? objectItems(key, 'map') : mapItems(p));
@@ -50,7 +50,6 @@ export default function App() {
   const narrow = useLayout((s) => s.narrow);
   const covered = useCovered();
   useGlide();
-  const shortcuts = useLayout((s) => s.shortcuts);
   const clearances = useLayout((s) => s.clearances);
   const showWelcome = useStore((s) => s.showWelcome);
   const set = useStore((s) => s.set);
@@ -143,7 +142,7 @@ export default function App() {
         case 'g': s.setTool(s.tool === 'road' ? 'select' : 'road'); break;
         case 'n': if (map && !covered) northUp(map); break;
         case 'u': if (map && !covered) resetTilt(map); break;
-        case '?': e.preventDefault(); setLayout({ shortcuts: true }); break;
+        case '?': e.preventDefault(); openHelp(true); break;
         case '/': e.preventDefault(); focusSearch(); break;
         case '1': setView('top'); break;
         case '2': setView('iso'); break;
@@ -237,7 +236,6 @@ export default function App() {
       <MenuHost />
       <SurveyImportHost />
       {settings && <Settings onClose={() => setLayout({ settings: false })} />}
-      {shortcuts && <Shortcuts />}
       {clearances && <Clearances />}
       <ProjectDialogs />
       <AccountDialogs />

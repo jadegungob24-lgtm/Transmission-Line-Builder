@@ -15,6 +15,7 @@ import { openPanel, ProjectDialog, setLayout, showMap } from './layout';
 import { showInProfile } from './locate';
 import { revisionFacts, useRevisionChanges } from './revisionStore';
 import { Modal } from './Modal';
+import { openCriteria } from './openCriteria';
 import { setProfileView } from './profile/view';
 import { sheetSetFacts } from './sheets/setFacts';
 import { openSurveyImport } from './SurveyImport';
@@ -107,8 +108,7 @@ const GO: Record<StepId, { text: string; go: () => void }[]> = {
   survey: [{ text: 'Import a survey', go: () => { setLayout({ dialog: null }); openSurveyImport(); } }],
   route: [{ text: 'Build tools', go: () => { setLayout({ dialog: null, tab: 'build', tools: true }); showMap(); } }],
   wires: [{ text: 'Wire library', go: to('wires') }],
-  // the table is in the Line settings of the profile
-  towers: [{ text: 'Profile, Line settings', go: () => toProfile('profile') }],
+  towers: [{ text: 'Tower types', go: () => openCriteria('towers') }],
   checks: [{ text: 'Checks', go: () => { setLayout({ dialog: null }); openPanel('checks'); } }],
   sheets: [{ text: 'Sheets', go: () => toProfile('sheets') }],
   issue: [{ text: 'Revisions', go: to('revisions') }, { text: 'Reports', go: to('reports') }],

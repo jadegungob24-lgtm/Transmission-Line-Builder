@@ -79,7 +79,7 @@ src/
   network/connectivity.ts   graph search: energised lines, circuit-km, angle checks
   network/profile.ts        plan and profile of a line: ground, wires, clearance, chainage
   network/crossings.ts      gaps to other lines, entered by hand or found within the project
-  core/lineDesign.ts        line settings: hot / everyday / cold constants, clearances, tower types, crossing gaps
+  core/lineDesign.ts        design values: hot / everyday / cold constants, clearances, tower types, crossing gaps
   core/criteria.ts          design criteria: sources, confirmed or assumed, weather cases, project record, wires
   core/wires.ts             the wire library: comparing, importing and exporting wires
   core/templates.ts         project templates, without anything that belongs to one project
@@ -178,7 +178,7 @@ lines (double-click, Enter or Esc) stay on the map and are saved with the projec
 click one to select it, Ctrl+click for several, and Delete or "Remove selected"
 removes them. **Draw** (P)
 adds lines, areas, rectangles and circles in a chosen colour and width, labelled with
-their length / area and kept per project in "My drawings", under Drawings in the
+their length / area and kept per project under Drawings in the
 Project Explorer. **Unstring** (K) removes
 the conductors of a clicked span and leaves both towers standing.
 
@@ -341,7 +341,9 @@ kept in this browser; export it to a file to move it.
 **Backup:** Save backup lists what the file holds and what it does not. After Restore, the totals
 in the file are compared with what came back.
 
-**Line settings:** the values from your sag-tension design, saved with the project:
+**Line settings and Design criteria:** Line settings (Plan and profile) hold the names, heights and ground
+levels of the structures of one line, and its sag worked out from a tension. What counts for every line is
+typed in Design criteria, saved with the project:
 catenary constants of the conductor and OPGW, clearances by land use and tower types. Without a hot
 constant the wires are drawn at everyday sag, and the hot clearance is not evaluated. Structure heights and surveyed ground elevations can be entered too; the
 ground between surveyed structures is adjusted to meet them.

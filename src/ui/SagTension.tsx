@@ -279,7 +279,7 @@ export function SagTension({ v, profile, draft, onDraft, onUse, onBack }: {
               setCasesNote(fromCases.missing.length ? `Filled in. The weather cases have no ${fromCases.missing.join(', ')}: those fields are as they were.` : 'Filled in from the weather cases.');
             }}
           >Use the weather cases</button>
-          <span className="muted small" role="status">{fromCases.filled ? casesNote : 'The weather cases have no values yet. Enter them in Project, Design criteria.'}</span>
+          <span className="muted small" role="status">{fromCases.filled ? casesNote : 'The weather cases have no values yet. Enter them in Design, Design criteria.'}</span>
         </div>
         <div className="ls-fields">{CASES.map(caseField)}</div>
         <h4>Results at the basic span</h4>

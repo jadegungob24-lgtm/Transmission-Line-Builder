@@ -399,17 +399,6 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); fon
 .road-panel { width: min(470px, calc(100% - 70px)); }
 .road-panel textarea.road-remarks { flex: 1; min-width: 0; font: inherit; font-size: var(--fs-s); padding: 4px 5px; resize: vertical; }
 .road-panel .road-remarks-row { align-items: flex-start; }
-.road-table-wrap { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 6px; }
-.road-table { width: 100%; border-collapse: collapse; font-size: var(--fs-s); }
-.road-table th { text-align: left; font-weight: 600; color: var(--muted); padding: 3px 4px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.road-table td { padding: 3px 4px; border-bottom: 1px solid var(--hair); white-space: nowrap; }
-.road-table th.r, .road-table td.r { text-align: right; }
-.road-table tbody tr { cursor: pointer; }
-.road-table tbody tr:hover { background: var(--wash); }
-.road-table tbody tr.on { background: var(--sel); }
-.road-table tbody tr.dim td:not(:first-child) { opacity: 0.45; }
-.road-table td input { margin: 0; }
-.road-cell-name, .road-cell-conn { max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
 .road-import { border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; margin-bottom: 8px; }
 .road-import-list { max-height: 220px; overflow: auto; margin: 6px 0; }
 .road-import-row { display: flex; align-items: center; gap: 6px; padding: 2px 0; font-size: var(--fs-s); }
@@ -417,3 +406,11 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); fon
 .road-import-row select { flex: none; width: 150px; font-size: var(--fs-s); }
 
 .pins-pass .kmz-pin { pointer-events: none; }
+/* how a Google Earth file is brought in */
+.kmz-as { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 10px; padding: 0; border: 0; min-width: 0; }
+.kmz-as legend { padding: 0 0 5px; font-weight: 600; }
+.kmz-as label { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r); cursor: pointer; }
+.kmz-as label:has(:checked) { border-color: var(--accent); background: var(--sel); }
+.kmz-as small { display: block; }
+@media (max-width: 480px) { .kmz-as { grid-template-columns: 1fr; } }
+.road-import .draw-row > .muted { width: auto; min-width: 128px; flex: none; }

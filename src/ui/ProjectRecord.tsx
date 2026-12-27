@@ -92,7 +92,7 @@ export function ProjectRecord() {
         </div>
 
         <h4>Title block</h4>
-        <p className="muted small">The same values as in the sheet details. They are printed on the plan and profile sheets.</p>
+        <p className="muted small">Printed on the plan and profile sheets and the reports. The company, logo, revisions and initials are in the sheet details.</p>
         <div className="imp-grid pd-grid">
           {sheet('client', 'Client')}
           {sheet('clientAddress', 'Client address', 2)}

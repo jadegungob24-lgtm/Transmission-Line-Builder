@@ -137,7 +137,7 @@ The tabs under the toolbar switch the workspace between **Plan view**, **3D view
 | Face north | **N**, or click the **compass** |
 | Look straight down | **U**, or click **3D** to switch to **2D** |
 | Rotate freely | **Drag the compass ring** |
-| Search for a place or coordinates | **/** or **Ctrl + F** |
+| Search for a tool, a structure, a place or coordinates | **/** or **Ctrl + F** |
 | Fit your whole network in view | **⌂ home** button (bottom right); the whole country if you haven't built anything yet |
 | Top / isometric / ground view | **1 / 2 / 3** |
 
@@ -148,15 +148,15 @@ The tabs under the toolbar switch the workspace between **Plan view**, **3D view
 | Place / select | **Left-click** |
 | Cancel / end the current line | **Right-click** or **Esc** |
 | Rotate the structure being placed | **T** (clockwise) / **Shift + T** |
-| Select, move, bulldoze tools | **V / M / X** |
+| Select, move, delete tools | **V / M / X** |
 | String conductors between existing structures | **C** |
 | Construction menus | **F1 – F5** |
 | Change voltage | **[ / ]** |
-| Delete the selected item | **Delete** |
+| Delete the selected item | **Delete**. One object goes at once, and the message has **Undo**. Several objects: it asks first |
 
 The status bar at the bottom shows the cursor position, ground elevation, **eye altitude**, heading and tilt. A scale bar sits beside it.
 
-**Search tips:** type a city, town, barangay or landmark and press **Enter**; results come from OpenStreetMap and are limited to the Philippines. You can also type coordinates such as `14.58, 121.03`.
+**Search tips:** type the name of a tool to use it, such as *ruler* or *clearance*; the list says where its button is. Type *T-012* to go to a structure. For a place, type a city, town, barangay or landmark and choose **Search the map**; results come from OpenStreetMap and are limited to the Philippines. You can also type coordinates such as `14.58, 121.03`.
 
 > 3D towers appear once you zoom in past roughly city level. When zoomed out, the network shows as coloured lines on the map.
 
@@ -178,7 +178,7 @@ Select a tower, pole or span and open the **Plan and profile** tab to see the wh
 - **Sag from tension:** **Line settings** → **Work out from tension**. Enter the wire data and one known tension, then use the constants for the whole line or by section. Check them against PLS-CADD before a final design.
 - **Tower types:** list each type's angle, wind, weight and uplift limits in **Line settings**. Structures past a limit appear in **Checks**.
 - **Survey:** **Project** tab → **Survey (Excel/CSV)** reads structures or ground points. Import the structures first. Ground points within 10 m of the line replace the satellite terrain.
-- **Structure list:** **Export** tab → **Structure list (Excel)**. Add soil class, extensions, hardware and remarks with **List details**.
+- **Structure list:** **Export** tab → **Structure list**. Add soil class, extensions, hardware and remarks with **List details**.
 - **Spot:** press **Spot** to drag a structure along the line, add one in a span, or place them at a repeated distance. The results change while you move it. Line crossings are checked after you drop it.
 - **Several conditions:** **View** → **Show conditions** draws hot, everyday and cold together.
 - **Corridor widths:** **Build** tab → **Corridor** sets your own widths left and right of the line. The right of way check still uses the widths of the standard.
@@ -202,7 +202,7 @@ Open the **Quantities** tab to see what a line needs: tower types, hardware, ins
 - **Length for wires:** type the length to order, or use **Round up**.
 - **Insulators:** each line can have its own pieces in a set, and pieces to add to the total.
 - **Red towers** have a line angle above the limit of their type.
-- **Excel** exports the tower schedule with the same numbers.
+- **Tower schedule (Excel)** exports the tower schedule with the same numbers.
 
 > Quantities are for planning. Check them before ordering.
 
@@ -211,12 +211,12 @@ Open the **Quantities** tab to see what a line needs: tower types, hardware, ins
 ## Saving and sharing your network
 
 - **Autosave:** your network saves in the browser every time you change it.
-- **Export to a file:** **⚙ Settings** → **Export JSON** saves `ph-grid-network.json` to your Downloads.
-- **Load a file:** **⚙ Settings** → **Import JSON**.
+- **Save to a file:** **Project** tab → **Save backup** → **Download**.
+- **Load a file:** **Project** tab → **Restore**.
 - **Revisions:** **Project** tab → **Revisions** saves a named copy and compares it with now or with another one. Revisions stay in this browser, so include them when you save a backup.
-- **Start over:** **⚙ Settings** → **Clear map**.
+- **Start over:** click the project name at the top left → **Clear map…**.
 
-> Autosave belongs to one browser. If you switch from Chrome to Edge, export from one and import into the other.
+> Autosave belongs to one browser. If you switch from Chrome to Edge, save a backup in one and restore it in the other.
 
 ---
 

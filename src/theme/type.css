@@ -3,7 +3,7 @@
 .sg-c, .row > span:last-child, .coord, .ins-ctl .ins-val { font-weight: 500; }
 .sg-c.auto { font-weight: 400; }
 .sg-row.on .sg-n { font-weight: 600; }
-.side-head b, .modal h2, .modal h3, .info-head, .psec, .lsec-head, .lab-head b { font-weight: 600; }
+.side-head b, .modal h2, .modal h3, .info-head, .psec, .lab-head b { font-weight: 600; }
 .info-head { font-size: var(--fs-m); line-height: 1.25; }
 .muted.small, .pf-note, .rspec, .rnote { font-weight: 400; }
 /* headings in windows: a plain title, not tracked capitals */

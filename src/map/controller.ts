@@ -450,7 +450,7 @@ export class Controller {
       case 'bulldoze': {
         this.layer.setGhost(null);
         this.layer.setHighlight(hit ? { ...hit, mode: 'delete' } : null);
-        this.msg(hit ? `Click to demolish ${hit.kind === 'span' ? 'this span' : DEF_BY_ID[s.structures[hit.id].defId].short}` : 'Bulldozer: click a structure or conductor', !!hit || true);
+        this.msg(hit ? `Click to delete ${hit.kind === 'span' ? 'this span' : DEF_BY_ID[s.structures[hit.id].defId].short}` : 'Delete: click a structure or conductor', !!hit || true);
         return;
       }
       case 'move': {

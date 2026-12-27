@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { currentTree, objectsOf, TreeNode } from '../../core/explorerTree';
 import { useStore } from '../../core/store';
 import {
-  ask, canDelete, canMove, canRename, isOpen, isPlaced, newFolder, nodesOf, openProperties, outermost, setOpen, shownOf, toggleShown, useExplorerUi, zoomTo,
+  ask, canDelete, canMove, canRename, deleteWord, isOpen, isPlaced, newFolder, nodesOf, openProperties, outermost, remove, setOpen, shownOf, toggleShown, useExplorerUi, zoomTo,
 } from './actions';
 import { walkTree } from '../../core/explorerTree';
 import { MenuBox, MenuItem, Spot, tidyItems } from '../ContextMenu';
@@ -27,7 +27,7 @@ function itemsFor(nodes: TreeNode[]): MenuItem[] {
   out.push(null);
   if (shown) out.push({ icon: shown === 'all' ? 'eyeOff' : 'eye', label: shown === 'all' ? 'Hide' : shown === 'some' ? 'Show all' : 'Show', key: 'Space', run: () => toggleShown(nodes) });
   if (shown === 'some') out.push({ icon: 'eyeOff', label: 'Hide all', run: () => s.setVisible(nodes.flatMap(objectsOf), false) });
-  if (nodes.some((q) => q.count)) out.push({ icon: 'target', label: 'Zoom to', run: () => zoomTo(nodes) });
+  if (nodes.some((q) => q.count)) out.push({ icon: 'locate', label: 'Zoom to', run: () => zoomTo(nodes) });
   if (one && n.kind === 'line') out.push({ icon: 'profile', label: 'Plan and profile', run: () => showInProfile({ kind: 'span', id: n.spans![0] }) });
   if (one && (n.key[0] === 's' || n.key[0] === 'c')) {
     const id = n.key.slice(2);
@@ -46,7 +46,7 @@ function itemsFor(nodes: TreeNode[]): MenuItem[] {
       out.push({ icon: all ? 'minus' : 'plus', label: all ? 'Close all inside' : 'Open all inside', run: () => setOpen(inner, !all) });
     }
   }
-  if (nodes.every(canDelete)) out.push(null, { icon: 'trash', label: 'Delete…', key: 'Del', danger: true, run: () => ask('delete', nodes) });
+  if (nodes.every(canDelete)) out.push(null, { icon: 'trash', label: deleteWord(nodes), key: 'Del', danger: true, run: () => remove(nodes) });
   if (!one) out.push(null, { icon: 'close', label: 'Clear the selection', key: 'Esc', run: () => s.choose(null) });
   if (one) out.push(null, { icon: 'properties', label: 'Properties', run: () => openProperties(n.key) });
   return out;

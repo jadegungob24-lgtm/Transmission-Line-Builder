@@ -39,8 +39,7 @@
 .rvolt, .rvolt:hover:not(:disabled) { background: linear-gradient(90deg, var(--vc) 6px, var(--dot) 6px 7px, transparent 7px), var(--face); }
 .rvolt:hover:not(:disabled) { --face: color-mix(in srgb, var(--s3) 90%, var(--text)); border-color: var(--edge2); }
 .rvolt.on, .rvolt.on:hover:not(:disabled) { --face: linear-gradient(0deg, var(--accent) 2px, transparent 2px), var(--accent-soft); border-color: var(--accent); font-weight: 600; }
-.rchecks, .rspec, .rslide { padding-inline: 8px; }
-.rslide { width: 126px; }
+.rchecks, .rspec { padding-inline: 8px; }
 .ws, .rgroup-body > .crs-select { margin-inline: 5px; }
 .ribbon-more { background: var(--s3); }
 @media (max-width: 1500px) {

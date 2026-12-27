@@ -14,10 +14,11 @@ import { PanelBodies } from './ui/dock/Panels';
 import { setLayout, useLayout } from './ui/layout';
 import { AccountDialogs } from './ui/Account';
 import { OtherTab } from './ui/OtherTab';
-import { ask, nodesOf } from './ui/explorer/actions';
+import { nodesOf, remove } from './ui/explorer/actions';
 import { ExplorerDialogs } from './ui/explorer/Dialogs';
 import { Hint, Rain, Settings, Welcome } from './ui/Panels';
 import { DrawPanel } from './ui/DrawPanel';
+import { PlacingBar } from './ui/PlacingBar';
 import { RoadLegend, RoadPanel } from './ui/RoadPanel';
 import { ImportDialog } from './ui/ImportDialog';
 import { SurveyImportHost } from './ui/SurveyImport';
@@ -157,10 +158,9 @@ export default function App() {
         case 'backspace':
           if (s.tool === 'ruler' || s.tool === 'draw') { runtime.draw?.deleteKey(); break; }
           if (s.tool === 'road') { runtime.roads?.deleteKey(); break; }
-          if (s.multi.length > 1) s.removeStructures(s.multi);
-          else if (s.selected?.kind === 'structure') s.removeStructure(s.selected.id);
-          else if (s.selected?.kind === 'span') s.removeSpan(s.selected.id);
-          else ask('delete', nodesOf(selectedKeys(s)));
+          if (s.multi.length <= 1 && s.selected?.kind === 'structure') s.removeStructure(s.selected.id);
+          else if (s.multi.length <= 1 && s.selected?.kind === 'span') s.removeSpan(s.selected.id);
+          else remove(nodesOf(selectedKeys(s)));
           break;
         case '[':
         case ']': {
@@ -215,6 +215,7 @@ export default function App() {
               <Rain />
               <NavWidget />
               <Hint />
+              <PlacingBar />
               <DrawPanel />
               <RoadPanel />
               <RoadLegend />

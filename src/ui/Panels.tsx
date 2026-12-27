@@ -1,7 +1,7 @@
 import { useClearanceRefresh } from '../core/elevations';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { DEF_BY_ID, defSupports, insulatorRange, modelOf, structureHeight, STRUCTURE_DEFS } from '../catalog/structures';
-import { VOLTAGES } from '../catalog/voltages';
+import { VOLTAGES, VoltageId } from '../catalog/voltages';
 import { layoutSpan } from '../conductors/spanWires';
 import { makeCatenary, wireLength } from '../conductors/catenary';
 import { bearingDeg } from '../core/geo';
@@ -16,14 +16,15 @@ import type { Span, Structure } from '../core/types';
 import { angleRemark, lineAngle, neighbours, spansAt } from '../network/connectivity';
 import { attachmentTotal, negativeSpan, overWeight, spanText, bySide, checkLimits, loadSpans, towerTypeOf, WEIGHT_CASES, WeightCase, withoutWeights } from '../network/loadSpans';
 import { chainage, computeProfile, lineRoute } from '../network/profile';
-import { findTowersInRow } from '../network/rowOverlap';
+import { countOpen } from '../network/accepted';
 import { zonesOnSpans } from '../network/zones';
 import { runtime } from '../map/runtime';
 import { ExplorerProperties } from './explorer/Properties';
 import { spanLimits } from '../map/spanLabels';
-import { backupJson, clearMap, restoreJson } from './actions';
+import { nodesOf, remove } from './explorer/actions';
+import { useCheckList } from './Checks';
 import { COLD_NEEDS_CONDUCTOR, constantWarnings } from './constantWarnings';
-import { setLayout, showMap, Theme, useLayout } from './layout';
+import { openPanel, setLayout, Theme, useLayout } from './layout';
 import { Modal } from './Modal';
 import { PropSection } from './PropSection';
 import { CellField, PropKey } from './PropFields';
@@ -72,6 +73,23 @@ export function InfoPanel() {
             title={moving ? 'Cancel move' : dirty ? 'Close without saving the changes' : 'Close'}
           ><Icon name="close" /></button>
         </div>
+        <div className="info-actions act-grid">
+          {!moving && (
+            <>
+              <button onClick={() => { const s = useStore.getState(); s.setTool('move'); s.set({ movingId: st.id, moveOrigin: { lng: st.lng, lat: st.lat, rotation: st.rotation } }); }} title="Pick it up, then click its new place on the map">Move</button>
+              {def.role === 'line' && <button onClick={() => { const s = useStore.getState(); s.setTool('build', def.id); s.set({ chainFrom: st.id }); }} title="Go on with the line from here: click where the next structure goes">Extend</button>}
+              <button
+                onClick={() => { const s = useStore.getState(); s.setTool('connect'); s.set({ chainFrom: st.id }); runtime.ctrl?.refresh(); }}
+                title="String conductors from this structure to another existing one: click the other tower or substation (C)"
+              >String to…</button>
+              <button className="danger" onClick={() => useStore.getState().removeStructure(st.id)} title="Delete it and the conductors strung to it. Undo brings them back (Delete)">Delete</button>
+            </>
+          )}
+          <button onClick={() => runtime.ctrl?.rotate(-15)} title="Turn it 15° to the left (Shift+T)">⟲ 15°</button>
+          <button onClick={() => runtime.ctrl?.rotate(15)} title="Turn it 15° to the right (T)">⟳ 15°</button>
+          {moving && <button onClick={() => runtime.ctrl?.cancel()}>Cancel move</button>}
+          {!moving && st.manualRot && <button onClick={() => useStore.getState().patchStructure(st.id, { manualRot: false }, true)} title="Turn it with the line again">Auto-orient</button>}
+        </div>
         {moving && <p className="moving-note small">Moving · click the map to drop · right-click to cancel</p>}
         {dirty && !moving && (
           <div className="edit-bar">
@@ -118,24 +136,6 @@ export function InfoPanel() {
         <PropSection id="place" title="Position" hold={moving}>
           <Coordinates key={st.id} id={st.id} lng={st.lng} lat={st.lat} editable={!moving} />
         </PropSection>
-        <div className="info-actions">
-          <button onClick={() => runtime.ctrl?.rotate(-15)}>⟲ 15°</button>
-          <button onClick={() => runtime.ctrl?.rotate(15)}>⟳ 15°</button>
-          {moving ? (
-            <button onClick={() => runtime.ctrl?.cancel()}>Cancel move</button>
-          ) : (
-            <>
-              {st.manualRot && <button onClick={() => useStore.getState().patchStructure(st.id, { manualRot: false }, true)}>Auto-orient</button>}
-              <button onClick={() => { const s = useStore.getState(); s.setTool('move'); s.set({ movingId: st.id, moveOrigin: { lng: st.lng, lat: st.lat, rotation: st.rotation } }); }}>Move</button>
-              <button onClick={() => { const s = useStore.getState(); s.setTool(def.role === 'line' ? 'build' : 'connect', def.role === 'line' ? def.id : null); s.set({ chainFrom: st.id }); }}>Extend</button>
-              <button
-                onClick={() => { const s = useStore.getState(); s.setTool('connect'); s.set({ chainFrom: st.id }); runtime.ctrl?.refresh(); }}
-                title="String conductors from this structure to another existing one: click the other tower or substation (C)"
-              >String to…</button>
-              <button className="danger" onClick={() => useStore.getState().removeStructure(st.id)}>Demolish</button>
-            </>
-          )}
-        </div>
         {!moving && <AlignSection sel={{ kind: 'structure', id: st.id }} />}
         {!moving && nb.length > 0 && nb.length <= 2 && (
           <div className="info-actions">
@@ -211,6 +211,10 @@ function SpanInfo({ id }: { id: string }) {
         <b>{V.label} Span</b>
         <button className="x" onClick={() => set({ selected: null })} title="Close" aria-label="Close"><Icon name="close" /></button>
       </div>
+      <div className="info-actions act-grid">
+        <button onClick={() => useStore.getState().set({ profileOf: { kind: 'span', id: sp.id } })} title="Ground profile, conductor sag and clearance along the whole line">Plan and profile</button>
+        <button className="danger" onClick={() => useStore.getState().removeSpan(sp.id)} title="Delete the conductors of this span. The structures stay (Delete)">Delete</button>
+      </div>
       <Row calc title="Whether it is connected to a power source" k="Status" v={net.energizedSpans.has(sp.id) ? <span className="ok">● Energised</span> : <span className="muted">○ De-energised</span>} />
       <Row k="From → to" v={`${DEF_BY_ID[A.defId].short} → ${DEF_BY_ID[B.defId].short}`} />
       {!isFinite(data.clearance) && <Row k="Ground clearance" v="Incomplete" />}
@@ -241,12 +245,6 @@ function SpanInfo({ id }: { id: string }) {
       {ownRow ? <Row k="Corridor" v={ownRow} title={`From the centerline, seen going from ${structureTag(A)} to ${structureTag(B)}. Widths entered for this project`} />
         : <Row k="ROW corridor" v={`±${V.rowHalfWidthM} m from CL (${V.rowHalfWidthM * 2} m total)`} />}
       </PropSection>
-      <div className="info-actions">
-        <button onClick={() => useStore.getState().set({ profileOf: { kind: 'span', id: sp.id } })} title="Ground profile, conductor sag and clearance along the whole line">
-          Plan and profile
-        </button>
-        <button className="danger" onClick={() => useStore.getState().removeSpan(sp.id)}>Remove conductors</button>
-      </div>
       <AlignSection sel={{ kind: 'span', id: sp.id }} />
       <PropKey />
     </div>
@@ -479,13 +477,31 @@ function AlignSection({ sel }: { sel: { kind: 'structure' | 'span'; id: string }
   );
 }
 
-/** Nothing selected: say what this panel is for. */
+/** Nothing selected: the project in numbers, and what this panel is for. */
 function EmptyPanel() {
+  const net = useStore((s) => s.network);
+  const n = useStore((s) => Object.keys(s.structures).length);
+  const accepted = useStore((s) => s.design.accepted);
+  const { checks, pending } = useCheckList();
+  const open = useMemo(() => countOpen(checks, accepted), [checks, accepted]);
+  const found = open.fail + open.warn;
+  const volts = (Object.keys(VOLTAGES) as VoltageId[]).filter((v) => net.circuitKm[v]);
   return (
     <div className="info props-empty">
-      <p>Nothing selected</p>
-      <p className="muted small">Click something on the map, in the Project Explorer or in the tower schedule to see and edit it here.</p>
-      <p className="muted small">Ctrl+click selects several structures. Double-click flies in.</p>
+      <p>{n ? 'Project overview' : 'Nothing selected'}</p>
+      {volts.map((v) => (
+        <Row key={v} calc k={<span><i className="cl-dot" style={{ background: VOLTAGES[v].color }} />{VOLTAGES[v].label}</span>} v={`${net.circuitKm[v].toFixed(2)} ckm`} title="Circuit-kilometres: the length of every circuit added up" />
+      ))}
+      {volts.length > 1 && <Row calc k="All circuits" v={`${volts.reduce((a, v) => a + net.circuitKm[v], 0).toFixed(2)} ckm`} />}
+      {n > 0 && (
+        <>
+          <Row calc k="Route length" v={`${net.routeKm.toFixed(2)} km`} />
+          <Row calc k="Structures" v={n.toLocaleString()} />
+          <Row k="Open findings" v={<button className="link" onClick={() => openPanel('checks')} title="Fails and warnings that nobody has accepted. Open Checks">{pending ? '…' : found.toLocaleString()}</button>} />
+        </>
+      )}
+      <p className="muted small">{n ? 'Click something on the map or in a list to see and edit it here.' : 'In the Build tab, pick a tower and click on land to start a line. What you select shows here.'}</p>
+      <p className="muted small">Ctrl+click selects several. Double-click flies in.</p>
     </div>
   );
 }
@@ -546,66 +562,6 @@ function SpanRows({ st }: { st: Structure }) {
           </Fragment>
         );
       })}
-    </div>
-  );
-}
-
-/**
- * Minimum distance (m) from another line's centerline to a tower centre. A tower
- * centre closer than this is blocked / warned. 0 = use that line's ROW half-width.
- * A value of the project; until one is set, the one kept in this browser counts.
- */
-export function RowTriggerInput() {
-  const minM = useStore((s) => s.design.rowGap ?? s.env.rowMinCenterM);
-  const own = useStore((s) => s.design.rowGap != null);
-  const [txt, setTxt] = useState(String(minM));
-  useEffect(() => setTxt(String(minM)), [minM]);
-  const apply = () => {
-    const v = txt.trim() === '' ? 0 : Number(txt);
-    // only leaving the field must not make the browser's value the project's
-    if (!Number.isFinite(v) || v < 0 || v > 1000 || v === minM) return setTxt(String(minM));
-    const { design, setDesign } = useStore.getState();
-    setDesign({ ...design, rowGap: Math.round(v * 10) / 10 });
-  };
-  return (
-    <div className="row-trigger-wrap">
-      <label className="row-trigger" title="Minimum distance from another transmission line's centerline to a tower centre. A tower centre closer than this is blocked. 0 = use that line's ROW half-width (the centre may not enter its ROW).">
-        <span>Min. distance to other centerline</span>
-        <input
-          type="number" min={0} max={1000} step={0.5} value={txt}
-          onChange={(e) => setTxt(e.target.value)} onBlur={apply}
-          onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-        />
-        <span className="muted">m</span>
-      </label>
-      <span className="muted small">{minM > 0 ? 'Measured centerline to tower centre.' : "0 = the other line's ROW half-width."}{!own && ' Not set for this project: the value of this browser is used.'}</span>
-    </div>
-  );
-}
-
-/** Warning when a tower's centre stands inside another line's right-of-way (click one to select it). */
-export function RowOverlapWarning() {
-  const spans = useStore((s) => s.spans);
-  const structures = useStore((s) => s.structures);
-  const minM = useStore((s) => s.design.rowGap ?? s.env.rowMinCenterM);
-  const hits = useMemo(() => findTowersInRow(spans, structures, minM), [spans, structures, minM]);
-  if (!hits.length) return null;
-  return (
-    <div className="row-warn">
-      <b><Icon name="warning" /> Tower too close to another line{hits.length > 1 ? ` (${hits.length}${hits.length >= 50 ? '+' : ''})` : ''}</b>
-      <span className="small">
-        {minM > 0
-          ? `Move the tower so its centre is at least ${minM} m from the other line's centerline.`
-          : "Move the tower so its centre is outside the other line's right-of-way."}
-      </span>
-      {hits.slice(0, 5).map((o) => (
-        <button key={o.structure} className="link" onClick={() => {
-          const st = useStore.getState().structures[o.structure];
-          useStore.getState().set({ selected: { kind: 'structure', id: o.structure }, multi: [] });
-          if (st) { showMap(); runtime.nav?.interrupt(); runtime.map?.easeTo({ center: [st.lng, st.lat], zoom: Math.max(runtime.map.getZoom(), 16), duration: 800 }); }
-        }} title="Select and fly to it">{o.text}</button>
-      ))}
-      {hits.length > 5 && <span className="small muted">… and {hits.length - 5} more</span>}
     </div>
   );
 }
@@ -697,9 +653,6 @@ function MultiPanel() {
     sts.forEach((st) => { if (st.manualRot) patch[st.id] = { manualRot: false }; });
     useStore.getState().patchStructures(patch);
   };
-  const demolish = () => {
-    if (confirm(`Demolish ${sts.length} structures and their conductors?`)) useStore.getState().removeStructures(sts.map((s) => s.id));
-  };
   // string the selected structures together in number order (T-003 → T-004 → …)
   const stringThem = () => {
     let made = 0;
@@ -718,6 +671,16 @@ function MultiPanel() {
         <b>{sts.length} structures selected</b>
         <button className="x" onClick={close} title="Clear selection (Esc)"><Icon name="close" /></button>
       </div>
+      <div className="info-actions act-grid">
+        <button onClick={stringThem} title={`String conductors ${sts.map((s) => structureTag(s)).join(' → ')}`}>
+          {sts.length === 2 ? 'String between these' : 'String in order'}
+        </button>
+        <button className="danger" onClick={() => remove(nodesOf(sts.map((s) => `s:${s.id}`)))} title="Delete all of them. It asks first (Delete)">Delete…</button>
+        <button onClick={() => runtime.ctrl?.rotate(-15)} title="Turn all of them (Shift+T)">⟲ 15°</button>
+        <button onClick={() => runtime.ctrl?.rotate(15)} title="Turn all of them (T)">⟳ 15°</button>
+        {sts.some((st) => st.manualRot) && <button onClick={autoOrient}>Auto-orient</button>}
+      </div>
+      {msg && <p className={`small ${msg.ok ? 'ok' : 'bad'}`}>{msg.text}</p>}
       <div className="multi-tags">
         {sts.slice(0, 40).map((st) => (
           <button key={st.id} onClick={() => useStore.getState().toggleMulti(st.id)} title="Remove from the selection">
@@ -737,17 +700,7 @@ function MultiPanel() {
           <PropSection id="multi-hw" title="Hardware counts" folded>{HW_COLS.map((c) => <CellField key={c} ids={lineIds} col={c} />)}</PropSection>
         </>
       )}
-      {msg && <p className={`small ${msg.ok ? 'ok' : 'bad'}`}>{msg.text}</p>}
-      <div className="info-actions">
-        <button onClick={() => runtime.ctrl?.rotate(-15)} title="Rotate all (Shift+T)">⟲ 15°</button>
-        <button onClick={() => runtime.ctrl?.rotate(15)} title="Rotate all (T)">⟳ 15°</button>
-        {sts.some((st) => st.manualRot) && <button onClick={autoOrient}>Auto-orient</button>}
-        <button onClick={stringThem} title={`String conductors ${sts.map((s) => structureTag(s)).join(' → ')}`}>
-          {sts.length === 2 ? 'String between these' : 'String in order'}
-        </button>
-        <button className="danger" onClick={demolish}>Demolish all</button>
-      </div>
-      <p className="muted small">Ctrl+click structures to add or remove them · Delete removes all · Esc clears</p>
+      <p className="muted small">Ctrl+click structures to add or remove them · Esc clears</p>
     </div>
   );
 }
@@ -906,9 +859,6 @@ export function Row({ k, v, calc, title }: { k: React.ReactNode; v: React.ReactN
 export function Settings({ onClose }: { onClose: () => void }) {
   const env = useStore((s) => s.env);
   const setEnv = useStore((s) => s.setEnv);
-  const autoConnect = useStore((s) => s.autoConnect);
-  const autoOrient = useStore((s) => s.autoOrient);
-  const set = useStore((s) => s.set);
   const theme = useLayout((s) => s.theme);
 
   return (
@@ -920,19 +870,10 @@ export function Settings({ onClose }: { onClose: () => void }) {
             <button key={m} className={theme === m ? 'on' : ''} aria-pressed={theme === m} onClick={() => setLayout({ theme: m })}>{m === 'light' ? 'Light' : m === 'dark' ? 'Dark' : 'Match my computer'}</button>
           ))}
         </div>
-        <h4>Map</h4>
-        <div className="seg">
-          {(['satellite', 'streets', 'topo'] as const).map((b) => (
-            <button key={b} className={env.basemap === b ? 'on' : ''} onClick={() => setEnv({ basemap: b })}>{b === 'satellite' ? 'Satellite' : b === 'streets' ? 'Streets' : 'Topographic'}</button>
-          ))}
-        </div>
-        <Toggle label="Place labels" v={env.labels} on={(v) => setEnv({ labels: v })} />
-        <Toggle label="ROW corridor overlay (NGCP)" v={env.row} on={(v) => setEnv({ row: v })} />
-        <Toggle label="Alignment centreline" v={env.centerline} on={(v) => setEnv({ centerline: v })} />
-        <label className="slider">Terrain exaggeration (display only) <b>×{env.exaggeration.toFixed(1)}</b>
+        <h4>Visual effects</h4>
+        <label className="slider">Terrain height (display only) <b>×{env.exaggeration.toFixed(1)}</b>
           <input type="range" min={1} max={3} step={0.5} value={env.exaggeration} onChange={(e) => setEnv({ exaggeration: parseFloat(e.target.value) })} />
         </label>
-        <h4>Visual effects</h4>
         <Toggle label="Dynamic shadows" v={env.shadows} on={(v) => setEnv({ shadows: v })} />
         <Toggle label="Energised conductor glow" v={env.glow} on={(v) => setEnv({ glow: v })} />
         <Toggle label="Animated power flow" v={env.flow} on={(v) => setEnv({ flow: v })} />
@@ -942,16 +883,9 @@ export function Settings({ onClose }: { onClose: () => void }) {
         <label className="slider">Wind <b>{Math.round(env.wind * 100)}%</b>
           <input type="range" min={0} max={1} step={0.05} value={env.wind} onChange={(e) => setEnv({ wind: parseFloat(e.target.value) })} />
         </label>
-        <h4>Construction</h4>
-        <Toggle label="Auto-connect conductors while placing" v={autoConnect} on={(v) => set({ autoConnect: v })} />
-        <Toggle label="Auto-orient crossarms to the line" v={autoOrient} on={(v) => set({ autoOrient: v })} />
-        <h4>Network file</h4>
-        <div className="info-actions">
-          <button onClick={backupJson}>Export JSON</button>
-          <button onClick={restoreJson}>Import JSON</button>
-          <button className="danger" onClick={clearMap}>Clear map</button>
+        <div className="info-actions only-phone">
+          <button onClick={() => { onClose(); useStore.getState().set({ showWelcome: true }); }}><Icon name="help" /> Help</button>
         </div>
-        <p className="small muted">Your network autosaves in this browser.</p>
     </Modal>
   );
 }

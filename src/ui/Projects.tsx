@@ -4,7 +4,7 @@ import { useStore } from '../core/store';
 import { loadTemplates, startFrom, Template } from '../core/templates';
 import { flyHome } from '../map/navigation';
 import { runtime } from '../map/runtime';
-import { openKmlImport } from './ImportDialog';
+import { clearMap } from './actions';
 import { Icon } from './Icons';
 import { putColumns } from './projectData';
 import './projectDialogs.css';
@@ -108,7 +108,6 @@ export function ProjectMenu() {
             {template && <p className="muted small">Its values start as assumed.{template.columns ? ' It also sets the columns of the tower schedule, in this browser and for every project.' : ''}</p>}
             </>
           )}
-          <button className="proj-import" onClick={() => { close(); openKmlImport(); }}>Import Google Earth file (.kmz / .kml)</button>
           <p className="muted small">A new project starts with an empty map. Your current project is saved automatically.</p>
           <div className="proj-list">
             {projects.map((p) => (
@@ -143,6 +142,7 @@ export function ProjectMenu() {
               </div>
             ))}
           </div>
+          <button className="proj-clear" disabled={!count} onClick={() => { close(); clearMap(); }} title="Remove every structure and line of the open project. It asks first"><Icon name="trash" /> Clear map…</button>
         </div>
       )}
     </div>

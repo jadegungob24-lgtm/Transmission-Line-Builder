@@ -3,10 +3,10 @@
 .panel { border-color: var(--edge); border-radius: var(--r-m); }
 
 /* buttons: raised keys */
-.btn, .info-actions button, .seg button, .check button, .edit-bar button, .ins-ctl button, .vtabs-with, .proj-import, .draw-modes button {
+.btn, .info-actions button, .seg button, .check button, .edit-bar button, .ins-ctl button, .vtabs-with, .draw-modes button {
   background: var(--s3); border-color: var(--line); border-radius: var(--r); color: var(--text); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--hi) 28%, transparent), var(--e1);
 }
-.btn:hover:not(:disabled), .info-actions button:hover:not(:disabled), .seg button:hover:not(:disabled), .check button:hover, .edit-bar button:hover, .ins-ctl button:hover:not(:disabled), .proj-import:hover {
+.btn:hover:not(:disabled), .info-actions button:hover:not(:disabled), .seg button:hover:not(:disabled), .check button:hover, .edit-bar button:hover, .ins-ctl button:hover:not(:disabled) {
   border-color: var(--edge2); background: color-mix(in srgb, var(--text) 7%, var(--s3));
 }
 .btn:active:not(:disabled), .info-actions button:active:not(:disabled), .check button:active { box-shadow: var(--inset); background: color-mix(in srgb, var(--text) 12%, var(--s3)); }

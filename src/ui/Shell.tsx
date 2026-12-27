@@ -1,19 +1,17 @@
-import { useState } from 'react';
 import logo from '../assets/logo.png';
-import { VOLTAGES, VoltageId } from '../catalog/voltages';
+import { VOLTAGES } from '../catalog/voltages';
 import { useTerrain } from '../core/elevations';
 import { redo, undo, useHud, useStore } from '../core/store';
 import { hasElev } from '../core/terrain';
 import { runtime } from '../map/runtime';
 import { Icon } from './Icons';
 import { isDark, openPanel, setLayout, useLayout } from './layout';
-import { Row, RowOverlapWarning, RowTriggerInput, Toggle } from './Panels';
 import { AccountButton, useOnlineStatus } from './Account';
 import { ProjectMenu } from './Projects';
 import { RibbonTabs } from './Ribbon';
 import { Search } from './Search';
 
-// The fixed parts of the workspace: title bar and status bar; and the sections under the Project Explorer.
+// The fixed parts of the workspace: title bar and status bar.
 
 export function TitleBar() {
   const hist = useStore((s) => s.history);
@@ -44,46 +42,6 @@ export function TitleBar() {
       <button className="tb-btn" onClick={() => setLayout({ settings: true })} title="Settings" aria-label="Settings"><Icon name="settings" /></button>
       <button className="tb-btn only-narrow" aria-pressed={right} onClick={() => setLayout({ right: !right, ...(right ? {} : { left: false }) })} title="Properties" aria-label="Properties"><Icon name="properties" /></button>
     </header>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <section className="lsec">
-      <button className="lsec-head" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="chevron" turn={open ? 'down' : undefined} /> {title}</button>
-      {open && <div className="lsec-body">{children}</div>}
-    </section>
-  );
-}
-
-export function LeftSections() {
-  const net = useStore((s) => s.network);
-  const env = useStore((s) => s.env);
-  const setEnv = useStore((s) => s.setEnv);
-  const nStruct = useStore((s) => Object.keys(s.structures).length);
-  const rows = (Object.keys(VOLTAGES) as VoltageId[]).filter((v) => net.circuitKm[v]);
-  const ckm = rows.reduce((a, v) => a + net.circuitKm[v], 0);
-  return (
-    <>
-      <Section title="Lines">
-        {rows.length === 0 && <p className="muted small">No lines yet. In the Build tab, pick a tower and click on land to start one.</p>}
-        {rows.map((v) => (
-          <Row key={v} k={<span><i className="cl-dot" style={{ background: VOLTAGES[v].color }} />{VOLTAGES[v].label}</span>} v={`${net.circuitKm[v].toFixed(2)} ckm`} />
-        ))}
-        {rows.length > 1 && <Row k="All circuits" v={`${ckm.toFixed(2)} ckm`} />}
-        {nStruct > 0 && <><Row k="Route length" v={`${net.routeKm.toFixed(2)} km`} /><Row k="Structures" v={String(nStruct)} /></>}
-        <RowOverlapWarning />
-      </Section>
-      <Section title="Layers">
-        <Toggle label="ROW corridor" v={env.row} on={(v) => setEnv({ row: v })} />
-        <Toggle label="Centreline" v={env.centerline} on={(v) => setEnv({ centerline: v })} />
-        <Toggle label="Tower names" v={env.towerNames} on={(v) => setEnv({ towerNames: v })} />
-        <Toggle label="Clouds" v={env.clouds} on={(v) => setEnv({ clouds: v })} />
-        <Toggle label="Rain" v={env.rain} on={(v) => setEnv({ rain: v })} />
-        <RowTriggerInput />
-      </Section>
-    </>
   );
 }
 

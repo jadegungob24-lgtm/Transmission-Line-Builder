@@ -498,7 +498,7 @@ export function ProfilePanel() {
         <div className="seg pp-mode" role="group" aria-label="Show">
           {(['profile', 'sheets'] as const).map((m) => (
             <button key={m} className={view.mode === m ? 'on' : ''} aria-pressed={view.mode === m} onClick={() => { setAdding(null); setProfileView({ mode: m }); }} title={m === 'sheets' ? 'A3 sheets to print or save as PDF' : 'The whole line on screen'}>
-              <Icon name={m === 'profile' ? 'profile' : 'structureList'} /> {m === 'profile' ? 'Profile' : 'Sheets'}
+              <Icon name={m === 'profile' ? 'profile' : 'sheets'} /> {m === 'profile' ? 'Profile' : 'Sheets'}
             </button>
           ))}
         </div>
@@ -529,7 +529,7 @@ export function ProfilePanel() {
               </select>
               <button className="btn" onClick={() => step(1)} disabled={view.zoom === ZOOMS[ZOOMS.length - 1]} aria-label="Larger scale" title="Zoom in along the line">+</button>
             </span>
-            <ViewMenu tall={tall} refresh={() => void readGround()} download={download} note={(c) => conditionState(hot, spans, design, c)} />
+            <ViewMenu tall={tall} shut={close} refresh={() => void readGround()} download={download} note={(c) => conditionState(hot, spans, design, c)} />
             <SpotButton s={{ ...spotting, toggle: (v) => { setAdding(null); spotting.toggle(v); } }} />
             <AddMenu
               adding={adding} cancel={() => setAdding(null)}
@@ -538,7 +538,6 @@ export function ProfilePanel() {
           </>
         )}
         <button className="btn" onClick={() => setSettings(true)} title="Sag constants, clearances by land use, tower types, structure heights and surveyed elevations"><Icon name="settings" /> Line settings</button>
-        <button className="btn" onClick={close} title="Clear this profile">Clear</button>
       </div>
       <div className="pp-line">
       <p className="pp-stats muted">
@@ -697,7 +696,7 @@ function AddMenu({ adding, add, cancel }: { adding: Adding | null; add: (what: A
 }
 
 /** What the drawing shows, and what to do with it. */
-function ViewMenu({ tall, refresh, download, note }: { tall: boolean; refresh: () => void; download: () => void; note: (at: Condition) => { n: number; note: string } }) {
+function ViewMenu({ tall, refresh, download, shut, note }: { tall: boolean; /** Leave this line, so another can be chosen. */ shut: () => void; refresh: () => void; download: () => void; note: (at: Condition) => { n: number; note: string } }) {
   const view = useProfileView();
   const { ref, at, open, close } = useDrop(480);
   return (
@@ -716,6 +715,7 @@ function ViewMenu({ tall, refresh, download, note }: { tall: boolean; refresh: (
           <div className="pp-show-do">
             <button className="btn" onClick={() => { close(); refresh(); }} title="Read the terrain along the line again"><Icon name="terrain" /> Refresh terrain</button>
             <button className="btn" onClick={() => { close(); download(); }} title="Download the drawing as an SVG image">Download SVG</button>
+            <button className="btn" onClick={() => { close(); shut(); }} title="Empty this panel. The line itself stays">Close this line</button>
           </div>
         </div>
       )}

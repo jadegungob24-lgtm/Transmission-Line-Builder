@@ -8,5 +8,4 @@
 .muted.small, .pf-note, .rspec, .rnote { font-weight: 400; }
 /* headings in windows: a plain title, not tracked capitals */
 .modal h4 { text-transform: none; letter-spacing: 0; font-size: var(--fs); font-weight: 600; color: var(--text); }
-.navw-col button b { letter-spacing: 0; }
 .tower-label { letter-spacing: 0.2px; }

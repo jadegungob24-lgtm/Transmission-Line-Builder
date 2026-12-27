@@ -103,13 +103,13 @@ Press **Ctrl + C** in the PowerShell window.
 ## Your first transmission line (2-minute tutorial)
 
 1. **Fly somewhere.** Click the **search box** at the top (or press **/**). Pick a region such as *Laguna de Bay*, or type a town name and press **Enter**.
-2. **Place a power source.** Open **Other Infrastructure** in the bottom toolbar → **Power Plant** → click on land.
-3. **Pick a voltage.** Click **230 kV** on the right of the toolbar.
-4. **Build towers.** Open **Transmission Towers** → **DC Suspension**. Click the power plant to start from it, then click across the land. Each click places a tower and strings conductors from the previous one. Keep towers within about 500 m of each other; the preview turns red and tells you if a span is too long.
-5. **Finish at a substation.** Right-click to end the line. Open **Substations** → **Substation** and place it within about 500 m of your last tower. Then click your last tower; conductors are strung between them.
+2. **Place a power source.** On the **Build** tab open **Plant**, choose a power plant and click on land.
+3. **Pick a voltage.** Click **230 kV** on the **Build** tab.
+4. **Build towers.** Choose **DC susp.** on the **Build** tab. Click the power plant to start from it, then click across the land. Each click places a tower and strings conductors from the previous one. Keep towers within about 500 m of each other; the preview turns red and tells you if a span is too long.
+5. **Finish at a substation.** Right-click to end the line. Open **Substation** and place one it within about 500 m of your last tower. Then choose **String** and click your last tower and the substation; conductors are strung between them.
 6. **Watch it energise.** Lines connected to the power plant glow with moving power-flow pulses. Double-click a tower to fly in for a closer look.
 
-**Faster option:** open **Conductors** → **Auto Route · DC Lattice**, then click a start point and an end point. Towers are placed along the terrain automatically.
+**Faster option:** **Build** tab → **Auto route** → **DC Lattice**, then click a start point and an end point. Towers are placed along the terrain automatically.
 
 ---
 
@@ -119,7 +119,9 @@ The camera works like the **Laguna Floating TL Map**, plus a few Google Earth ex
 
 **Views**
 
-The tabs under the toolbar switch the workspace between **Plan view**, **3D view**, **Plan and profile**, **Tower schedule**, **Quantities** and **Checks**. Plan and 3D each remember their own camera. If you pan or zoom, the other one follows you to the same place. Picking a building tool brings the map back. **Show with map** puts a full-size panel below the map instead.
+The tabs under the toolbar switch the workspace between **Plan view**, **3D view**, **Plan and profile**, **Tower schedule**, **Quantities** and **Checks**. Plan and 3D each remember their own camera. If you pan or zoom, the other one follows you to the same place. Picking a building tool brings the map back. **Split view**, at the end of the tabs, puts a panel below the map, and takes it away again. From a full-size view it puts that one below the map. You can also right-click a tab and choose **Open below the map**.
+
+The tools are on four tabs: **Project** (files in and out), **Build** (structures, conductors, access roads), **Design** (criteria, wires, land, reports, revisions) and **View** (what the map shows, workspaces). The **ruler** and **draw** tools are buttons on the map. Not sure where a tool is? Type its name in the search box.
 
 **Camera**
 
@@ -133,12 +135,12 @@ The tabs under the toolbar switch the workspace between **Plan view**, **3D view
 | Fly in to a tower or span | **Double-click** it (Select tool). The camera then slowly orbits it until you click, drag or scroll. Turn the orbit off in **⚙ Settings** |
 | Leave the fly-in view | **Esc**: flies back to where you were and clears the selection |
 | Zoom in on a point | **Double-click** empty ground (Select tool) |
-| **Reset view** (face north, look straight down at the spot you're exploring) | **R**, or the **⟲** button (bottom right) |
+| **Reset view** (face north, look straight down at the spot you're exploring) | **R**, or right-click the map → **Reset the view** |
 | Face north | **N**, or click the **compass** |
-| Look straight down | **U**, or click **3D** to switch to **2D** |
+| Look straight down | **U**, or the **Plan view** tab |
 | Rotate freely | **Drag the compass ring** |
 | Search for a tool, a structure, a place or coordinates | **/** or **Ctrl + F** |
-| Fit your whole network in view | **⌂ home** button (bottom right); the whole country if you haven't built anything yet |
+| Fit your whole network in view | The **fit** button on the map, below the zoom buttons; the whole country if you haven't built anything yet |
 | Top / isometric / ground view | **1 / 2 / 3** |
 
 **Building**
@@ -167,7 +169,7 @@ The status bar at the bottom shows the cursor position, ground elevation, **eye 
 Select a tower, pole or span and open the **Plan and profile** tab to see the whole line from the side.
 
 - **Line settings:** enter the catenary constants from your sag-tension design, so the wires hang as designed. A clearance line is drawn below the lowest conductor. Without a hot constant, the hot clearance is **Not evaluated**.
-- **Design criteria:** **Project** tab → **Design criteria** holds the clearance standard, clearances, gaps and weather cases, with their source and whether they are confirmed.
+- **Design criteria:** **Design** tab → **Design criteria** holds the clearance standard, clearances, gaps and weather cases, with their source and whether they are confirmed.
 - **Ground line:** solid where the ground is surveyed, dashed where it comes from the satellite terrain model.
 - **Heights and elevations:** enter structure heights and surveyed ground elevations where you have them.
 - **The drawing:** shows all wires, a 20 m × 2 m grid (coarser when zoomed out), a data block for each structure and a satellite map strip. Pick a scale, or fit the whole line to the width.
@@ -178,11 +180,11 @@ Select a tower, pole or span and open the **Plan and profile** tab to see the wh
 - **Sag from tension:** **Line settings** → **Work out from tension**. Enter the wire data and one known tension, then use the constants for the whole line or by section. Check them against PLS-CADD before a final design.
 - **Tower types:** list each type's angle, wind, weight and uplift limits in **Line settings**. Structures past a limit appear in **Checks**.
 - **Survey:** **Project** tab → **Survey (Excel/CSV)** reads structures or ground points. Import the structures first. Ground points within 10 m of the line replace the satellite terrain.
-- **Structure list:** **Export** tab → **Structure list**. Add soil class, extensions, hardware and remarks with **List details**.
+- **Structure list:** **Project** tab → **Structure list**. Add soil class, extensions, hardware and remarks with **List details**.
 - **Spot:** press **Spot** to drag a structure along the line, add one in a span, or place them at a repeated distance. The results change while you move it. Line crossings are checked after you drop it.
 - **Several conditions:** **View** → **Show conditions** draws hot, everyday and cold together.
-- **Corridor widths:** **Build** tab → **Corridor** sets your own widths left and right of the line. The right of way check still uses the widths of the standard.
-- **Restricted areas:** **Build** tab → **Areas** marks where no structure may stand, one is required, or work costs more.
+- **Corridor widths:** **Design** tab → **Corridor** sets your own widths left and right of the line. The right of way check still uses the widths of the standard.
+- **Restricted areas:** **Design** tab → **Areas** marks where no structure may stand, one is required, or work costs more.
 - **Accept a finding:** in **Checks**, open a warning or a fail and accept it with your name and reason. It opens again if its numbers change.
 - **Printing:** lay the drawing out on A3 sheets, print, and choose **Save as PDF** in the print window.
 - **Sheet sets:** in **Sheets**, a set remembers its stretch, scale, paper and layout. Record an issue, and sheets that change later are marked.
@@ -213,7 +215,7 @@ Open the **Quantities** tab to see what a line needs: tower types, hardware, ins
 - **Autosave:** your network saves in the browser every time you change it.
 - **Save to a file:** **Project** tab → **Save backup** → **Download**.
 - **Load a file:** **Project** tab → **Restore**.
-- **Revisions:** **Project** tab → **Revisions** saves a named copy and compares it with now or with another one. Revisions stay in this browser, so include them when you save a backup.
+- **Revisions:** **Design** tab → **Revisions** saves a named copy and compares it with now or with another one. Revisions stay in this browser, so include them when you save a backup.
 - **Start over:** click the project name at the top left → **Clear map…**.
 
 > Autosave belongs to one browser. If you switch from Chrome to Edge, save a backup in one and restore it in the other.

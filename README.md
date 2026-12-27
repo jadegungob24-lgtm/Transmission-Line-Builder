@@ -130,7 +130,7 @@ src/
   ui/Side.tsx               side panel frame: heading, hide button, draggable edge (width is remembered)
   ui/ViewTabs.tsx           view tabs: Plan view, 3D view, Plan and profile, Tower schedule, Checks
   map/views.ts              Plan and 3D cameras on the one map; keeps the tabs in step with the camera
-  ui/ProjectDialogs.tsx     windows of the Project tab: criteria, information, wires, templates, backup
+  ui/ProjectDialogs.tsx     windows of the Project and Design tabs: criteria, information, wires, templates, backup
   ui/Checks.tsx             runs the checks and shows them; ui/mark.ts is the place one of them is about
   ui/Dock.tsx               Tower schedule, Plan and profile, Checks: below the map or as a full view
   ui/layout.ts              opening layout, light / dark theme and panel sizes (kept in this browser)
@@ -149,7 +149,7 @@ to the Philippines, top / isometric / ground-level views,
 satellite/streets/topo basemaps, terrain exaggeration. The camera navigates like
 the Laguna Floating TL Map (Cesium-style): right-drag zoom, middle/Ctrl/Shift-drag
 tilt and rotate, double-click fly-in with a slow orbit, Esc to return, and R to reset
-to north-up top-down. Google Earth extras: a draggable compass, a 2D/3D toggle,
+to north-up top-down. Google Earth extras: a draggable compass, a ground view,
 search for tools, structures and places (OpenStreetMap Nominatim, Philippines only, or typed coordinates),
 keyboard flight, and an eye-altitude status bar with a scale bar.
 
@@ -172,7 +172,7 @@ insulator, coordinates, name, straighten) show live but stay unsaved until
 **Save** (or Enter); **Cancel**, closing the panel or selecting something else
 puts everything back, and unsaved changes are never autosaved.
 
-**Ruler, drawing and unstring (Measure and draw, Stringing tabs):** the **Ruler** (L) measures a path
+**Ruler, drawing and unstring (on the map, and on the Build tab):** the **Ruler** (L) measures a path
 click by click, with each segment's length and bearing and the total. Finished ruler
 lines (double-click, Enter or Esc) stay on the map and are saved with the project;
 click one to select it, Ctrl+click for several, and Delete or "Remove selected"
@@ -232,15 +232,15 @@ centre stands inside another line's right-of-way (half the NGCP total width per 
 overlapping or crossing ROW corridors are allowed. Towers whose centre is inside
 another line's ROW are listed in Checks.
 
-**Clearance tables:** Project > Clearance tables shows the NGCP and PEC 2020 clearances and the
+**Clearance tables:** Design > Clearance tables shows the NGCP and PEC 2020 clearances and the
 right-of-way widths, with the document and page each one comes from. The
 checks use the clearance standard chosen in Design criteria: the NGCP standard, the PEC minimum or
 the values typed for the project. With a standard, the gap to a crossing line comes from the voltages of both lines.
 
-**Stringing (Stringing tab, C):** the stringing tools: String Conductors (C), Unstring (K) and Auto Route (DC / SC lattice, steel
+**Stringing (Build tab, C):** the stringing tools: String Conductors (C), Unstring (K) and Auto Route (DC / SC lattice, steel
 poles, distribution), with the conductor spec of the current voltage.
 
-**Access roads (Access roads tab, G):** a route access map with three classifications,
+**Access roads (Build tab, Roads, G):** a route access map with three classifications,
 each with its own style: **existing access roads** (solid green), **proposed access
 roads** (dashed orange) and **existing public roads** (barangay / municipal / national,
 solid grey). Click points to draw a road; a click on a structure attaches that vertex
@@ -314,26 +314,26 @@ as Excel. The wire length of a span is worked out along its catenary, without sp
 clearance, span and strength results while you move it. Line crossings are checked after the drop.
 **View** can draw hot, everyday and cold together. A missing hot value is always said.
 
-**Corridor and areas (Build tab):** your own widths left and right by stretch, and areas where no
+**Corridor and areas (Design tab):** your own widths left and right by stretch, and areas where no
 structure may stand, one is required, or work costs more. The minimum right of way check keeps using
 the widths of the standard. KMZ and DWG files do not have the areas.
 
-**Revisions (Project tab):** named copies of the project with their check results and quantities, and
+**Revisions (Design tab):** named copies of the project with their check results and quantities, and
 a comparison of any two. They are kept in this browser only; a backup can include them.
 
 **Sheet sets:** a set keeps its stretch, scale, paper size and layout, and records what was issued.
 A sheet that changed after its issue is marked. Later changes of the terrain model are not noticed.
 
-**Design criteria (Project tab):** the clearance standard or your own clearances, the gaps to
+**Design criteria (Design tab):** the clearance standard or your own clearances, the gaps to
 crossing lines, trees and buildings, the distance to other lines, and the weather cases. Each group
 has a source, edition and clause, and counts as confirmed only while its values stay the same.
 Temperatures start empty, and ice is not included.
 
-**Wire library (Project tab):** conductors and OPGW with their data sheet and who checked them. The
+**Wire library (Design tab):** conductors and OPGW with their data sheet and who checked them. The
 one chosen for a voltage is named in the schedule, labels, properties and sheets. It does not
 change the sag.
 
-**Project information and templates (Project tab):** one record of the project, which the title
+**Project information (Design tab) and templates (Project tab):** one record of the project, which the title
 block reads, and templates that start a new project with the same criteria, wires, quantity rules,
 sheet details and columns. A template holds no structures, coordinates or confirmations, and is
 kept in this browser; export it to a file to move it.

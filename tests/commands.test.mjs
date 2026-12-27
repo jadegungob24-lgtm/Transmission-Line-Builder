@@ -44,10 +44,18 @@ const known = (label) => commands.includes(`'${label}'`) || commands.includes(`'
 test('every tool of the tabs is in the search', () => {
   const ribbon = read('Ribbon.tsx');
   const labels = [...ribbon.matchAll(/<(?:Tool|Check)\b[^\n]*?\blabel=(?:"([^"]+)"|\{busy === '\w+' \? 'Exporting…' : '([^']+)'\})/g)].map((q) => q[1] ?? q[2]);
-  assert.ok(labels.length > 30, `only ${labels.length} tools found`);
-  // called otherwise in the list: the tabs for Plan and 3D view, and the button that draws roads
-  const OTHER = { Top: 'Plan view', '3D': '3D view', 'Draw and edit': 'Access roads' };
-  assert.deepEqual(labels.filter((l) => !known(OTHER[l] ?? l)), []);
+  assert.ok(labels.length >= 29, `only ${labels.length} tools found`);
+  assert.deepEqual(labels.filter((l) => !known(l)), []);
+  const map = [...read('NavWidget.tsx').matchAll(/aria-label="([^"]+)"/g)].map((q) => q[1]);
+  assert.deepEqual(map, ['Ground view', 'Ruler', 'Draw shapes']);
+  assert.deepEqual(['Ground view', 'Ruler', 'Shapes'].filter((l) => !known(l)), []);
+});
+test('places named in the search are places of the app', () => {
+  const tabs = [...read('Ribbon.tsx').matchAll(/\{ id: '\w+', label: '(\w+)' \}/g)].map((q) => q[1]);
+  assert.deepEqual(tabs, ['Project', 'Build', 'Design', 'View']);
+  const named = [...commands.matchAll(/'(\w[\w ]*) tab\b/g)].map((q) => q[1]);
+  assert.ok(named.length > 30);
+  assert.deepEqual([...new Set(named)].filter((t) => !tabs.includes(t)), []);
 });
 test('what left a toolbar still has a place', () => {
   assert.match(read('Projects.tsx'), /Clear map…/);

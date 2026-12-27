@@ -6,6 +6,7 @@ import { layoutSpan } from '../conductors/spanWires';
 import { makeCatenary, wireLength } from '../conductors/catenary';
 import { bearingDeg } from '../core/geo';
 import { conductorName } from '../core/criteria';
+import { ownText } from '../core/row';
 import { CrsId, enProblem, inputCrsOptions, placeEN, projectSt, gridLine } from '../core/crs';
 import { conditionSet, hasCondition, hotKnown, WireConstants } from '../core/lineDesign';
 import './profile/coverage.css';
@@ -203,6 +204,7 @@ function SpanInfo({ id }: { id: string }) {
   const nPhase = data.lay.wires.filter((w) => w.kind === 0).length;
   const nGW = data.lay.wires.length - nPhase;
   const minClear = data.minClear;
+  const ownRow = ownText([sp.a, sp.b], [sp.id], { [sp.id]: sp });
   return (
     <div className="info panel">
       <div className="info-head">
@@ -236,7 +238,8 @@ function SpanInfo({ id }: { id: string }) {
       {data.hints.gwC != null && <SpanConstant key={`${sp.id}-gwC`} sp={sp} field="gwC" label="OPGW constant" hint={data.hints.gwC} />}
       <HotColdConstants key={`${sp.id}-hc`} sp={sp} hints={data.hints} everyday={data.everyday} />
       <Row k="Wires in span" v={`${nPhase} phase + ${nGW} OPGW/GW`} />
-      <Row k="ROW corridor" v={`±${V.rowHalfWidthM} m from CL (${V.rowHalfWidthM * 2} m total)`} />
+      {ownRow ? <Row k="Corridor" v={ownRow} title={`From the centerline, seen going from ${structureTag(A)} to ${structureTag(B)}. Widths entered for this project`} />
+        : <Row k="ROW corridor" v={`±${V.rowHalfWidthM} m from CL (${V.rowHalfWidthM * 2} m total)`} />}
       </PropSection>
       <div className="info-actions">
         <button onClick={() => useStore.getState().set({ profileOf: { kind: 'span', id: sp.id } })} title="Ground profile, conductor sag and clearance along the whole line">

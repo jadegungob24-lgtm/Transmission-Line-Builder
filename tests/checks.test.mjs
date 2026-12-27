@@ -208,6 +208,10 @@ test('two lines of the project that cross are one record, and unknown ground giv
     complete(l[0]);
     assert.equal(l[0].status, want, `${elev} ${JSON.stringify(wire)} ${l[0].detail}`);
   }
+  // the same record whichever line it is seen from, with both spans named
+  const seen = [180, 102, 0].map((elev) => run(elev)[0]);
+  assert.deepEqual([...new Set(seen.map((r) => r.key))].length, 1);
+  for (const r of seen) assert.equal(r.key, `cross-${[r.sel.id, r.other].sort().join('×')}`);
 });
 
 test('one line hot and the other cold is pointed out, not passed', () => {
@@ -218,6 +222,10 @@ test('one line hot and the other cold is pointed out, not passed', () => {
   for (let min = same; min > 0 && !seen; min -= 0.05) { const r = run(min); complete(r); if (r.status === 'warn') seen = r; }
   assert.ok(seen, 'there is a limit only the mixed condition misses');
   assert.match(seen.detail, /one hot and the other cold/);
+  // too close in one condition already: the number of that one stays, and the smaller gap is said with it
+  const fail = run(same + 1);
+  assert.equal(fail.status, 'fail');
+  assert.match(fail.detail, new RegExp(`With our line (hot|cold) and the other line (hot|cold), the gap would be only ${seen.actual.replace('.', '\\.')}`));
   assert.ok(seen.spare < 0);
 });
 
@@ -253,6 +261,8 @@ test('tower limits: pass, fail, and exactly what is missing', () => {
   const b = (p) => of(quick(p), 'limits').find((r) => r.sel.id === 'B');
   complete(b(typed(TYPE)));
   assert.equal(b(typed(TYPE)).status, 'pass');
+  // 300 m of a 200 m wind span limit is the largest share, however close another limit is in metres
+  assert.ok(Math.abs(b(typed({ ...TYPE, wind: 200 })).used - 1.5) < 0.01);
   assert.match(b(typed({ ...TYPE, wind: 200 })).detail, /Wind span 300 m, limit 200 m/);
   assert.equal(b(typed({ ...TYPE, wind: 200 }, {})).status, 'fail');
   assert.equal(b(typed({ ...TYPE, weight: 100 }, EVERYDAY)).status, 'fail');

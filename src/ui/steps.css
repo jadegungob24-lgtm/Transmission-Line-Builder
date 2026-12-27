@@ -1,0 +1,19 @@
+/* Design steps window; the frame is that of the line settings. */
+.stp-list { list-style: none; margin: 8px 0 10px; padding: 0; border: 1px solid var(--line); border-radius: var(--r); }
+.stp { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 8px 10px; }
+.stp + .stp { border-top: 1px solid var(--hair); }
+.stp-state { display: inline-flex; align-items: center; gap: 5px; justify-self: start; padding: 2px 7px; border: 1px solid var(--line); border-radius: var(--r); font-size: var(--fs-s); font-weight: 600; white-space: nowrap; }
+/* the words and the icon tell the state; the colour only helps */
+.stp-state.done { color: var(--ok); }
+.stp-state.started { color: var(--accent); }
+.stp-state.open { color: var(--warn-text); }
+.stp-state.unknown { color: var(--muted); border-style: dashed; }
+.stp-what { min-width: 0; overflow-wrap: anywhere; }
+.stp-go { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+.stp-go .btn { font-size: var(--fs-s); padding: 3px 9px; }
+
+@media (max-width: 560px) {
+  .stp { grid-template-columns: 104px minmax(0, 1fr); }
+  .stp-what { grid-column: 1 / -1; grid-row: 2; }
+  .stp-go { grid-column: 2; grid-row: 1; }
+}

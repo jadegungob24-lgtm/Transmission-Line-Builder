@@ -6,10 +6,12 @@ import { conductorName } from '../core/criteria';
 import { CRS_LIST, CrsId } from '../core/crs';
 import { ROAD_CLASSES, ROAD_STYLE } from '../core/roads';
 import { useStore } from '../core/store';
+import { COLOUR_BY, ColourBy } from '../network/resultColours';
 import { flyHome } from '../map/navigation';
 import { runtime } from '../map/runtime';
 import { setView } from '../map/views';
 import { clearMap, openBackup, restoreJson, runExport } from './actions';
+import { setColourBy, useColourBy } from './colourBy';
 import { WorkspaceTools } from './dock/Workspaces';
 import { StructureIcon, Icon } from './Icons';
 import { LabelsHost } from './Labels';
@@ -281,12 +283,18 @@ function ProjectTab() {
       <Group label="Import">
         <Tool icon={<Icon name="importFile" />} label="Import KMZ" title="Show a Google Earth .kmz / .kml drawing on the map" onClick={openKmlImport} />
         <Tool icon={<Icon name="survey" />} label="Survey (Excel/CSV)" title="Read a survey from an Excel or CSV file" onClick={openSurveyImport} />
+        <Tool icon={<Icon name="drawing" />} label="DXF or SHP" title="Read lines, points and text from a DXF drawing or a shapefile" onClick={() => setLayout({ dialog: 'drawingImport' })} />
       </Group>
       <Group label="Design basis">
         <Tool icon={<Icon name="properties" />} label="Project info" title="Client, line, stage, survey and notes: the title block and reports read them" onClick={() => setLayout({ dialog: 'record' })} />
         <Tool icon={<Icon name="check" />} label="Design criteria" title="Every value the checks use, where it comes from, and whether it is confirmed" onClick={() => setLayout({ dialog: 'criteria' })} />
         <Tool icon={<Icon name="string" />} label="Wire library" title="Conductors and OPGW with their data sheet, and which one each voltage uses" onClick={() => setLayout({ dialog: 'wires' })} />
         <Tool icon={<Icon name="copy" />} label="Templates" title="Save the design basis of this project and start others from it" onClick={() => setLayout({ dialog: 'templates' })} />
+      </Group>
+      <Group label="Review">
+        <Tool icon={<Icon name="checks" />} label="Design steps" title="What is done and what is still open, from criteria to reports" onClick={() => setLayout({ dialog: 'steps' })} />
+        <Tool icon={<Icon name="several" />} label="Revisions" title="Keep what was issued, and see what changed since" onClick={() => setLayout({ dialog: 'revisions' })} />
+        <Tool icon={<Icon name="structureList" />} label="Reports" title="Design checks, crossings, and positions and heights, as PDF or Excel" onClick={() => setLayout({ dialog: 'reports' })} />
       </Group>
       <Group label="Reference">
         <Tool icon={<Icon name="clearanceTables" />} label="Clearance tables" title="NGCP and PEC clearances, right-of-way widths, and the documents they come from" onClick={() => setLayout({ clearances: true })} />
@@ -324,6 +332,10 @@ function BuildTab() {
         {STRINGING_TOOLS.filter((t) => t.id === 'connect' || t.id === 'route-dc').map((t) => (
           <Tool key={t.id} icon={<StructureIcon icon={t.icon} />} label={t.id === 'connect' ? 'String' : 'Auto route'} title={`${t.name}${t.key ? ` (${t.key})` : ''}. ${t.desc}`} onClick={() => startStringingTool(t)} />
         ))}
+      </Group>
+      <Group label="Land">
+        <Tool icon={<Icon name="row" />} label="Corridor" title="Different widths of the corridor to the left and right, by stretch" onClick={() => setLayout({ dialog: 'corridor' })} />
+        <Tool icon={<Icon name="landUse" />} label="Areas" title="Areas where no structure may stand, where it costs more, or where one is needed" onClick={() => setLayout({ dialog: 'areas' })} />
       </Group>
     </>
   );
@@ -407,6 +419,7 @@ function MeasureTab() {
 }
 
 function ViewTab() {
+  const by = useColourBy((s) => s.by);
   const env = useStore((s) => s.env);
   const setEnv = useStore((s) => s.setEnv);
   const theme = useLayout((s) => s.theme);
@@ -434,6 +447,13 @@ function ViewTab() {
           <Check label="ROW corridor" v={env.row} on={(v) => setEnv({ row: v })} />
           <Check label="Centreline" v={env.centerline} on={(v) => setEnv({ centerline: v })} />
           <Check label="Rain and storm" v={env.rain} on={(v) => setEnv({ rain: v })} />
+        </div>
+      </Group>
+      <Group label="Colour by">
+        <div className="rchecks two" role="radiogroup" aria-label="Colour structures and spans on the map by">
+          {(Object.keys(COLOUR_BY) as ColourBy[]).map((k) => (
+            <label key={k} className="rcheck"><input type="radio" name="colourby" checked={by === k} onChange={() => setColourBy(k)} /> {COLOUR_BY[k]}</label>
+          ))}
         </div>
       </Group>
       <Group label="Labels">

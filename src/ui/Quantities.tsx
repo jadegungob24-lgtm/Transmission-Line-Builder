@@ -11,11 +11,13 @@ import { lineTakeoff } from '../network/lineTakeoff';
 import { traceLines } from '../network/lines';
 import { towerTypeOf } from '../network/loadSpans';
 import { chainage } from '../network/profile';
+import { Positions, WireLengths, wireLengths } from '../network/wireLengths';
 import { runExport, say } from './actions';
 import { RulesDialog } from './QuantityRules';
 import { applyNow } from './StructureListDialog';
 import { rowKeys } from './TowerTypes';
 import './quantities.css';
+import './wireLengths.css';
 
 // Quantities of a line: the tower type at each structure, the hardware counted there, and the
 // totals, insulators and wire lengths that follow. The working is in core/takeoff.ts. Typed
@@ -121,7 +123,7 @@ function fillOf(line: Takeoff, structures: Record<string, Structure>, towers: To
   return { patches, n };
 }
 
-function Results({ t, line: at, own }: { t: Takeoff; line: string; own?: LineInsulators }) {
+function Results({ t, line: at, own, curve }: { t: Takeoff; line: string; own?: LineInsulators; curve: WireLengths | null }) {
   const set = (k: InsulatorKey, part: 'per' | 'plus', v: string) =>
     useStore.getState().setLineInsulators(at, { ...own, [k]: { ...own?.[k], [part]: v ? Number(v) : undefined } });
   const line = (label: string, v: string, title?: string) => <tr key={label} title={title}><th scope="row">{label}</th><td className="r">{v}</td></tr>;
@@ -170,6 +172,45 @@ function Results({ t, line: at, own }: { t: Takeoff; line: string; own?: LineIns
           {line('Total (m)', metres(t.opgw.total))}
         </tbody>
       </table>
+      {curve && <Curve w={curve} t={t} />}
+    </div>
+  );
+}
+
+const drawn = ({ min, max }: Positions) => (min === max ? whole(min) : `${whole(min)} to ${whole(max)}`);
+/** The wires along the curve they hang in, beside the approved totals. Only to compare: nothing is ordered by it. */
+function Curve({ w, t }: { w: WireLengths; t: Takeoff }) {
+  const rules = useStore((s) => s.design.takeoff!);
+  const signed = (v: number, digits: number) => `${v < 0 ? '−' : '+'}${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+  const row = (label: string, of: (length: number, total: number) => string) => (
+    <tr><th scope="row">{label}</th><td className="r">{of(w.conductor!, t.conductor.total)}</td><td className="r">{of(w.opgw!, t.opgw.total)}</td></tr>
+  );
+  const { phases, bundle, gwWires } = rules;
+  const other = [
+    ...(w.phases.min !== phases || w.phases.max !== phases ? [`${drawn(w.phases)} phase positions are drawn, the rules count ${phases}`] : []),
+    ...(w.gw.min !== gwWires || w.gw.max !== gwWires ? [`${drawn(w.gw)} OPGW drawn, the rules count ${gwWires}`] : []),
+  ];
+  const usual = [...(w.usualC ? [`the conductor on ${whole(w.usualC)} spans`] : []), ...(w.usualGw ? [`the OPGW on ${whole(w.usualGw)} spans`] : [])];
+  return (
+    <div className="q-curve">
+      {w.conductor == null || w.opgw == null ? (
+        <><b>Length by sag curve</b><p className="small">Cannot be worked out: the ground elevation of {whole(w.missing.length)} structure{w.missing.length === 1 ? ' is' : 's are'} missing.</p></>
+      ) : (
+        <table>
+          <caption>Length by sag curve (to compare)</caption>
+          <thead><tr><th scope="col">Everyday sag</th><th scope="col" className="r">Conductor</th><th scope="col" className="r">OPGW</th></tr></thead>
+          <tbody>
+            {row('Along the curve, all wires (m)', (l) => metres(l))}
+            {row('Total by the rules (m)', (_, total) => metres(total))}
+            {row('Curve against the rules (m)', (l, total) => signed(l - total, 2))}
+            {row('Curve against the rules (%)', (l, total) => (total ? `${signed(((l - total) / total) * 100, 2)}` : 'Not worked out'))}
+          </tbody>
+        </table>
+      )}
+      <p className="muted small">The quantities stay on the rules. The curve has {bundle} wire{bundle === 1 ? '' : 's'} in each phase, and no jumpers, joints or waste.</p>
+      {t.used !== t.length && <p className="small">The rules use the length for wires typed above, the curve uses the line as it is drawn.</p>}
+      {other.length > 0 && <p className="small">Not the same number of wires, so the difference is not only sag: {other.join('; ')}.</p>}
+      {usual.length > 0 && <p className="small">No everyday sag value is entered for {usual.join(' and ')}, so the usual one of the voltage class is used there.</p>}
     </div>
   );
 }
@@ -193,6 +234,9 @@ export function QuantitiesPanel() {
   const own = line && lineMeta(line.spans, line.first, meta);
   const t = useMemo(() => (line ? lineTakeoff(routes, at, structures, spans, design, own) : null),
     [routes, at, structures, spans, design, own?.length, own?.insulators, crs]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const bundle = design.takeoff?.bundle;
+  const curve = useMemo(() => (line && bundle ? wireLengths(line.spans, structures, spans, design, bundle) : null), [line, structures, spans, design, bundle]);
 
   const onHw = useCallback((id: string, key: string, v: string) => {
     const st = useStore.getState().structures[id];
@@ -306,7 +350,7 @@ export function QuantitiesPanel() {
         )}
         {/* below the table, so a new note does not move the rows being typed in */}
         {notes.length > 0 && <ul className="q-notes" role="status">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}
-        <Results t={t} line={line.first} own={own?.insulators} />
+        <Results t={t} line={line.first} own={own?.insulators} curve={curve} />
         <p className="muted small">Values in grey are worked out; type over one to replace it. Up, down and Enter move between rows. Quantities are for planning: check them before ordering.</p>
       </div>
       {rules && <RulesDialog onClose={() => setRules(false)} />}

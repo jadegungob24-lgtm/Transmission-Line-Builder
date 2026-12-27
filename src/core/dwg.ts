@@ -18,7 +18,7 @@ import {
 import { DEF_BY_ID } from '../catalog/structures';
 import { VOLTAGES, type VoltageId } from '../catalog/voltages';
 import { commonZone, crsTitle, getActiveCrs, projectLL, gridLine } from './crs';
-import { buildRowCorridorsPlan } from './row';
+import { buildRowCorridorsPlan, widthRange } from './row';
 import { roadPath } from './store';
 import { fmtRoadLen, pathLengthM, roadId, ROAD_STYLE } from './roads';
 import { structureTag } from './store';
@@ -272,7 +272,9 @@ export function buildDwgBytes(
     for (const p of c.ring) track(p.x, p.y, 0);
 
     // Label along the middle segment of the left ROW boundary edge
-    const midIdx = Math.floor((c.left.length - 1) / 2);
+    // with widths of its own the edge has steps: the longest side then
+    const side = (i: number) => Math.hypot(c.left[i + 1].x - c.left[i].x, c.left[i + 1].y - c.left[i].y);
+    const midIdx = c.own ? c.left.slice(1).reduce((best, _, i) => (side(i) > side(best) ? i : best), 0) : Math.floor((c.left.length - 1) / 2);
     const p1 = c.left[midIdx];
     const p2 = c.left[midIdx + 1];
     if (p1 && p2) {
@@ -280,8 +282,9 @@ export function buildDwgBytes(
       if (angle > Math.PI / 2) angle -= Math.PI;
       if (angle < -Math.PI / 2) angle += Math.PI;
       const areaHa = c.areaM2 / 10000;
-      const rowText = new TextEntity(
-        `ROW ±${c.halfWidthM.toFixed(1)}m FROM CL (${(c.halfWidthM * 2).toFixed(1)}m TOTAL · ${VOLTAGES[c.voltage].label} · ${areaHa.toFixed(2)} ha)`,
+      const rowText = new TextEntity(c.own
+        ? `ROW LEFT ${widthRange(c.own.left)}m, RIGHT ${widthRange(c.own.right)}m FROM CL, SEEN FROM ${c.own.from} TO ${c.own.to} (${VOLTAGES[c.voltage].label} · ${areaHa.toFixed(2)} ha)`
+        : `ROW ±${c.halfWidthM.toFixed(1)}m FROM CL (${(c.halfWidthM * 2).toFixed(1)}m TOTAL · ${VOLTAGES[c.voltage].label} · ${areaHa.toFixed(2)} ha)`,
       );
       rowText.insertPoint = new XYZ((p1.x + p2.x) / 2, (p1.y + p2.y) / 2 + 6, 0);
       rowText.height = 5.5;

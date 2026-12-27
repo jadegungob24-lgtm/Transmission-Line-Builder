@@ -6,6 +6,7 @@ import { bearingDeg, distanceM, enuOffset, inPhilippines, LL, offsetLL } from '.
 import { loadTerrain, sampleTerrain } from '../core/terrain';
 import { checkLink, structureTag, useHud, selectedKeys, useStore } from '../core/store';
 import type { Span, Structure } from '../core/types';
+import { areasAt } from '../network/areas';
 import { neighbours } from '../network/connectivity';
 import { pointRowProblem } from '../network/rowOverlap';
 import { crossingAt } from './crossingMarkers';
@@ -124,7 +125,17 @@ export class Controller {
       if (Math.abs(o.lat - st.lat) > 0.01) continue;
       if (distanceM(o, st) < lim) return `Too close to ${DEF_BY_ID[o.defId].short}`;
     }
-    return null;
+    const no = areasAt(st, useStore.getState().design.areas)[0];
+    return no?.kind === 'no' ? `No structures in "${no.name}"${no.reason ? `: ${no.reason}` : ''}` : null;
+  }
+
+  /** What to add to the hint where a structure costs more: it may still stand there. */
+  private costNote(at: LL[]): string {
+    const { areas } = useStore.getState().design;
+    const on = areas?.length ? at.map((p) => areasAt(p, areas).filter((a) => a.kind === 'cost')).filter((l) => l.length) : [];
+    if (!on.length) return '';
+    const names = [...new Set(on.flat())].map((a) => `"${a.name}"${a.reason ? ` (${a.reason})` : ''}`).join(', ');
+    return at.length === 1 ? ` · extra cost in ${names}` : ` · ${on.length} at extra cost in ${names}`;
   }
 
   /**
@@ -449,7 +460,7 @@ export class Controller {
           s.patchStructure(st.id, { lng: p.lng, lat: p.lat, elev: this.elev(p) }, true);
           const prob = this.moveProblem(useStore.getState().structures[st.id]);
           this.layer.setHighlight({ kind: 'structure', id: st.id, mode: prob ? 'delete' : 'hover' });
-          this.msg(prob ?? 'Click to drop · T rotate · right-click to cancel', !prob);
+          this.msg(prob ?? `Click to drop · T rotate · right-click to cancel${this.costNote([p])}`, !prob);
         } else {
           this.layer.setHighlight(hitSt ? { kind: 'structure', id: hitSt.id, mode: 'hover' } : null);
           this.msg(hitSt ? 'Click to pick up' : 'Move: click a structure to pick it up');
@@ -482,14 +493,14 @@ export class Controller {
             const g = this.ghostStruct(DEF_BY_ID[ROUTE_END[def.id]], p, this.lastGhostRot);
             const prob = this.siteProblem(g) ?? this.rowProblem(g, []);
             this.layer.setGhost({ structures: [g], valid: [!prob], spans: [] });
-            this.msg(prob ?? `Route (${def.short}): click the starting point`, !prob);
+            this.msg(prob ?? `Route (${def.short}): click the starting point${this.costNote([p])}`, !prob);
           }
           return;
         }
         this.layer.setHighlight({ kind: 'structure', id: from.id, mode: 'select' });
         const plan = this.planRoute(from, hitSt ?? p, hitSt && hitSt.id !== from.id ? hitSt : null);
         this.layer.setGhost({ structures: plan.structs, valid: plan.valid, spans: plan.spans });
-        this.msg(plan.problem ?? `${(plan.len! / 1000).toFixed(2)} km · ${plan.structs.length} new structures · click to build`, !plan.problem);
+        this.msg(plan.problem ?? `${(plan.len! / 1000).toFixed(2)} km · ${plan.structs.length} new structures · click to build${this.costNote(plan.structs)}`, !plan.problem);
         return;
       }
       case 'build': {
@@ -527,11 +538,11 @@ export class Controller {
           if (!prob && row) prob = row;
           if (!prob) {
             const V = VOLTAGES[gs.span.voltage];
-            this.msg(`${def.short} · ${V.label} · span ${gs.chk.dist.toFixed(0)} m · click to place, right-click to end line`, true);
+            this.msg(`${def.short} · ${V.label} · span ${gs.chk.dist.toFixed(0)} m · click to place, right-click to end line${this.costNote([p])}`, true);
           }
         } else if (!prob) {
           prob = this.rowProblem(g, []);
-          if (!prob) this.msg(`${def.short} · T to rotate · click to place`, true);
+          if (!prob) this.msg(`${def.short} · T to rotate · click to place${this.costNote([p])}`, true);
         }
         if (prob) this.msg(prob, false);
         this.layer.setGhost({ structures: [g], valid: [!prob], spans });

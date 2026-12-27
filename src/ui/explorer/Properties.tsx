@@ -8,6 +8,7 @@ import { currentTree, findItem, objectsOf, TreeNode } from '../../core/explorerT
 import type { LL } from '../../core/geo';
 import { crossingName, LAND_USE_LABEL } from '../../core/lineDesign';
 import { fmtRoadLen, pathLengthM } from '../../core/roads';
+import { ownText } from '../../core/row';
 import { selectedKeys, structureTag, useStore } from '../../core/store';
 import { nearestOnSpan } from '../../network/crossings';
 import { NOTE_LABEL } from '../../network/lineNotes';
@@ -147,6 +148,7 @@ function Facts({ n }: { n: TreeNode }) {
     const types = new Map<string, number>();
     for (const st of new Set(sts)) { const t = st.typeCode ?? DEF_BY_ID[st.defId].short; types.set(t, (types.get(t) ?? 0) + 1); }
     const v = VOLTAGES[s.spans[n.spans![0]]?.voltage];
+    const own = ownText(n.route!, n.spans!, s.spans);
     return (
       <>
         {v && <Row k="Voltage class" v={<span className="v-badge" style={{ background: v.color, color: v.textColor }}>{v.label}</span>} />}
@@ -160,7 +162,8 @@ function Facts({ n }: { n: TreeNode }) {
         <Row calc k="Shortest / longest span" v={`${Math.min(...lens).toFixed(1)} / ${Math.max(...lens).toFixed(1)} m`} />
         <Row calc k="Average span" v={`${(length / lens.length).toFixed(1)} m`} />
         {v && <Row k="Conductor" v={conductorName(s.design, v.id)} title="The one chosen in the wire library, or else the usual one of its voltage class" />}
-        {v && <Row k="ROW corridor" v={`±${v.rowHalfWidthM} m from CL (${v.rowHalfWidthM * 2} m total)`} title="Right-of-way width of its voltage class" />}
+        {own && <Row k="Corridor" v={own} title={`From the centerline, seen going from ${structureTag(sts[0])} to ${structureTag(sts[sts.length - 1])}. Widths entered for this project`} />}
+        {v && !own && <Row k="ROW corridor" v={`±${v.rowHalfWidthM} m from CL (${v.rowHalfWidthM * 2} m total)`} title="Right-of-way width of its voltage class" />}
         {v && <Row k="Colour" v={<><i className="cl-dot" style={{ background: v.color }} />set by the voltage class</>} />}
         {profile(n.spans![0], 'Plan and profile')}
       </>

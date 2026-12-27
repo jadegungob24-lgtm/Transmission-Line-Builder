@@ -1,13 +1,17 @@
 import { DEF_BY_ID } from '../catalog/structures';
 import { VOLTAGES, type VoltageId } from '../catalog/voltages';
+import { corridorOn, piecesAlong, shapeOf, toLL, widthsAlong, type CorridorMap, type Piece } from '../network/corridor';
+import { projectLL, projectSt } from './crs';
 import { distanceM, enuOffset, offsetLL, type LL } from './geo';
-import { structureTag } from './store';
+import { structureTag, useStore } from './store';
 import type { Span, Structure } from './types';
 
 // Right-of-Way (ROW) corridor geometry along transmission line alignments.
 // Offsets each contiguous same-voltage chain of spans to left & right by
 // VOLTAGES[voltage].rowHalfWidthM (NGCP Circular No. 2010-17, metres from
 // centerline), with clean miter joins at every intermediate angle tower.
+// Where the project has corridor widths of its own (design.corridor), a chain with such a
+// stretch is drawn with them instead (network/corridor.ts); the others stay as they are.
 
 export interface AlignmentChain {
   voltage: VoltageId;
@@ -16,9 +20,16 @@ export interface AlignmentChain {
   label: string;
 }
 
+/** Smallest and largest width to each side (m), as seen going along the chain. */
+export interface OwnWidths { left: [number, number]; right: [number, number]; /** Names of the first and last structure. */ from: string; to: string }
+/** "10.0 to 20.0", or "15.0" where it is the same all along. */
+export const widthRange = ([a, b]: [number, number]) => (b - a < 0.05 ? a.toFixed(1) : `${a.toFixed(1)} to ${b.toFixed(1)}`);
+
 export interface RowCorridorGeo {
   voltage: VoltageId;
   halfWidthM: number;
+  /** Set where the project has widths of its own; `halfWidthM` is not what is drawn then. */
+  own?: OwnWidths;
   /** NGCP voltage color code (hex) for centerline & ROW corridor styling. */
   color: string;
   label: string;
@@ -39,6 +50,8 @@ export interface Point2D {
 export interface RowCorridorPlan {
   voltage: VoltageId;
   halfWidthM: number;
+  /** Set where the project has widths of its own; `halfWidthM` is not what is drawn then. */
+  own?: OwnWidths;
   label: string;
   lengthM: number;
   areaM2: number;
@@ -183,12 +196,39 @@ export function traceAlignmentChains(
   return chains;
 }
 
+/** The chain cut into pieces of one width each, or null when it has no widths of its own. */
+function ownPieces(ch: AlignmentChain, xy: (id: string) => Point2D | undefined, spanOf: ReturnType<typeof spanFinder> | null, own: CorridorMap['spans']): Piece[] | null {
+  const out = spanOf && piecesAlong(ch.structureIds, ch.voltage, xy, (a, b) => spanOf(ch.voltage, a, b), own);
+  return out?.length ? out : null;
+}
+function spanFinder(spans: Record<string, Span>) {
+  const on = new Map(Object.values(spans).flatMap((s) => [[`${s.voltage}|${s.a}|${s.b}`, s], [`${s.voltage}|${s.b}|${s.a}`, s]]));
+  return (v: VoltageId, a: string, b: string) => on.get(`${v}|${a}|${b}`);
+}
+/** The widths of the open project, placed on all of its spans, so hiding some does not move or lose a stretch. */
+export function projectWidths(): CorridorMap['spans'] {
+  const { structures, spans, design } = useStore.getState();
+  return corridorOn(structures, spans, design.corridor).spans;
+}
+const rangeOf = (v: number[]): [number, number] => [v.reduce((a, b) => Math.min(a, b)), v.reduce((a, b) => Math.max(a, b))];
+const ownWidths = (p: Piece[], ch: AlignmentChain, structures: Record<string, Structure>): OwnWidths => ({
+  left: rangeOf(p.map((q) => q.left)), right: rangeOf(p.map((q) => q.right)), from: structureTag(structures[ch.structureIds[0]]), to: structureTag(structures[ch.structureIds[ch.structureIds.length - 1]]),
+});
+/** The project's own widths along some spans in words, seen going along `route`; null where the usual width applies all along. */
+export function ownText(route: string[], ids: string[], spans: Record<string, Span>, own: CorridorMap['spans'] = projectWidths()): string | null {
+  const w = widthsAlong(route, ids, spans, own);
+  return w && `Left ${widthRange(w.left)} m, right ${widthRange(w.right)} m`;
+}
+const ownLabel = (label: string) => label.replace(/±[\d.]+ m ROW\)$/, 'own widths)');
+
 /** Build WGS 84 ROW corridors for MapLibre map rendering and Google Earth KMZ export. */
 export function buildRowCorridorsGeo(
   structures: Record<string, Structure>,
   spans: Record<string, Span>,
+  own: CorridorMap['spans'] = projectWidths(),
 ): RowCorridorGeo[] {
   const chains = traceAlignmentChains(structures, spans);
+  const spanOf = own.size ? spanFinder(spans) : null;
   const out: RowCorridorGeo[] = [];
 
   for (const ch of chains) {
@@ -215,6 +255,17 @@ export function buildRowCorridorsGeo(
     }
 
     const centerline: LL[] = sts.map((s) => ({ lng: s.lng, lat: s.lat }));
+    const crs = projectSt(sts[0]).crs.id;
+    const pieces = ownPieces(ch, (id) => { const c = projectLL(structures[id].lng, structures[id].lat, crs); return { x: c.easting, y: c.northing }; }, spanOf, own);
+    if (pieces) {
+      const shape = shapeOf(pieces);
+      const [l, r] = [shape.left.map(toLL({ crs })), shape.right.map(toLL({ crs }))];
+      out.push({
+        voltage: ch.voltage, halfWidthM: ch.halfWidthM, own: ownWidths(pieces, ch, structures), color: VOLTAGES[ch.voltage].centerlineColor, label: ownLabel(ch.label),
+        lengthM, areaM2: shape.area, centerline, left: l, right: r, polygon: [...l, ...r.slice().reverse(), l[0]],
+      });
+      continue;
+    }
     const polygon: LL[] = [...left, ...right.slice().reverse(), left[0]];
     out.push({
       voltage: ch.voltage,
@@ -248,8 +299,10 @@ export function buildRowCorridorsPlan(
   structures: Record<string, Structure>,
   spans: Record<string, Span>,
   coords: Map<string, { x: number; y: number }>,
+  own: CorridorMap['spans'] = projectWidths(),
 ): RowCorridorPlan[] {
   const chains = traceAlignmentChains(structures, spans);
+  const spanOf = own.size ? spanFinder(spans) : null;
   const out: RowCorridorPlan[] = [];
 
   for (const ch of chains) {
@@ -276,6 +329,12 @@ export function buildRowCorridorsPlan(
     }
 
     const centerline: Point2D[] = pts.map((p) => ({ x: p.x, y: p.y }));
+    const pieces = ownPieces(ch, (id) => coords.get(id), spanOf, own);
+    if (pieces) {
+      const { left: l, right: r, ring, area } = shapeOf(pieces);
+      out.push({ voltage: ch.voltage, halfWidthM: ch.halfWidthM, own: ownWidths(pieces, ch, structures), label: ownLabel(ch.label), lengthM, areaM2: area, centerline, left: l, right: r, ring });
+      continue;
+    }
     const ring: Point2D[] = [...left, ...right.slice().reverse()];
     out.push({
       voltage: ch.voltage,

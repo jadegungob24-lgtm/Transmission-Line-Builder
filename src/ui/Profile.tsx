@@ -7,7 +7,7 @@ import { selectedKeys, useStore } from '../core/store';
 import { retryClearance, useClearanceRefresh } from '../core/elevations';
 import { loadTerrain, pointsBetween, sampleTerrain } from '../core/terrain';
 import type { Selection } from '../core/types';
-import { setProbe } from '../map/profileProbe';
+import { setProbe, setProbeLine, useMapStation } from '../map/profileProbe';
 import { runtime } from '../map/runtime';
 import { alongSpan, findCrossings } from '../network/crossings';
 import { spansAt } from '../network/connectivity';
@@ -26,6 +26,7 @@ import { LineSettings } from './LineSettings';
 import { NoteDialog } from './NoteDialog';
 import { conditionTitle, hotValues, markStation, pointAt } from './profile/at';
 import { lineToOpen, selectionKey, stillCleared } from './profile/autoOpen';
+import { ConditionChoice, ConditionLines, conditionState } from './profile/conditions';
 import './profile/coverage.css';
 import { blocksHeight, Frame, Grid, heightRange, layoutBlocks, OnStation, PlacedCrossing, ProfileLayers, SCREEN, StraightStrip, StructureBlocks, sxOf, syOf, textW } from './profile/draw';
 import { labelHead, useProfileLabels } from './profile/labels';
@@ -33,6 +34,7 @@ import { MapStrip } from './profile/MapStrip';
 import { MarkLine } from './profile/mark';
 import { DEEP, kindsOf, NoteSwatch, undergroundText } from './profile/notes';
 import './profile/profile.css';
+import { SpotBar, SpotButton, SpotDraw, SpotFacts, useSpot } from './profile/Spot';
 import { CONDITIONS, Flag, setProfileView, useProfileView, ZOOMS } from './profile/view';
 import { bandRows, ZoneBand, zoneRuns } from './profile/zones';
 import { SheetsView } from './sheets/Sheets';
@@ -182,6 +184,12 @@ export function ProfilePanel() {
   const at: Condition = view.at === 'cold' && !cold ? 'hot' : view.at;
   const profile: Profile | null = useMemo(() => (at === 'hot' ? hot : compute(at)), [hot, at]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** The line at each condition, for drawing several at once; only while that is asked for. */
+  const several = view.also.length > 0;
+  const each = useMemo(() => (several && hot ? { hot, everyday: at === 'everyday' ? profile : compute('everyday'), cold: at === 'cold' ? profile : compute('cold') } : null), [several, hot, profile, at]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const spotting = useSpot({ hot, route, shown: shown && view.mode === 'profile', svg: svgRef, tick: terrainTick });
+
   const labels = useProfileLabels(profile, structures);
   const noted: NotedProfile | null = useMemo(() => hot && withNotes(hot, structures, allNotes), [hot, structures, allNotes]);
   const notes = view.notes ? noted?.notes : undefined;
@@ -215,6 +223,19 @@ export function ProfilePanel() {
     });
   }, [hover, hoverHot, at]);
   useEffect(() => () => setProbe(null), []);
+
+  // and the pointer over this line on the map shows its station here
+  const followed = shown && view.mode === 'profile' ? route : null;
+  useEffect(() => { setProbeLine(followed?.flatMap((id) => structures[id] ?? []) ?? []); }, [followed, structures]);
+  useEffect(() => () => setProbeLine([]), []);
+  const onMap = useMapStation((s) => s.at);
+  const wasOnMap = useRef(false);
+  useEffect(() => {
+    const s = onMap && hot?.spans.find((q) => q.from === onMap.from && q.to === onMap.to);
+    if (s) setHoverX(s.x0 + s.length * onMap.t);
+    else if (wasOnMap.current) setHoverX(null);
+    wasOnMap.current = !!s;
+  }, [onMap, hot]);
 
   useEffect(() => {
     setZoneFrom(null);
@@ -364,16 +385,22 @@ export function ProfilePanel() {
   const tight = new Set([...low.hot, ...low.cold].map((c) => c.key)).size;
   const tightWhen = cold ? ` ${[low.hot.length && (hotSet === 'none' ? 'everyday' : 'hot'), low.cold.length && 'cold'].filter(Boolean).join(' and ')}` : '';
 
+  /** Station under the cursor, also past the ends of the line. */
+  const stationAt = (e: React.MouseEvent) => {
+    const m = svgRef.current?.getScreenCTM();
+    return m ? x0 + (((e.clientX - m.e) / m.a - f.left) / (f.right - f.left)) * (x1 - x0) : 0;
+  };
   /** Station and height under the cursor. */
   const placeAt = (e: React.MouseEvent) => {
     const m = svgRef.current?.getScreenCTM();
     if (!m) return null;
-    const x = x0 + (((e.clientX - m.e) / m.a - f.left) / (f.right - f.left)) * (x1 - x0);
+    const x = stationAt(e);
     const y = (e.clientY - m.f) / m.d;
     return x < 0 || x > profile.length ? null : { x, z: f.z0 + ((f.bottom - y) / (f.bottom - f.top)) * (f.z1 - f.z0) };
   };
   /** Bring the clicked place on the line into view (structures have their own click). */
   const click = (e: React.MouseEvent) => {
+    if (spotting.click(e, stationAt(e))) return;
     const spot = placeAt(e);
     if (!spot) return;
     if (adding === 'crossing') {
@@ -404,7 +431,7 @@ export function ProfilePanel() {
   };
   /** Bring what was double-clicked into view on the map. */
   const visit = (e: React.MouseEvent) => {
-    if (adding) return;
+    if (adding || (spotting.on && spotting.mode === 'add')) return;
     const st = (e.target as Element).closest<SVGElement>('[data-st]')?.dataset.st;
     const spot = placeAt(e);
     const p = st ? structures[st] : spot && pointOnLine(profile, structures, spot.x);
@@ -460,6 +487,10 @@ export function ProfilePanel() {
   };
   const hx = hover ? sx(hover.pt.x) : 0;
   const hoverOn = hover && hover.pt.x >= x0 && hover.pt.x <= x1;
+  /** The pointer is on the map, at a part of the line that is not in view here. */
+  const away = hover && !hoverOn && onMap ? (hover.pt.x < x0 ? `← Ch ${chainage(hover.pt.x)}` : `Ch ${chainage(hover.pt.x)} →`) : null;
+  /** Structures and marks are not pressed by themselves while something is added or placed. */
+  const taken = !!adding || spotting.on;
 
   return (
     <div className="profile" ref={box}>
@@ -498,10 +529,11 @@ export function ProfilePanel() {
               </select>
               <button className="btn" onClick={() => step(1)} disabled={view.zoom === ZOOMS[ZOOMS.length - 1]} aria-label="Larger scale" title="Zoom in along the line">+</button>
             </span>
-            <ViewMenu tall={tall} refresh={() => void readGround()} download={download} />
+            <ViewMenu tall={tall} refresh={() => void readGround()} download={download} note={(c) => conditionState(hot, spans, design, c)} />
+            <SpotButton s={{ ...spotting, toggle: (v) => { setAdding(null); spotting.toggle(v); } }} />
             <AddMenu
               adding={adding} cancel={() => setAdding(null)}
-              add={(what) => { if (what !== 'crossing') setProfileView(what === 'zone' ? { zones: true } : { notes: true }); setAdding(what); }}
+              add={(what) => { spotting.toggle(false); if (what !== 'crossing') setProfileView(what === 'zone' ? { zones: true } : { notes: true }); setAdding(what); }}
             />
           </>
         )}
@@ -537,25 +569,29 @@ export function ProfilePanel() {
               <button className="btn" onClick={() => { setAdding(null); setNoteAt({}); }}>Type the station</button>
             </p>
           )}
+          {spotting.on && <SpotBar s={spotting} />}
           <div className="pp-scroll" style={wide || size.h < 150 ? undefined : { overflow: 'hidden' }} ref={scroller} onScroll={(e) => setScroll(e.currentTarget.scrollLeft)} onWheel={(e) => { if (wide && !e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY; }}>
             <div style={{ width: wide ? total : '100%', height: '100%' }}>
-              <svg ref={svgRef} className={`pp-svg${adding ? ' adding' : ''}`} viewBox={`0 0 ${W} ${H}`} width={W} height={H} onPointerMove={(e) => setHoverX(placeAt(e)?.x ?? null)} onPointerLeave={() => setHoverX(null)} onClick={click} onDoubleClick={visit} onContextMenu={menu}>
+              <svg ref={svgRef} className={`pp-svg${adding ? ' adding' : ''}${spotting.on ? ' spotting' : ''}`} tabIndex={spotting.on ? 0 : undefined} aria-label={spotting.on ? 'Profile. The left and right arrow keys move the selected structure.' : undefined} viewBox={`0 0 ${W} ${H}`} width={W} height={H} onPointerDown={(e) => spotting.down(e, stationAt(e))} onPointerMove={(e) => { spotting.move(e, stationAt(e)); setHoverX(placeAt(e)?.x ?? null); }} onPointerUp={(e) => spotting.up(e, stationAt(e))} onPointerCancel={spotting.abort} onPointerLeave={() => { spotting.leave(); setHoverX(null); }} onClick={click} onDoubleClick={visit} onContextMenu={menu}>
                 {blocks && <StructureBlocks f={f} y={2} layout={blocks} />}
                 <Grid f={f} km />
                 <ProfileLayers f={f} p={profile} o={{
                   wires: view.wires, clearance: view.clearance, crossings: marks, lengths: mapStrip, judge: hot, at: at === 'hot' ? undefined : at, foot,
-                  notes, objectGap: design.objectGap, onNote: adding ? undefined : editNote,
+                  notes, objectGap: design.objectGap, onNote: taken ? undefined : editNote,
                   selected: pickedIds, labels, coverage,
-                  onStation: adding ? undefined : pick,
-                  onCrossing: adding ? undefined : (c) => { if (c.manual) setCrossing({ id: c.manual, x: c.x, z: c.z, ground: pointAt(profile, c.x).pt.ground }); },
+                  onStation: taken ? undefined : pick,
+                  onCrossing: taken ? undefined : (c) => { if (c.manual) setCrossing({ id: c.manual, x: c.x, z: c.z, ground: pointAt(profile, c.x).pt.ground }); },
                 }} />
-                <ZoneBand f={f} runs={runs} onZone={adding ? undefined : (z) => setZone({ id: z.id, x0: z.x0, x1: z.x1 })} />
+                <ZoneBand f={f} runs={runs} onZone={taken ? undefined : (z) => setZone({ id: z.id, x0: z.x0, x1: z.x1 })} />
+                {each && <ConditionLines f={f} by={each} show={view.also} drawn={at} spans={spans} design={design} />}
                 {adding === 'zone' && zoneFrom != null && <line className="pp-hover" x1={sx(zoneFrom)} x2={sx(zoneFrom)} y1={f.top} y2={f.bottom} stroke="var(--accent)" strokeWidth={2} pointerEvents="none" />}
                 {mapStrip
                   ? <MapStrip f={f} box={{ x: PAD, y: stripY, w: W - 2 * PAD, h: stripH - 2 }} p={profile} structures={structures} spans={spans} crossings={marks} notes={notes} px={1.5} onStation={pick} onNote={adding ? undefined : editNote} labels={labels} selected={pickedIds} />
                   : <StraightStrip f={f} y={stripY + 26} p={profile} onStation={pick} labels={labels} selected={pickedIds} />}
                 {mark && markX != null && markX >= x0 && markX <= x1 && <MarkLine f={f} x={markX} mark={mark} />}
-                {hoverOn && (
+                <SpotDraw f={f} s={spotting} p={profile} />
+                {away && <text className="pp-hover pp-away" fontSize={U} x={hover!.pt.x < x0 ? f.left + 6 : f.right - 6} y={(f.top + f.bottom) / 2} textAnchor={hover!.pt.x < x0 ? 'start' : 'end'}>{away}</text>}
+                {hoverOn && !spotting.live && (
                   <g className="pp-hover" pointerEvents="none">
                     <line className="pp-cursor" x1={hx} x2={hx} y1={f.top} y2={f.bottom} />
                     <circle cx={hx} cy={sy(hover.pt.cond)} r={3} className="pp-hover-cond" />
@@ -578,6 +614,7 @@ export function ProfilePanel() {
               </svg>
             </div>
           </div>
+          <SpotFacts s={spotting} top={scroller.current?.offsetTop ?? 0} right={!!spotting.live && sx(spotting.live.x) < W / 2} />
           {tall && <div className="pp-legend muted">
             <span><i className="lg-ground" /> Ground, surveyed</span>
             <span><i className="lg-ground model" /> Ground, terrain model</span>
@@ -660,9 +697,9 @@ function AddMenu({ adding, add, cancel }: { adding: Adding | null; add: (what: A
 }
 
 /** What the drawing shows, and what to do with it. */
-function ViewMenu({ tall, refresh, download }: { tall: boolean; refresh: () => void; download: () => void }) {
+function ViewMenu({ tall, refresh, download, note }: { tall: boolean; refresh: () => void; download: () => void; note: (at: Condition) => { n: number; note: string } }) {
   const view = useProfileView();
-  const { ref, at, open, close } = useDrop(325);
+  const { ref, at, open, close } = useDrop(480);
   return (
     <span ref={ref}>
       <button className="btn" aria-expanded={!!at} onClick={open}><Icon name="eye" /> View <Icon name="chevron" turn="down" /></button>
@@ -674,6 +711,7 @@ function ViewMenu({ tall, refresh, download }: { tall: boolean; refresh: () => v
               {s.label}
             </label>
           ))}
+          <ConditionChoice value={view.also} onChange={(also) => setProfileView({ also })} note={note} />
           {!tall && <p className="muted small">Structure data and the map strip need a taller panel. Open the Plan and profile view tab to see them.</p>}
           <div className="pp-show-do">
             <button className="btn" onClick={() => { close(); refresh(); }} title="Read the terrain along the line again"><Icon name="terrain" /> Refresh terrain</button>

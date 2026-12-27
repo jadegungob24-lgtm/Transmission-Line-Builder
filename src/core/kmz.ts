@@ -1,7 +1,7 @@
 import { DEF_BY_ID } from '../catalog/structures';
 import { VOLTAGES } from '../catalog/voltages';
 import { distanceM, offsetLL } from './geo';
-import { buildRowCorridorsGeo } from './row';
+import { buildRowCorridorsGeo, widthRange } from './row';
 import { fmtRoadLen, pathLengthM, roadConnections, roadId, ROAD_CLASSES, ROAD_STYLE } from './roads';
 import { roadPath, structureTag } from './store';
 import type { Road, RoadClass, Span, Structure } from './types';
@@ -76,7 +76,7 @@ export function buildKml(project: string, structures: Record<string, Structure>,
   const centerlines = rawCorridors.map((c) => {
     const clCoords = c.centerline.map((p) => `${p.lng.toFixed(8)},${p.lat.toFixed(8)},0`).join(' ');
     return (
-      `<Placemark><name>${esc(`${VOLTAGES[c.voltage].label} Centerline · ${c.label.split(' (')[0]}`)}</name>` +
+      `<Placemark><name>${esc(`${VOLTAGES[c.voltage].label} Centerline · ${c.label.replace(/ \([^()]*\)$/, '')}`)}</name>` +
       `<styleUrl>#cl-${c.voltage}</styleUrl>` +
       `<description>${esc(`${VOLTAGES[c.voltage].label} Alignment Centerline · ${(c.lengthM / 1000).toFixed(3)} km · NGCP color ${c.color}`)}</description>` +
       `<LineString><tessellate>1</tessellate><altitudeMode>clampToGround</altitudeMode>` +
@@ -87,11 +87,12 @@ export function buildKml(project: string, structures: Record<string, Structure>,
   const corridors = rawCorridors.map((c) => {
     const rows: [string, string][] = [
       ['Voltage', VOLTAGES[c.voltage].label],
-      ['ROW from centerline', `±${c.halfWidthM.toFixed(1)} m`],
-      ['Total ROW width', `${(c.halfWidthM * 2).toFixed(1)} m`],
+      ...(c.own
+        ? [['Left of centerline', `${widthRange(c.own.left)} m`], ['Right of centerline', `${widthRange(c.own.right)} m`], ['Left and right', `Seen from ${c.own.from} to ${c.own.to}`]] as [string, string][]
+        : [['ROW from centerline', `±${c.halfWidthM.toFixed(1)} m`], ['Total ROW width', `${(c.halfWidthM * 2).toFixed(1)} m`]] as [string, string][]),
       ['Alignment length', `${(c.lengthM / 1000).toFixed(3)} km`],
       ['Corridor area', `${(c.areaM2 / 10000).toFixed(2)} ha (${Math.round(c.areaM2).toLocaleString('en-US')} m²)`],
-      ['Standard', VOLTAGES[c.voltage].kv >= 69 ? 'NGCP Circular No. 2010-17' : 'TransCo draft ROW guideline (2012), p. 9'],
+      ['Standard', c.own ? 'Widths entered for this project' : VOLTAGES[c.voltage].kv >= 69 ? 'NGCP Circular No. 2010-17' : 'TransCo draft ROW guideline (2012), p. 9'],
     ];
     const table = `<table>${rows.map(([k, v]) => `<tr><td><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join('')}</table>`;
     const ringCoords = c.polygon.map((p) => `${p.lng.toFixed(8)},${p.lat.toFixed(8)},0`).join(' ');

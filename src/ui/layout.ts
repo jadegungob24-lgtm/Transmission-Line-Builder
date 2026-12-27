@@ -14,7 +14,7 @@ export type Theme = 'system' | 'light' | 'dark';
 export type RibbonTab = 'project' | 'build' | 'stringing' | 'roads' | 'measure' | 'view' | 'export';
 export type { DockTab, PanelId, Side };
 export type MapViewId = 'plan' | '3d';
-export type ProjectDialog = 'criteria' | 'record' | 'wires' | 'templates' | 'backup';
+export type ProjectDialog = 'criteria' | 'record' | 'wires' | 'templates' | 'backup' | 'reports' | 'steps' | 'corridor' | 'areas' | 'drawingImport' | 'revisions';
 
 /** The panels and their sizes: what a workspace preset keeps. */
 export interface Arrangement extends Tree {
@@ -265,5 +265,7 @@ useStore.subscribe((s, p) => {
   // on a small screen the properties slide in when something is picked on the map, and away after;
   // picked in the Project Explorer, that list stays open
   const on = s.selected ?? s.roadSel ?? s.pick;
-  if (isNarrow() && on !== (p.selected ?? p.roadSel ?? p.pick) && s.tool !== 'road' && !useLayout.getState().left) setLayout({ right: on != null });
+  if (isNarrow() && on !== (p.selected ?? p.roadSel ?? p.pick) && s.tool !== 'road' && !useLayout.getState().left
+    // while structures are placed on the profile it would cover the drawing
+    && !(on && document.querySelector('.pp-svg.spotting'))) setLayout({ right: on != null });
 });

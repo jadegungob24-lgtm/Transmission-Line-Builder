@@ -69,7 +69,7 @@ export function ProjectMenu() {
   };
   const remove = (id: string, name: string) => {
     const everywhere = user && (linked[id] || online.some((o) => o.id === id));
-    if (!confirm(`Delete the project "${name}" and everything in it${everywhere ? ', here and in your account' : ''}? This cannot be undone.`)) return;
+    if (!confirm(`Delete the project "${name}" and everything in it, with its revisions${everywhere ? ', here and in your account' : ''}? This cannot be undone.`)) return;
     const wasCurrent = id === useStore.getState().projectId;
     deleteProject(id);
     if (wasCurrent) goHome();

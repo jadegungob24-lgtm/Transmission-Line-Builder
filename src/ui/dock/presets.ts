@@ -5,7 +5,7 @@ import { openMapView } from '../../map/views';
 import { Arrangement, arrange, defaultArrangement, MapViewId, useLayout } from '../layout';
 import { PanelId, Side, tidy } from './model';
 
-// Workspaces: arrangements of the panels to switch between. Five come with the app; the user's own
+// Workspaces: arrangements of the panels to switch between. Six come with the app; the user's own
 // are kept in this browser, apart from the projects.
 
 export interface Preset { id: string; name: string; layout: () => Arrangement; view?: MapViewId }
@@ -28,6 +28,11 @@ export const BUILT_IN: Preset[] = [
   {
     id: 'route', name: 'Route planning', view: 'plan',
     layout: () => make({ left: [['explorer'], true], right: [['properties', 'checks'], true], bottom: [['profile', 'schedule', 'quantities'], true] }, { rightW: 260, dockH: part(0.26) }),
+  },
+  {
+    // the plan above and the profile below; the 3D view is the tab beside the plan. On a small window the sides wait folded
+    id: 'design', name: 'Design', view: 'plan',
+    layout: () => make({ left: [['explorer'], window.innerWidth >= 1400], right: [['properties', 'checks'], window.innerWidth >= 1200], bottom: [['profile', 'schedule', 'quantities'], true] }, { rightW: 260, dockH: part(0.45) }),
   },
   {
     id: 'profile', name: 'Plan and profile', view: 'plan',

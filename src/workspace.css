@@ -439,6 +439,7 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
   .titlebar .search-icon { left: 8px; }
   .proj-btn { max-width: 78px; padding: 0 6px; gap: 4px; }
   .road-legend-map { bottom: 62px; }
+  .titlebar .search { min-width: 28px; }
   .proj-menu { position: fixed; top: 42px; left: 6px; max-width: calc(100vw - 12px); }
   .statusbar { gap: 10px; padding: 0 8px; }
   .dock-bar > .muted { display: none; }
@@ -596,3 +597,9 @@ button, .rcheck, .toggle, .proj-item, .xt-tools > * { transition: background-col
 .prop-key i + i, .prop-key .k-calc { margin-left: 8px; }
 .prop-key .k-type { background: var(--field); }
 .prop-key .k-calc { background: var(--wash); }
+
+/* the smallest phones: room for every button of the title bar */
+@media (max-width: 400px) {
+  .titlebar .tb-btn { width: 26px; }
+  .titlebar .proj-btn { max-width: 70px; }
+}

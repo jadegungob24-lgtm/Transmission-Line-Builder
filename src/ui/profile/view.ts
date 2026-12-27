@@ -19,6 +19,8 @@ interface ProfileView {
   map: boolean;
   /** Temperature the wires are drawn at. */
   at: Condition;
+  /** Conditions whose lowest conductor is drawn as well, on screen only. */
+  also: Condition[];
 }
 
 const KEY = 'phgrid.profile.v1';
@@ -29,11 +31,12 @@ export type Flag = (typeof FLAGS)[number];
 
 function load(): ProfileView {
   // hot by default: clearances are judged at the most sag
-  const v: ProfileView = { mode: 'profile', zoom: 0, blocks: true, wires: true, clearance: true, crossings: true, zones: true, notes: true, map: true, at: 'hot' };
+  const v: ProfileView = { mode: 'profile', zoom: 0, blocks: true, wires: true, clearance: true, crossings: true, zones: true, notes: true, map: true, at: 'hot', also: [] };
   try {
     const d = JSON.parse(localStorage.getItem(KEY) ?? '{}');
     if (ZOOMS.includes(d.zoom)) v.zoom = d.zoom;
     if (CONDITIONS.includes(d.at)) v.at = d.at;
+    if (Array.isArray(d.also)) v.also = CONDITIONS.filter((c) => d.also.includes(c));
     for (const k of FLAGS) if (typeof d[k] === 'boolean') v[k] = d[k];
   } catch {
     /* storage blocked: use the defaults */

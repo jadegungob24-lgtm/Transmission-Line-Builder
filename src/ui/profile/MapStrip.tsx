@@ -20,7 +20,7 @@ interface View { c: LL; cos: number; sin: number; /** metres per drawing unit */
 const TILES = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile';
 const CREDIT = 'Imagery © Esri, Maxar, Earthstar Geographics';
 
-function viewOf(p: Profile, structures: Record<string, Structure>, x0: number, x1: number, box: Box): View {
+export function viewOf(p: Profile, structures: Record<string, Structure>, x0: number, x1: number, box: Box): View {
   const a = Math.max(0, x0);
   const b = Math.min(p.length, x1);
   const at = [a, ...p.stations.filter((s) => s.x > a && s.x < b).map((s) => s.x), b].map((x) => pointOnLine(p, structures, x));
@@ -49,10 +49,22 @@ function viewOf(p: Profile, structures: Record<string, Structure>, x0: number, x
   return { c, cos, sin, m, box };
 }
 
-const place = (v: View) => (q: LL): [number, number] => {
+export const place = (v: View) => (q: LL): [number, number] => {
   const [e, n] = enuOffset(v.c, q);
   return [v.box.x + v.box.w / 2 + (e * v.cos + n * v.sin) / v.m, v.box.y + v.box.h / 2 - (-e * v.sin + n * v.cos) / v.m];
 };
+
+/** The north arrow goes in the corner farthest from the line; `track` = its structures on the drawing. */
+export function arrowAt(track: [number, number][], { x, y, w, h }: Box, u: number): [number, number] {
+  const gap = (q: [number, number]) => Math.min(...track.slice(1).map((b, i) => {
+    const a = track[i];
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+    const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(a[0] + dx * t - q[0], a[1] + dy * t - q[1]);
+  }));
+  const corners: [number, number][] = [[x + w - u * 3, y + u * 3], [x + u * 3, y + u * 3], [x + u * 3, y + h - u * 3]];
+  return corners.find((q) => gap(q) > u * 7) ?? corners.reduce((a, b) => (gap(b) > gap(a) ? b : a));
+}
 
 const tiles = new Map<string, Promise<HTMLImageElement | null>>();
 function tile(z: number, x: number, y: number) {
@@ -137,7 +149,7 @@ async function picture(v: View, px: number, part?: (url: string) => void): Promi
   }
 }
 
-export function MapStrip({ f, box, p, structures, spans, crossings, notes, px, onReady, onStation, onNote, labels: L, selected }: {
+export function MapStrip({ f, box, p, structures, spans, crossings, notes, px, onReady, onStation, onNote, labels: L, selected, keepIn }: {
   f: Frame; box: Box; p: Profile; structures: Record<string, Structure>; spans: Record<string, Span>; crossings: PlacedCrossing[];
   notes?: LineNotes;
   /** Picture pixels per drawing unit. */
@@ -148,6 +160,8 @@ export function MapStrip({ f, box, p, structures, spans, crossings, notes, px, o
   /** The label settings, and what is selected: on screen only. */
   labels?: ProfileLabels;
   selected?: Set<string>;
+  /** Names stay inside the picture and off its credit. */
+  keepIn?: boolean;
 }) {
   const clip = useId();
   const v = useMemo(() => viewOf(p, structures, f.x0, f.x1, box), [p, structures, f.x0, f.x1, box.x, box.y, box.w, box.h]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -177,7 +191,10 @@ export function MapStrip({ f, box, p, structures, spans, crossings, notes, px, o
   const inside = ([a, b]: [number, number]) => a > x && a < x + w && b > y && b < y + h;
   const north = (Math.atan2(v.sin, v.cos) * 180) / Math.PI;
   const taken: { x: number; y: number; w: number }[] = [];
+  /** Width of the credit in the corner; the DWG has a longer note in its place. */
+  const creditW = keepIn ? textW(CREDIT, u * 0.7) * 1.4 : 0;
   const free = (q: { x: number; y: number; w: number }) => {
+    if (keepIn && (q.x < x + u * 0.2 || q.x + q.w * 1.1 > x + w - u * 0.2 || q.y - u < y || q.y + u * 0.3 > y + h || (q.x + q.w * 1.1 > x + w - creditW && q.y + u * 0.3 > y + h - u * 1.5))) return false;
     if (taken.some((t) => Math.abs(t.y - q.y) < u * 1.05 && q.x < t.x + t.w && t.x < q.x + q.w)) return false;
     taken.push(q);
     return true;
@@ -191,16 +208,7 @@ export function MapStrip({ f, box, p, structures, spans, crossings, notes, px, o
     if (!same) dots.push({ key: c.key, at, kv: c.kv, labels: [c.label] });
     else if (!same.labels.includes(c.label)) same.labels.push(c.label);
   }
-  // the north arrow goes in the corner farthest from the line
-  const track = p.stations.map((s) => to(structures[s.id]));
-  const gap = (q: [number, number]) => Math.min(...track.slice(1).map((b, i) => {
-    const a = track[i];
-    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
-    const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
-    return Math.hypot(a[0] + dx * t - q[0], a[1] + dy * t - q[1]);
-  }));
-  const corners: [number, number][] = [[x + w - u * 3, y + u * 3], [x + u * 3, y + u * 3], [x + u * 3, y + h - u * 3]];
-  const arrow = corners.find((q) => gap(q) > u * 7) ?? corners.reduce((a, b) => (gap(b) > gap(a) ? b : a));
+  const arrow = arrowAt(p.stations.map((s) => to(structures[s.id])), box, u);
   /** A structure by the label settings: its symbol, and as much of its label as there is room for. */
   const stationMark = (s: Profile['stations'][number], at: [number, number]) => {
     const { o } = L!;

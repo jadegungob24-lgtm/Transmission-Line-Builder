@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { countOf } from '../../network/checks';
+import { useStore } from '../../core/store';
+import { countOpen } from '../../network/accepted';
 import { useCheckList } from '../Dock';
 import { Icon } from '../Icons';
 import { showPanel, useLayout } from '../layout';
@@ -45,9 +46,10 @@ export function tabMenu(e: React.MouseEvent, id: PanelId) {
 
 function ChecksCount() {
   const { checks, pending } = useCheckList();
-  const n = useMemo(() => countOf(checks), [checks]);
+  const accepted = useStore((s) => s.design.accepted);
+  const n = useMemo(() => countOpen(checks, accepted), [checks, accepted]);
   const found = n.fail + n.warn;
-  return <span className={`count ${found ? 'warn' : ''}`} title={pending ? 'Checking the changes' : `${n.fail} fail, ${n.warn} warning, ${n.none} not evaluated, ${n.pass} pass`}>{pending ? '…' : found}</span>;
+  return <span className={`count ${found ? 'warn' : ''}`} title={pending ? 'Checking the changes' : `${n.fail} fail, ${n.warn} warning, ${n.none} not evaluated, ${n.pass} pass${n.accepted ? `, ${n.accepted} accepted` : ''}`}>{pending ? '…' : found}</span>;
 }
 
 export function MenuButton({ id }: { id: PanelId }) {

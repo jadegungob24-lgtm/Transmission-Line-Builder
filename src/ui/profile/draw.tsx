@@ -103,7 +103,7 @@ export const CAD = {
 } as const;
 
 /** 20 m × 2 m grid with labels every 100 m and 10 m; coarser when the drawing is small. */
-export function Grid({ f, km }: { f: Frame; km: boolean }) {
+export function Grid({ f, km, keepIn }: { f: Frame; km: boolean; /** No station is written past the right edge. */ keepIn?: boolean }) {
   const sx = sxOf(f);
   const sy = syOf(f);
   const ux = (f.right - f.left) / (f.x1 - f.x0 || 1);
@@ -126,7 +126,7 @@ export function Grid({ f, km }: { f: Frame; km: boolean }) {
       ))}
       {range(f.x0, f.x1, lx).filter((x) => !km || x >= 0).map((x) => (km
         ? <text key={`l${x}`} data-layer={CAD.station} x={sx(x)} y={f.bottom + f.u * 1.1} textAnchor="middle">{chainage(x)}</text>
-        : <text key={`l${x}`} data-layer={CAD.station} transform={`translate(${sx(x) + f.u * 0.95} ${f.top + f.u * 0.4}) rotate(-90)`} textAnchor="end">{x}</text>))}
+        : <text key={`l${x}`} data-layer={CAD.station} transform={`translate(${sx(x) + f.u * (keepIn && sx(x) + f.u * 1.2 > f.right ? -0.25 : 0.95)} ${f.top + f.u * 0.4}) rotate(-90)`} textAnchor="end">{x}</text>))}
     </g>
   );
 }
@@ -162,6 +162,8 @@ export interface DrawOpts {
   labels?: ProfileLabels;
   /** Writes how much of each span is surveyed below its ground, where there is room. */
   coverage?: SurveyCoverage;
+  /** Structure names stay between the edges of the drawing. */
+  keepIn?: boolean;
 }
 
 export type Rect = [left: number, top: number, right: number, bottom: number];
@@ -337,12 +339,15 @@ export function ProfileLayers({ f, p, o }: { f: Frame; p: Profile; o: DrawOpts }
         const on = !!o.selected?.has(st.id);
         const tw = textW(st.tag, f.u);
         const gap = Math.min(i ? x - sx(stations[i - 1].x) : Infinity, i < stations.length - 1 ? sx(stations[i + 1].x) - x : Infinity);
-        const upright = gap > tw * 1.1;
+        const nx = !o.keepIn ? x : Math.max(f.left + tw / 2, Math.min(f.right - tw / 2, x));
+        const upright = gap - Math.abs(nx - x) > tw * 1.1;
+        // turned names are half a line wide on each side
+        const tx = !o.keepIn ? x : Math.max(f.left + f.u * 0.6, Math.min(f.right - f.u * 0.4, x));
         // very crowded: every other name only
         const name = on || gap > f.u * 0.9 || i % Math.max(1, Math.ceil((f.u * 0.9) / Math.max(gap, 0.01))) === 0;
         const yt = sy(st.top);
         const yb = sy(st.ground);
-        if (!L && name) taken.push(upright ? [x - tw / 2, yt - f.u * 1.3, x + tw / 2, yt - f.u * 0.3] : [x - f.u * 0.6, yt - f.u * 0.4 - tw, x + f.u * 0.4, yt - f.u * 0.3]);
+        if (!L && name) taken.push(upright ? [nx - tw / 2, yt - f.u * 1.3, nx + tw / 2, yt - f.u * 0.3] : [tx - f.u * 0.6, yt - f.u * 0.4 - tw, tx + f.u * 0.4, yt - f.u * 0.3]);
         return (
           <g key={stationKey(st)} data-layer={CAD.structures} data-st={o.onStation && st.id} className="pp-st" onClick={o.onStation && ((e) => { e.stopPropagation(); o.onStation!(st.id, e); })}>
             {on && <><line x1={x} x2={x} y1={yb} y2={yt} stroke={SELECTED_EDGE} strokeWidth={w * 10} strokeLinecap="round" opacity={0.55} /><line x1={x} x2={x} y1={yb} y2={yt} stroke={SELECTED} strokeWidth={w * 7} strokeLinecap="round" /></>}
@@ -350,8 +355,8 @@ export function ProfileLayers({ f, p, o }: { f: Frame; p: Profile; o: DrawOpts }
             <path d={`M${x} ${yb} l${f.u * 0.3} ${f.u * 0.8} h${-f.u * 0.6} Z`} fill={f.pal.paper} stroke={f.pal.muted} strokeWidth={w * 0.7} />
             {o.onStation && <rect x={x - 6} y={yt - 4} width={12} height={Math.max(8, yb - yt + 8)} fill="transparent" />}
             {L ? stationLabel(st, i, gap, on) : name && (upright
-              ? <text x={x} y={yt - f.u * 0.4} textAnchor="middle">{st.tag}</text>
-              : <text transform={`translate(${x + f.u * 0.35} ${yt - f.u * 0.4}) rotate(-90)`}>{st.tag}</text>)}
+              ? <text x={nx} y={yt - f.u * 0.4} textAnchor="middle">{st.tag}</text>
+              : <text transform={`translate(${tx + f.u * 0.35} ${yt - f.u * 0.4}) rotate(-90)`}>{st.tag}</text>)}
           </g>
         );
       })}

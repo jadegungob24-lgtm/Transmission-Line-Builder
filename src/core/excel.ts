@@ -3,7 +3,7 @@ import { DEF_BY_ID, insulatorRange, modelOf, structureHeight } from '../catalog/
 import { VOLTAGES, type VoltageId } from '../catalog/voltages';
 import { bearingDeg } from './geo';
 import { crsTitle, projectSt, gridLine } from './crs';
-import { traceAlignmentChains } from './row';
+import { ownText, projectWidths, traceAlignmentChains } from './row';
 import { pathLengthM, roadConnections, roadId, ROAD_STYLE } from './roads';
 import { roadPath, structureTag } from './store';
 import type { TowerType } from './lineDesign';
@@ -583,10 +583,13 @@ function buildReferenceSheet(
 ): Sheet<unknown> {
   const list = Object.values(structures).sort((a, b) => (a.no ?? 0) - (b.no ?? 0));
   const head = (v: string): Cell => headCell(v);
+  // with corridor widths of the project's own, a table says which width it shows
+  const widths = projectWidths();
+  const own = Object.keys(spans).some((id) => widths.has(id));
 
   const data: SheetData = [
     [
-      'No.', 'Structure type', 'Voltage', 'ROW (±m)', `Zone (${crsTitle()})`, 'Easting (m)', 'Northing (m)',
+      'No.', 'Structure type', 'Voltage', own ? 'Usual ROW of the voltage (±m)' : 'ROW (±m)', `Zone (${crsTitle()})`, 'Easting (m)', 'Northing (m)',
       'Latitude (°)', 'Longitude (°)', 'Ground elev. (m)', 'Height (m)', 'Insulator (m)',
       'Heading (°)', 'Line angle (°)', 'Connected to', 'Remarks',
     ].map(head),
@@ -634,15 +637,16 @@ function buildReferenceSheet(
         Math.max(x.A.no ?? 0, x.B.no ?? 0) - Math.max(y.A.no ?? 0, y.B.no ?? 0),
     );
   if (spanList.length > 0) {
-    data.push([], ['From', 'To', 'Voltage', 'ROW (±m)', 'Span length (m)', 'Bearing (°)'].map(head));
+    data.push([], ['From', 'To', 'Voltage', own ? 'ROW (±m), or own widths seen from first to second structure' : 'ROW (±m)', 'Span length (m)', 'Bearing (°)'].map(head));
     for (const { sp, A, B } of spanList) {
       const [P, Q] = (A.no ?? 0) <= (B.no ?? 0) ? [A, B] : [B, A];
       const vSpec = VOLTAGES[sp.voltage];
+      const text = own ? ownText([P.id, Q.id], [sp.id], spans, widths) : null;
       data.push([
         strCell(structureTag(P), { fontWeight: 'bold' }),
         strCell(structureTag(Q), { fontWeight: 'bold' }),
         strCell(vSpec.label),
-        numCell(vSpec.rowHalfWidthM, '0.0', { align: 'center' }),
+        text ? strCell(text, { wrap: true }) : numCell(vSpec.rowHalfWidthM, '0.0', { align: 'center' }),
         numCell(gridLine(P, Q).length, '#,##0.0'),
         numCell(bearingDeg(P, Q), '0.0'),
       ]);

@@ -13,7 +13,7 @@ export const TOTALS = [
 export type TotalKey = (typeof TOTALS)[number][0];
 export type Totals = Record<TotalKey, number>;
 export const BACKUP_FORMAT = 1;
-export interface Contents { app: 'Transmission Line Builder'; format: number; saved: string; totals: Totals }
+export interface Contents { app: 'Transmission Line Builder'; format: number; saved: string; totals: Totals; /** Named revisions in the file; omitted = they were not asked for. */ revisions?: number }
 
 type Place = LL & { id?: string };
 /** Distance between two structures as the app shows it. */
@@ -63,19 +63,32 @@ export interface Report {
   absent: TotalKey[];
   /** Values the app could not use, by what they belong to. */
   lost: { what: string; n: number }[];
+  /** The named revisions in the file. They are stored apart, after the project. */
+  revisions?: RevisionReport;
 }
-export const allBack = (r: Report) => !r.lost.length && !r.rows.some((q) => q.differs);
+export interface RevisionReport {
+  had: number;
+  /** Kept in this browser now; null = still being stored. */
+  now: number | null;
+  damaged: { name: string; why: string }[];
+  /** Names that were taken here, and the ones used instead. */
+  renamed: [string, string][];
+  /** Why they could not be stored. */
+  error?: string;
+}
+export const allBack = (r: Report) => !r.lost.length && !r.rows.some((q) => q.differs) && (!r.revisions || r.revisions.now === r.revisions.had);
 
-const DESIGN_LABEL: Record<string, string> = {
+export const DESIGN_LABEL: Record<string, string> = {
   standard: 'Clearance standard', wires: 'Clearances and sag constants', towers: 'Tower types', weightAt: 'Weight span conditions', surveyGap: 'Survey gap', sag: 'Sag calculation', objectGap: 'Gap to trees and buildings',
   crossMin: 'Crossing gaps', takeoff: 'Quantity rules', rowGap: 'Distance to other lines', basis: 'Sources and confirmations', cases: 'Weather cases', record: 'Project information', library: 'Wire library', wireOf: 'Chosen wires',
+  corridor: 'Corridor widths', areas: 'Areas', accepted: 'Accepted findings', heightRule: 'Height to point out',
 };
 /** `builtAt` is set again on every load. The fields of the others are named: a place saved with more than its position is no loss. */
 const kept = (k: string) => k !== 'builtAt';
 const of = (...keys: string[]) => (k: string) => keys.includes(k);
 const GROUPS: ['structures' | 'spans' | 'roads' | 'crossings' | 'zones' | 'notes', string, (k: string) => boolean][] = [
   ['structures', 'Structures', kept], ['spans', 'Spans', kept], ['roads', 'Access roads', of('no', 'name', 'widthM', 'pts', 'lng', 'lat', 'st', 'remarks', 'hidden')],
-  ['crossings', 'Crossings', of('lng', 'lat', 'kv', 'comm', 'min', 'z', 'note')], ['zones', 'Land-use zones', of('use', 'a', 'b', 'lng', 'lat', 'clearance', 'note')],
+  ['crossings', 'Crossings', of('lng', 'lat', 'kv', 'comm', 'min', 'z', 'note', 'owner')], ['zones', 'Land-use zones', of('use', 'a', 'b', 'lng', 'lat', 'clearance', 'note')],
   ['notes', 'Notes', of('kind', 'a', 'b', 'lng', 'lat', 'st', 'length', 'height', 'text')],
 ];
 
@@ -101,6 +114,9 @@ export function compareBackup(file: any, read: any, name: string, length: Length
     add(what, list(file[k]).reduce((n, q) => { const own = q && typeof q === 'object' ? read[k][q.id] : null; return n + (own ? lostValues(q, own, counts).length : 0); }, 0));
   }
   for (const [k, v] of Object.entries(file.design && typeof file.design === 'object' ? file.design : {})) add(DESIGN_LABEL[k] ?? 'Other design values', lostValues(v, read.design[k], undefined, k).length);
+  // what is kept for a line whose span is gone means nothing any more
+  const lines = Object.fromEntries(Object.entries(file.explorer?.lines && typeof file.explorer.lines === 'object' ? file.explorer.lines : {}).filter(([id]) => read.spans[id]));
+  add('Line names and lengths', lostValues(lines, read.explorer?.lines ?? {}).length);
   add('Sheet details', lostValues(file.sheet, read.sheet).length);
   add('Coordinate system', lostValues(file.crs, read.crs, undefined, 'crs').length);
   return {

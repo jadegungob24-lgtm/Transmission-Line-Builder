@@ -29,11 +29,13 @@ const text = (v: number | undefined) => String(v ?? '');
 export function RulesDialog({ onClose }: { onClose: () => void }) {
   const design = useStore((s) => s.design);
   const now = design.takeoff!;
+  // the counts belong to the code: entries of one code for other projects, voltages or duties share them
+  const types = design.towers.filter((t, i, all) => all.findIndex((q) => q.code === t.code) === i);
   const box = useRef<HTMLDivElement>(null);
   const first = useMemo(() => ({
     nums: Object.fromEntries(RULE_FIELDS.map((f) => [f.key, text(now[f.key])])) as Record<NumKey, string>,
     every: Object.fromEntries(EVERY_KEYS.map((k) => [k, text(now.every[k])])) as Record<string, string>,
-    rows: design.towers.map((t) => ({ code: t.code, ...Object.fromEntries(SET_KEYS.map((k) => [k, text(now.sets[t.code]?.[k])])) }) as Record<string, string>),
+    rows: types.map((t) => ({ code: t.code, ...Object.fromEntries(SET_KEYS.map((k) => [k, text(now.sets[t.code]?.[k])])) }) as Record<string, string>),
     hang: now.spacerAtSuspension,
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
   const [d, setD] = useState(first);
@@ -53,14 +55,14 @@ export function RulesDialog({ onClose }: { onClose: () => void }) {
       return v ?? undefined;
     };
     for (const k of EVERY_KEYS) { const v = count(d.every[k], k); if (v != null) rules.every[k] = v; }
-    design.towers.forEach((t, i) => {
+    types.forEach((t, i) => {
       const r = d.rows[i];
       const set: Record<string, number> = {};
       for (const k of SET_KEYS) { const v = count(r[k], `${i}.${k}`); if (v != null) set[k] = v; }
       if (Object.keys(set).length) rules.sets[t.code] = set; else delete rules.sets[t.code];
     });
     return { next: { ...design, takeoff: rules }, errors };
-  }, [d, design, now]);
+  }, [d, design, now]); // eslint-disable-line react-hooks/exhaustive-deps
   const wrong = Object.keys(errors).length > 0;
   const changed = JSON.stringify(d) !== JSON.stringify(first);
   useEffect(() => { if (tried) box.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(); }, [tried]);
@@ -91,10 +93,10 @@ export function RulesDialog({ onClose }: { onClose: () => void }) {
             <table>
               <thead><tr><th className="ls-name sl-name">Type</th><th className="r">Chosen above (°)</th>{SET_KEYS.map((k) => <th key={k}>{label(k)}</th>)}</tr></thead>
               <tbody onKeyDown={rowKeys}>
-                {design.towers.map((t, i) => (
+                {types.map((t, i) => (
                   <tr key={t.code}>
                     <th scope="row" className="ls-name sl-name">{t.code}</th>
-                    <td className="r muted">{t.over ?? '–'}</td>
+                    <td className="r muted">{[...new Set(design.towers.filter((q) => q.code === t.code && q.over != null).map((q) => q.over))].join(' / ') || '–'}</td>
                     {SET_KEYS.map((k, c) => (
                       <td key={k}>
                         <input data-row={i} data-col={c} inputMode="decimal" maxLength={8} value={d.rows[i][k]} aria-invalid={!!bad(`${i}.${k}`)} title={bad(`${i}.${k}`)}
@@ -107,7 +109,7 @@ export function RulesDialog({ onClose }: { onClose: () => void }) {
             </table>
           </div>
         ) : <p className="small">No tower types in this project yet.</p>}
-        {tried > 0 && Object.entries(errors).filter(([k]) => /^\d+\./.test(k)).map(([k, e]) => <p key={k} className="bad small">{design.towers[parseInt(k)].code}: {e}</p>)}
+        {tried > 0 && Object.entries(errors).filter(([k]) => /^\d+\./.test(k)).map(([k, e]) => <p key={k} className="bad small">{types[parseInt(k)].code}: {e}</p>)}
         <h4>Every structure has</h4>
         <div className="ls-fields">
           {EVERY_KEYS.map((k) => (

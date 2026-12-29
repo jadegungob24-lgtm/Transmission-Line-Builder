@@ -3,7 +3,7 @@ import { DEF_BY_ID, structureHeight } from '../catalog/structures';
 import { groundClearance, VoltageId, VOLTAGES } from '../catalog/voltages';
 import { acceptance } from '../network/accepted';
 import {
-  basisSource, CHECK_TYPES, CheckInput, CheckLine, CheckRecord, CheckStatus, CheckType, groupChecks, LineIndex, lineIndex,
+  basisSource, CHECK_TYPES, CheckInput, CheckLine, CheckRecord, CheckStatus, CheckType, groupChecks, LineIndex, lineIndex, towerName,
 } from '../network/checks';
 import { basisState, BasisState, caseFor, CriterionId } from './criteria';
 import { crsTitle, CrsId, projectSt } from './crs';
@@ -150,7 +150,7 @@ function criterionValue(p: ReportInput, id: CriterionId, volts: VoltageId[]): st
       const m = d.rowGap ?? p.rowMinM;
       return `${m > 0 ? `${m} m` : 'Half the right-of-way of the other line'}${d.rowGap == null ? ', from the setting of this browser' : ''}`;
     }
-    case 'towers': return d.towers.length ? `${d.towers.map((t) => t.code).join(', ')}. Weight span limits apply ${WEIGHT_AT[d.weightAt]}` : NOT_ENTERED;
+    case 'towers': return d.towers.length ? `${d.towers.map(towerName).join(', ')}. Weight span limits apply ${WEIGHT_AT[d.weightAt]}` : NOT_ENTERED;
     case 'cases': return (['hot', 'everyday', 'cold', 'wind'] as const).flatMap((u) => { const c = caseFor(d, u); return c ? [`${c.name}: ${c.temp != null ? `${c.temp} °C` : 'temperature not entered'}${c.wind ? `, wind ${c.wind} kg/m²` : ''}`] : []; }).join('; ') || NOT_ENTERED;
     default: return d.takeoff ? `${d.takeoff.phases} phase positions, ${d.takeoff.bundle} wires in each, ${d.takeoff.extraPct} % added for sag` : NOT_ENTERED;
   }

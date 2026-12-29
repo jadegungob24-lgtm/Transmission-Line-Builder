@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { Extension, riseOf } from '../core/extensions';
 import { Builder, COL, V3, crossarm, gantry, latticeBody, taperLevels, v3 } from '../models/builder';
 import { groundClearance, TRANSMISSION_VOLTAGES, VOLTAGES, VoltageId, VoltageSpec } from './voltages';
 
@@ -22,6 +24,8 @@ export interface BuiltModel {
   height: number;
   /** Footprint radius for spacing checks. */
   radius: number;
+  /** Lattice body at the ground, for extensions to go on from. Without it a structure cannot be extended. */
+  foot?: { hw: number; /** How much the half-width grows per metre further down. */ slope: number; leg: number; brace: number; colorAt: (z: number) => number };
 }
 
 export type Category = 'tower' | 'pole' | 'substation' | 'other';
@@ -57,7 +61,9 @@ export interface StructureDef {
   /** Standard insulator length when it differs from the voltage class's (m). */
   insDefault?: (v: VoltageSpec) => number;
   /** `ins`: insulator string length (m); omitted = the standard for this class. */
-  build: (v: VoltageSpec, ins?: number) => BuiltModel;
+  build: (v: VoltageSpec, ins?: number, bare?: boolean) => BuiltModel;
+  /** Body and leg extensions raise it. `build` then leaves out the footings when asked for a `bare` model. */
+  extends?: true;
 }
 
 // ---------------------------------------------------------------- lattice towers
@@ -71,7 +77,7 @@ interface TowerOpts {
   banded?: boolean;
 }
 
-function latticeTower(v: VoltageSpec, o: TowerOpts, ins = v.insLen): BuiltModel {
+function latticeTower(v: VoltageSpec, o: TowerOpts, ins = v.insLen, bare = false): BuiltModel {
   const B = new Builder();
   const baseScale = o.baseScale ?? 1;
   const waistScale = o.waistScale ?? 1;
@@ -92,8 +98,8 @@ function latticeTower(v: VoltageSpec, o: TowerOpts, ins = v.insLen): BuiltModel 
   const colorAt = (z: number) =>
     o.banded ? (Math.floor((z / peakZ) * 7) % 2 === 0 ? COL.red : COL.white) : COL.steel;
 
-  // footings (sunk so they still meet the ground on slopes)
-  for (const sx of [-1, 1]) for (const sy of [-1, 1]) B.box(sx * hwBase, sy * hwBase, -1.6, leg * 4, leg * 4, 4, COL.concrete);
+  // footings (sunk so they still meet the ground on slopes); an extended tower has them under its extensions
+  if (!bare) for (const sx of [-1, 1]) for (const sy of [-1, 1]) B.box(sx * hwBase, sy * hwBase, -1.6, leg * 4, leg * 4, 4, COL.concrete);
 
   const levels = [
     ...taperLevels(0, hwBase, zWaist, hwTop),
@@ -170,6 +176,7 @@ function latticeTower(v: VoltageSpec, o: TowerOpts, ins = v.insLen): BuiltModel 
     exclusive: false,
     height: peakZ,
     radius: hwBase * 1.5 + 2,
+    foot: { hw: hwBase, slope: (hwBase - hwTop) / zWaist, leg, brace, colorAt },
   };
 }
 
@@ -500,31 +507,36 @@ export const STRUCTURE_DEFS: StructureDef[] = [
     id: 'dc-suspension', name: 'Double-Circuit Suspension Tower', short: 'DC Suspension', category: 'tower', icon: 'dc',
     description: 'Vertical-configuration lattice tower carrying two circuits on I-string insulators. The standard tangent structure.',
     voltages: HV, role: 'line', circuits: 2, spanFactor: 1, maxAngle: 3,
-    build: (v, ins) => latticeTower(v, { circuits: 2, strain: false }, ins),
+    extends: true,
+    build: (v, ins, bare) => latticeTower(v, { circuits: 2, strain: false }, ins, bare),
   },
   {
     id: 'sc-suspension', name: 'Single-Circuit Suspension Tower', short: 'SC Suspension', category: 'tower', icon: 'sc',
     description: 'Triangular-configuration lattice tower for one circuit.',
     voltages: HV, role: 'line', circuits: 1, spanFactor: 1, maxAngle: 3,
-    build: (v, ins) => latticeTower(v, { circuits: 1, strain: false }, ins),
+    extends: true,
+    build: (v, ins, bare) => latticeTower(v, { circuits: 1, strain: false }, ins, bare),
   },
   {
     id: 'dc-angle', name: 'Angle Tower (Double Circuit)', short: 'Angle', category: 'tower', icon: 'angle',
     description: 'Strain tower with jumper loops for line deflections up to about 30°.',
     voltages: HV, role: 'line', circuits: 2, spanFactor: 1.1, maxAngle: 30,
-    build: (v, ins) => latticeTower(v, { circuits: 2, strain: true, baseScale: 1.15, waistScale: 1.2 }, ins),
+    extends: true,
+    build: (v, ins, bare) => latticeTower(v, { circuits: 2, strain: true, baseScale: 1.15, waistScale: 1.2 }, ins, bare),
   },
   {
     id: 'dc-deadend', name: 'Tension / Dead-End Tower (Double Circuit)', short: 'Dead-End', category: 'tower', icon: 'deadend',
     description: 'Heavy strain tower for terminations, section points and large angles up to 90°.',
     voltages: HV, role: 'line', circuits: 2, spanFactor: 1.25, maxAngle: 90,
-    build: (v, ins) => latticeTower(v, { circuits: 2, strain: true, baseScale: 1.35, waistScale: 1.45 }, ins),
+    extends: true,
+    build: (v, ins, bare) => latticeTower(v, { circuits: 2, strain: true, baseScale: 1.35, waistScale: 1.45 }, ins, bare),
   },
   {
     id: 'sc-deadend', name: 'Tension / Dead-End Tower (Single Circuit)', short: 'SC Dead-End', category: 'tower', icon: 'scdeadend',
     description: 'Single-circuit strain tower for terminations and angles.',
     voltages: HV, role: 'line', circuits: 1, spanFactor: 1.25, maxAngle: 90,
-    build: (v, ins) => latticeTower(v, { circuits: 1, strain: true, baseScale: 1.3, waistScale: 1.4 }, ins),
+    extends: true,
+    build: (v, ins, bare) => latticeTower(v, { circuits: 1, strain: true, baseScale: 1.3, waistScale: 1.4 }, ins, bare),
   },
   {
     id: 'diving', name: 'Diving Structure', short: 'Diving', category: 'tower', icon: 'diving', tagPrefix: 'DS',
@@ -536,7 +548,8 @@ export const STRUCTURE_DEFS: StructureDef[] = [
     id: 'dc-crossing', name: 'Special Crossing Tower', short: 'Crossing', category: 'tower', icon: 'crossing',
     description: 'Extra-tall strain tower with aviation banding for river, strait and valley crossings. Allows spans up to 2.5× normal.',
     voltages: HV, role: 'line', circuits: 2, spanFactor: 2.5, maxAngle: 20,
-    build: (v, ins) => latticeTower(v, { circuits: 2, strain: true, extraHeight: v.baseHeight * 0.9 + 10, baseScale: 1.7, waistScale: 1.5, banded: true }, ins),
+    extends: true,
+    build: (v, ins, bare) => latticeTower(v, { circuits: 2, strain: true, extraHeight: v.baseHeight * 0.9 + 10, baseScale: 1.7, waistScale: 1.5, banded: true }, ins, bare),
   },
   {
     id: 'pole-sc', name: 'Steel Pole (Single Circuit)', short: 'Steel Pole SC', category: 'pole', icon: 'pole',
@@ -624,16 +637,90 @@ export function getModel(defId: string, voltage: VoltageId, insLen?: number): Bu
   return m;
 }
 
-/** The model for a placed structure, including its own insulator length. */
-export function modelOf(st: { defId: string; voltage: VoltageId; insLen?: number }): BuiltModel {
-  return getModel(st.defId, st.voltage, st.insLen);
+type Sized = { defId: string; voltage: VoltageId; insLen?: number; heightM?: number; ext?: Extension };
+
+/** Whether body and leg extensions raise this kind of structure. */
+export const canExtend = (defId: string) => !!DEF_BY_ID[defId]?.extends;
+const extOf = (st: Sized) => (st.ext && canExtend(st.defId) ? st.ext : undefined);
+
+/** Structures with the same key share one model. */
+export const modelKey = (st: Sized) => {
+  const e = extOf(st);
+  return `${st.defId}|${st.voltage}|${st.insLen ?? ''}${e ? `|${e.body}|${e.legs}|${st.heightM ?? ''}` : ''}`;
+};
+
+const extended = new Map<string, BuiltModel>();
+const MAX_EXTENDED = 600;
+/**
+ * The model for a placed structure, including its own insulator length. With extensions it stands at its
+ * true height, typed height included: the basic tower is raised as a whole, so its spacings stay as they are.
+ */
+export function modelOf(st: Sized): BuiltModel {
+  const e = extOf(st);
+  if (!e) return getModel(st.defId, st.voltage, st.insLen);
+  const key = modelKey(st);
+  let m = extended.get(key);
+  if (!m) {
+    m = extendedModel(st, e);
+    // the oldest go first; meshes on the map keep the geometry they have
+    if (extended.size >= MAX_EXTENDED) extended.delete(extended.keys().next().value!);
+    extended.set(key, m);
+  }
+  return m;
 }
 
-type Sized = { defId: string; voltage: VoltageId; insLen?: number; heightM?: number };
+function extendedModel(st: Sized, e: Extension): BuiltModel {
+  const base = getModel(st.defId, st.voltage, st.insLen);
+  const rise = riseOf(e);
+  // a typed height is the total, so what is not extension is the basic tower
+  const k = st.heightM ? Math.max(0.05, (st.heightM - rise) / base.height) : 1;
+  const up = (p: V3) => v3(p.x, p.y, p.z * k + rise);
+  const f = base.foot!;
+  const slope = f.slope / k;
+  const least = Math.min(...e.legs);
+  const hwAt = (z: number) => f.hw + slope * (rise - z);
+  let made: { geometry: THREE.BufferGeometry; lod?: THREE.BufferGeometry } | null = null;
+  // the heights are asked for far more often than the drawing
+  const drawn = () => (made ??= (() => {
+    const B = new Builder();
+    const colorAt = (z: number) => f.colorAt(Math.max(0, z - rise));
+    if (e.body) latticeBody(B, taperLevels(least, hwAt(least), rise, f.hw), f.leg, f.brace, colorAt);
+    e.legs.forEach((leg, i) => {
+      const [sx, sy] = [i === 0 || i === 3 ? -1 : 1, i < 2 ? -1 : 1];
+      const at = (z: number) => v3(sx * hwAt(z), sy * hwAt(z), z);
+      const foot = at(least - leg);
+      if (leg) {
+        B.beam(at(least), foot, f.leg, colorAt(least));
+        B.beam(v3(0, sy * hwAt(least), least), foot, f.brace, colorAt(least));
+        B.beam(v3(sx * hwAt(least), 0, least), foot, f.brace, colorAt(least));
+      }
+      B.box(foot.x, foot.y, foot.z - 1.6, f.leg * 4, f.leg * 4, 4, COL.concrete);
+    });
+    const raise = (g: THREE.BufferGeometry) => g.scale(1, 1, k).translate(0, 0, rise);
+    const def = DEF_BY_ID[st.defId];
+    const top = def.build(VOLTAGES[st.voltage], st.insLen != null && insulatorRange(st.defId, st.voltage) ? st.insLen : undefined, true);
+    const geometry = mergeGeometries([raise(top.geometry), B.build()], false)!;
+    geometry.computeBoundingSphere();
+    const L = new Builder();
+    if (rise) L.frustum(0, hwAt(0) * 0.8, rise, f.hw * 0.8, COL.steelDark);
+    const far = top.lod && raise(top.lod);
+    const lod = far && rise ? mergeGeometries([far, L.build()], false)! : far;
+    lod?.computeBoundingSphere();
+    return { geometry, lod };
+  })());
+  return {
+    get geometry() { return drawn().geometry; },
+    get lod() { return drawn().lod; },
+    circuits: base.circuits.map((c) => c.map(up)), groundWires: base.groundWires.map(up),
+    strain: base.strain, exclusive: base.exclusive, height: base.height * k + rise,
+    radius: base.radius + slope * rise * 1.5,
+  };
+}
+
 /** Total height above ground (m): the one entered for this structure, else the catalog's. */
 export const structureHeight = (st: Sized) => st.heightM ?? modelOf(st).height;
-/** How much taller or shorter than its catalog model a line structure stands. */
-export const heightScale = (st: Sized) => (st.heightM && DEF_BY_ID[st.defId].role === 'line' ? st.heightM / modelOf(st).height : 1);
+/** How much taller or shorter than its catalog model a line structure stands. The model of an extended one already has its height. */
+export const heightScale = (st: Sized) => (st.heightM && !extOf(st) && DEF_BY_ID[st.defId].role === 'line' ? st.heightM / modelOf(st).height : 1);
 
 /** Standard, minimum and maximum insulator length for a line structure (m); null for stations. */
 export function insulatorRange(defId: string, voltage: VoltageId): { std: number; min: number; max: number } | null {

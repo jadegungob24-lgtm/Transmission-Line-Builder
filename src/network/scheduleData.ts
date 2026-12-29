@@ -89,7 +89,7 @@ export function scheduleData(structures: Structures, spans: Spans, design: LineD
         const before = i ? i - 1 : ring ? last - 1 : null;
         const level = [before == null ? null : route[before], id, route[i + 1]].every((q) => !q || hasElev(structures[q]));
         const load = level ? loads[i] : withoutWeights(loads[i]);
-        const issues = checkLimits(load, towerTypeOf(structures[id].typeCode, design.towers), design.weightAt).map((q) => q.text);
+        const issues = checkLimits(load, towerTypeOf(structures[id].typeCode, design.towers, structures[id]), design.weightAt).map((q) => q.text);
         rows.push([id, {
           station: at[i], back: before == null ? null : loads[before].ahead, ahead: load.ahead, load, level, take: take?.rows[i] ?? null,
           owns: i < last && owners.get(id) === k, tension: tension(id), issues,

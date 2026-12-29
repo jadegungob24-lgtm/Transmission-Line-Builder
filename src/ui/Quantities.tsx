@@ -1,7 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEF_BY_ID } from '../catalog/structures';
 import { lineMeta, MAX_LINE_M } from '../core/explorer';
-import type { TowerType } from '../core/lineDesign';
 import { structureTag, useStore } from '../core/store';
 import { setHw } from '../core/structureEdits';
 import { angleText, spanOwners } from '../core/structureList';
@@ -9,7 +8,6 @@ import { Counts, DOUBLE_CIRCUIT_230, EVERY_KEYS, InsulatorKey, INSULATORS, LineI
 import type { Structure } from '../core/types';
 import { lineTakeoff } from '../network/lineTakeoff';
 import { traceLines } from '../network/lines';
-import { towerTypeOf } from '../network/loadSpans';
 import { chainage } from '../network/profile';
 import { Positions, WireLengths, wireLengths } from '../network/wireLengths';
 import { runExport, say } from './actions';
@@ -107,13 +105,13 @@ const QtyRow = memo(function QtyRow({ st, r, i, inner, spanOff, on, onHw, onType
 });
 
 /** The counts to fill in: those of the tower type and those every tower has, where nothing is typed. */
-function fillOf(line: Takeoff, structures: Record<string, Structure>, towers: TowerType[], sets: Record<string, Counts>, every: Counts) {
+function fillOf(line: Takeoff, structures: Record<string, Structure>, sets: Record<string, Counts>, every: Counts) {
   const patches: Record<string, Partial<Structure>> = {};
   let n = 0;
   line.rows.forEach((r, i) => {
     const st = structures[r.id];
     if (!st || patches[r.id]) return;
-    const type = i > 0 && i < line.rows.length - 1 ? (st.typeCode ? towerTypeOf(st.typeCode, towers)?.code : r.byAngle) : null;
+    const type = i > 0 && i < line.rows.length - 1 ? r.type : null;
     const add: Counts = {};
     if (type) for (const k of SET_KEYS) if (sets[type]?.[k] != null) add[k] = sets[type][k];
     for (const k of EVERY_KEYS) if (every[k] != null) add[k] = every[k];
@@ -263,7 +261,7 @@ export function QuantitiesPanel() {
   if (!t) return null;
 
   const fill = () => {
-    const { patches, n } = fillOf(t, structures, design.towers, design.takeoff!.sets, design.takeoff!.every);
+    const { patches, n } = fillOf(t, structures, design.takeoff!.sets, design.takeoff!.every);
     if (!n) return say('Nothing to fill in: these counts are all there already');
     applyNow(patches);
     say(`Filled in ${n} counts. Undo takes them out again.`);

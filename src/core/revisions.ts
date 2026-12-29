@@ -1,15 +1,17 @@
 import { STANDARDS } from '../catalog/clearances';
 import { DEF_BY_ID } from '../catalog/structures';
 import { VOLTAGES, VoltageId } from '../catalog/voltages';
-import { CHECK_TYPES, CheckRecord, CheckStatus, CheckType, lineIndex, STATUSES } from '../network/checks';
+import { CHECK_TYPES, CheckRecord, CheckStatus, CheckType, lineIndex, STATUSES, towerName } from '../network/checks';
 import { lineAngle, spansAt } from '../network/connectivity';
+import { towerKey } from '../network/loadSpans';
 import { lineTakeoff } from '../network/lineTakeoff';
 import { noteTitle } from '../network/lineNotes';
 import { allBack, compareBackup, DESIGN_LABEL } from './backup';
 import { BasisState, basisState, CriterionId, isCriterion, RECORD_KEYS, WIRE_LIMITS } from './criteria';
 import { crsTitle, getActiveCrs, gridLine, projectSt, setActiveCrs, setNet } from './crs';
 import { lineMeta } from './explorer';
-import { CONDITION_LABEL, crossingName, LAND_USE_LABEL, LandUse, LineDesign, LoadCase, TOWER_LIMITS, WIRE_KEYS } from './lineDesign';
+import { extensionText } from './extensions';
+import { CONDITION_LABEL, crossingName, DUTY_LABEL, LAND_USE_LABEL, LandUse, LineDesign, LoadCase, TOWER_LIMITS, TowerDuty, WIRE_KEYS } from './lineDesign';
 import { AREA_LABEL } from './planning';
 import { CASE_FIELDS, SagDesign } from './sagTension';
 import { CONTENT_LABEL, MAX_REVISIONS, Revision as SheetRow } from './sheetInfo';
@@ -286,11 +288,14 @@ function designFacts(d: LineDesign): Fact[] {
   }
   part('towers');
   for (const t of d.towers) {
-    const parent = `towers|${t.code}`;
-    add('criteria', t.code, `Tower type ${t.code}`, 'In the table', { none: 'Not in the table' });
-    add('criteria', `${t.code}.config`, `Tower type ${t.code}, configuration`, t.config, { parent });
-    add('criteria', `${t.code}.use`, `Tower type ${t.code}, use`, t.use, { parent });
-    for (const k of TOWER_LIMITS) add('criteria', `${t.code}.${k}`, `Tower type ${t.code}, ${LIMIT[k]}`, t[k], { parent, none: 'No limit' });
+    // rows of one code are told apart by voltage, project and duty; without those the code is enough
+    const id = t.kv || t.project || t.duty ? `${t.code}|${towerKey(t)}` : t.code;
+    const name = `Tower type ${towerName(t)}`;
+    const parent = `towers|${id}`;
+    add('criteria', id, name, 'In the table', { none: 'Not in the table' });
+    add('criteria', `${id}.config`, `${name}, configuration`, t.config, { parent });
+    add('criteria', `${id}.use`, `${name}, use`, t.use, { parent });
+    for (const k of TOWER_LIMITS) add('criteria', `${id}.${k}`, `${name}, ${LIMIT[k]}`, t[k], { parent, none: 'No limit' });
   }
   part('takeoff');
   if (d.takeoff) {
@@ -430,10 +435,17 @@ function compareFacts(a: Fact[], b: Fact[]): { rows: Change[]; of: Set<string> }
   return { rows, of };
 }
 
+/** A chosen entry of the tower types in words, from its key (see towerKey). */
+function entryText(key: string): string {
+  const [project, kv, code, duty] = key.split('|');
+  return [code, project, VOLTAGES[kv as VoltageId]?.label, DUTY_LABEL[duty as TowerDuty]?.toLowerCase()].filter(Boolean).join(', ') || key;
+}
+
 type Field = [label: string, value: (st: Structure) => string | number | undefined, none?: string];
 const STRUCTURE_FIELDS: Field[] = [
   ['Name', (s) => s.name, 'Automatic number'], ['Number', (s) => s.no], ['Type code', (s) => s.typeCode], ['Drawn type', (s) => DEF_BY_ID[s.defId].short], ['Voltage', (s) => VOLTAGES[s.voltage].label],
   ['Height (m)', (s) => s.heightM, 'Height of the drawn type'], ['Body extension', (s) => s.list?.body], ['Leg extensions', (s) => s.list?.legs?.map((q) => q || '0').join(' / ')],
+  ['Extension that counts', (s) => s.ext && extensionText(s.ext), 'None'], ['Chosen tower type entry', (s) => s.towerId && entryText(s.towerId), 'None'],
   ['Ground level (m)', (s) => (hasElev(s) ? s.elev.toFixed(2) : undefined), 'Not read'], ['Ground level from', (s) => (surveyedElev(s) != null ? 'Survey' : 'Terrain model')],
   ['OPGW attachment (m)', (s) => s.attach?.gw, 'As drawn'], ['Top conductor attachment (m)', (s) => s.attach?.top, 'As drawn'], ['Middle conductor attachment (m)', (s) => s.attach?.mid, 'As drawn'], ['Bottom conductor attachment (m)', (s) => s.attach?.low, 'As drawn'],
   ['Insulator string (m)', (s) => s.insLen, 'Usual length of the voltage class'], ['Soil', (s) => s.list?.soil], ['Remarks', (s) => s.list?.remarks],

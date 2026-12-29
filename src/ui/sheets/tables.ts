@@ -1,6 +1,6 @@
 import { VOLTAGES } from '../../catalog/voltages';
 import { bundleOf, chosenWire } from '../../core/criteria';
-import { clearanceTarget, crossingName, gapNeed, LAND_USE_LABEL, LAND_USES, LineDesign, TowerType, useClearance, WireConstants } from '../../core/lineDesign';
+import { clearanceTarget, crossingName, DUTY_LABEL, gapNeed, LAND_USE_LABEL, LAND_USES, LineDesign, TowerType, useClearance, WireConstants } from '../../core/lineDesign';
 import { sagConstants, SagWire } from '../../core/sagTension';
 import { Content, SheetInfo, tableRows } from '../../core/sheetInfo';
 import { STANDARDS } from '../../catalog/clearances';
@@ -124,6 +124,9 @@ export function towerRows(towers: TowerType[]): string[][] {
   const both = (k: 'weightGw' | 'upliftGw') => (towers.some((t) => t[k] != null) ? 'Cond. / OPGW ' : '');
   const cols: [string, (t: TowerType) => string][] = [
     ['Type', (t) => t.code],
+    ['Voltage', (t) => (t.kv ? VOLTAGES[t.kv].label : '')],
+    ['Project', (t) => t.project ?? ''],
+    ['Duty', (t) => (t.duty ? DUTY_LABEL[t.duty] : '')],
     ['Configuration', (t) => t.config ?? ''],
     ['Use', (t) => t.use ?? ''],
     ['Line angle', angle],

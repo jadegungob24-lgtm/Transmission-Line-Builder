@@ -1,16 +1,23 @@
 import { projectSt } from '../core/crs';
 import { LineMeta, lineMeta } from '../core/explorer';
-import type { LineDesign } from '../core/lineDesign';
+import type { LineDesign, TowerType } from '../core/lineDesign';
 import { spanOwners, tensionStrings } from '../core/structureList';
-import { Takeoff, takeoff } from '../core/takeoff';
+import { commonType, Takeoff, takeoff, TakeoffPoint } from '../core/takeoff';
 import type { Span, Structure } from '../core/types';
 import { spansAt } from './connectivity';
-import { towerTypeOf } from './loadSpans';
+import { towerMatches, towerTypeOf } from './loadSpans';
 
 // The quantities of a line of the project: hands its structures to core/takeoff.ts.
 
 type Structures = Record<string, Structure>;
 type Spans = Record<string, Span>;
+
+/** The type a structure counts as. While several rows fit and none is chosen the code is still certain, and the counts go by the code. */
+function countedType(code: string | undefined, towers: TowerType[], { voltage, towerId }: Pick<TakeoffPoint, 'voltage' | 'towerId'>): TowerType | null {
+  const of = voltage && { voltage, towerId };
+  const fits = towerMatches(code, towers, of);
+  return towerTypeOf(code, towers, of) ?? (fits.length ? commonType(fits) : null);
+}
 
 /** Quantities of line `k` of `lines` (structure ids in order), or null when no quantity rules are set. */
 export function lineTakeoff(lines: string[][], k: number, structures: Structures, spans: Spans, design: LineDesign, own?: Pick<LineMeta, 'length' | 'insulators'>, at = spansAt(spans), owners = spanOwners(lines, structures)): Takeoff | null {
@@ -21,10 +28,10 @@ export function lineTakeoff(lines: string[][], k: number, structures: Structures
     const { easting: e, northing: n } = projectSt(st);
     const strings = tensionStrings(st, structures, spans, at.get(id) ?? []);
     return {
-      id, e, n, code: st.typeCode, typed: st.list?.hw ?? {}, ownsSpan: i < route.length - 1 && owners.get(id) === k,
+      id, e, n, code: st.typeCode, voltage: st.voltage, towerId: st.towerId, typed: st.list?.hw ?? {}, ownsSpan: i < route.length - 1 && owners.get(id) === k,
       ...(strings == null ? {} : { known: { tension: strings } }), ...(i > 0 && route.indexOf(id) < i ? { again: true } : {}),
     };
-  }), design.takeoff, design.towers, towerTypeOf, { used: own?.length, insulators: own?.insulators });
+  }), design.takeoff, design.towers, countedType, { used: own?.length, insulators: own?.insulators });
 }
 
 /** The spans of a route, in order. */

@@ -6,7 +6,7 @@ import { basisState, bundleOf, caseFor, chosenWire, CriterionId, fingerprint, WI
 import { LineMeta, lineMeta } from '../core/explorer';
 import type { LL } from '../core/geo';
 import {
-  byStandard, coldKnown, Condition, CONDITION_LABEL, conditionSet, Crossing, crossingName, gapSource, hasCondition, hotKnown, LAND_USE_LABEL, LineDesign, spanConstants, TowerType, Zone,
+  byStandard, coldKnown, Condition, CONDITION_LABEL, conditionSet, Crossing, crossingName, DUTY_LABEL, gapSource, hasCondition, hotKnown, LAND_USE_LABEL, LineDesign, spanConstants, TowerType, Zone,
 } from '../core/lineDesign';
 import type { SagWire, WireData } from '../core/sagTension';
 import { structureTag } from '../core/store';
@@ -18,7 +18,7 @@ import { corridorOn } from './corridor';
 import { alongSpan, CrossPoint, findCrossings, nearestOnSpan, SNAP_M, spare } from './crossings';
 import { LineNote, noteOnSpan, noteTitle, placeNotes, STANDING } from './lineNotes';
 import { Line, traceLines } from './lines';
-import { AttachmentSpan, attachmentTotal, checkLimits, LoadSpan, loadSpans, negativeSpan, spanText, towerTypeOf, WEIGHT_CASE_TEXT, WEIGHT_CASES, WeightCase } from './loadSpans';
+import { AttachmentSpan, attachmentTotal, checkLimits, LoadSpan, loadSpans, negativeSpan, spanText, towerMatches, towerTypeOf, WEIGHT_CASE_TEXT, WEIGHT_CASES, WeightCase } from './loadSpans';
 import { computeProfile, Profile, ProfileSpan } from './profile';
 import { findTowersInRow, minCenterDist } from './rowOverlap';
 import { LineCache, OnLine, scheduleData } from './scheduleData';
@@ -504,7 +504,10 @@ function structureChecks(p: CheckInput, idx: LineIndex, at: SpansAt, cache: Line
       if (!row) continue;
       const st = structures[id];
       const beside = (at.get(id) ?? []).map((q) => q.span).filter((s) => own.has(s.id));
-      const type = towerTypeOf(st.typeCode, design.towers);
+      const type = towerTypeOf(st.typeCode, design.towers, st);
+      // several rows fit and none is chosen
+      const fits = type ? [] : towerMatches(st.typeCode, design.towers, st);
+      const judged = type ?? (fits.length ? mostUplift(fits) : null);
       const sfx = done.has(id) ? `${id}-${line}` : id;
       done.add(id);
       const mk: Make = (kind, status, more) => {
@@ -515,12 +518,12 @@ function structureChecks(p: CheckInput, idx: LineIndex, at: SpansAt, cache: Line
           place: { key, lng: st.lng, lat: st.lat, structure: id, label: more.actual ? `${CHECK_TYPES[kind]}: ${more.actual}${more.allowed ? `, ${more.allowed} allowed` : ''}` : CHECK_TYPES[kind], bad: status === 'fail' },
         };
       };
-      const issues = checkLimits(row.load, type, design.weightAt);
+      const issues = checkLimits(row.load, judged, design.weightAt);
       const day = row.level && beside.some((s) => !coldKnown(s, 'cond', design) || !coldKnown(s, 'gw', design)) ? everyday(id) : null;
       const isLift = (i: { keys: string[]; text: string }) => i.keys.includes('suspension') || / uplift /.test(i.text);
       const lifts = issues.filter(isLift);
       if (day) {
-        const more = checkLimits(day, type, design.weightAt).filter((i) => i.keys.some((q) => q.startsWith('cold') || q === 'suspension')).map((i) => ({ ...i, text: i.text.replace(/ cold /, ' everyday ') }));
+        const more = checkLimits(day, judged, design.weightAt).filter((i) => i.keys.some((q) => q.startsWith('cold') || q === 'suspension')).map((i) => ({ ...i, text: i.text.replace(/ cold /, ' everyday ') }));
         const had = issues.length ? new Set(issues.flatMap((i) => i.keys.map((q) => q.replace(/^hot/, 'cold')))) : null;
         for (const i of more) {
           if (i.keys.some((q) => had?.has(q))) continue;
@@ -531,13 +534,13 @@ function structureChecks(p: CheckInput, idx: LineIndex, at: SpansAt, cache: Line
       const turns = issues.filter((i) => i.keys.includes('angle'));
       const loads = issues.filter((i) => !lifts.includes(i) && !turns.includes(i));
       const tower = DEF_BY_ID[st.defId].role === 'line';
-      if (tower || st.typeCode) out.push(limitCheck(mk, st, type, row, day, beside, design, loads.map((i) => i.text)));
+      if (tower || st.typeCode) out.push(limitCheck(mk, st, type, fits, row, day, beside, design, loads.map((i) => i.text)));
       if (!angled.has(id)) {
-        const a = angleCheck(mk, st, type, row, structures, spans, at, design, turns.map((i) => i.text));
+        const a = angleCheck(mk, st, type, fits, row, structures, spans, at, design, turns.map((i) => i.text));
         if (a) { out.push(a); angled.add(id); }
       }
-      out.push(upliftCheck(mk, type, row, day, beside, design, lifts.map((i) => i.text), lifts.some((i) => i.keys.includes('suspension'))));
-      if (design.takeoff && tower && row.take?.angle != null) out.push(agreeCheck(mk, st, type, row, design));
+      out.push(upliftCheck(mk, st, judged, fits, row, day, beside, design, lifts.map((i) => i.text), lifts.some((i) => i.keys.includes('suspension'))));
+      if (design.takeoff && tower && row.take?.angle != null) out.push(agreeCheck(mk, st, type, fits, row, design));
     }
   });
   if (!design.takeoff && data.lines.length && (design.towers.length || Object.values(structures).some((s) => s.typeCode))) {
@@ -546,17 +549,31 @@ function structureChecks(p: CheckInput, idx: LineIndex, at: SpansAt, cache: Line
   }
   return out;
 }
+/** What a row of the tower types is for: "North, 69 kV, tension". Empty where it does not say. */
+const towerDetails = (t: TowerType) => [t.project, t.kv && VOLTAGES[t.kv].label, t.duty && DUTY_LABEL[t.duty].toLowerCase()].filter(Boolean).join(', ');
+/** A tower type by its code, with what tells it apart from others of that code. */
+export const towerName = (t: TowerType) => { const d = towerDetails(t); return d ? `${t.code} (${d})` : t.code; };
+/** Why a structure with a type code has no type to go by. `fits` = the rows to choose from. */
+function noType(st: Structure, fits: TowerType[], design: LineDesign): string {
+  if (fits.length) return `Type code ${st.typeCode} fits ${fits.length} entries of the tower type table: ${fits.map((t) => towerDetails(t) || 'no voltage, project or duty').join('; ')}. Choose one in Properties.`;
+  return `Type ${st.typeCode} is ${towerMatches(st.typeCode, design.towers).length ? `in the tower type table, but not for ${VOLTAGES[st.voltage].label}` : 'not in the tower type table'}.`;
+}
+/** The most uplift any of these rows allows: beyond it is a fault whichever is chosen. */
+function mostUplift(fits: TowerType[]): TowerType {
+  const most = (k: 'uplift' | 'upliftGw') => { const v = fits.flatMap((t) => t[k] ?? []); return v.length ? { [k]: Math.max(...v) } : {}; };
+  return { code: fits[0].code, ...most('uplift'), ...most('upliftGw') };
+}
 type Make = (kind: 'limits' | 'angle' | 'uplift' | 'agree', status: CheckStatus, more: Pick<CheckRecord, 'what' | 'detail'> & Partial<CheckRecord>) => CheckRecord;
 
-function limitCheck(mk: Make, st: Structure, type: TowerType | null, row: OnLine, day: LoadSpan | null, beside: Span[], design: LineDesign, over: string[]): CheckRecord {
+function limitCheck(mk: Make, st: Structure, type: TowerType | null, fits: TowerType[], row: OnLine, day: LoadSpan | null, beside: Span[], design: LineDesign, over: string[]): CheckRecord {
   const none = (detail: string, steps = [detail]) => mk('limits', 'none', { what: 'tower limits not evaluated', detail, steps });
-  if (!type) return none(st.typeCode ? `Type ${st.typeCode} is not in the tower type table.` : 'No type code is entered.');
+  if (!type) return none(st.typeCode ? noType(st, fits, design) : 'No type code is entered.');
   const { load } = row;
   const items: Item[] = [];
   const lacks: string[] = [];
-  const steps = [`Type ${type.code}, by its code ${st.typeCode}.`];
+  const steps = [`Type ${towerName(type)}, by its code ${st.typeCode}${towerMatches(st.typeCode, design.towers, st).length > 1 ? ' and chosen in Properties' : ''}.`];
   const half = [row.back, row.ahead].filter((v): v is number => v != null).map((v) => `half of ${v.toFixed(2)} m`);
-  if (type.wind == null) lacks.push(`the wind span limit of type ${type.code}`);
+  if (type.wind == null) lacks.push(`the wind span limit of type ${towerName(type)}`);
   else {
     const all = [{ name: 'Wind span', v: load.wind }, ...load.attachments.map((r) => ({ name: `${r.name} wind span`, v: attachmentTotal(r, 'wind')! }))];
     const w = all.reduce((a, b) => (b.v > a.v + 0.5 ? b : a));
@@ -567,7 +584,7 @@ function limitCheck(mk: Make, st: Structure, type: TowerType | null, row: OnLine
     if (!rows.length) continue;
     const wire = key === 'gw' ? 'OPGW' : 'conductor';
     const max = key === 'gw' ? type.weightGw : type.weight;
-    if (max == null) { lacks.push(`the ${wire} weight span limit of type ${type.code}`); continue; }
+    if (max == null) { lacks.push(`the ${wire} weight span limit of type ${towerName(type)}`); continue; }
     if (!row.level) { lacks.push('a ground elevation here or beside it'); continue; }
     for (const when of LIMITS_AT[design.weightAt]) {
       const got = rows.flatMap((r) => { const v = attachmentTotal(r, when); return v == null ? [] : [{ name: r.name, v }]; }).sort((a, b) => b.v - a.v)[0];
@@ -581,25 +598,31 @@ function limitCheck(mk: Make, st: Structure, type: TowerType | null, row: OnLine
   steps.push(...items.map((i) => `${i.text}.`), 'Up to 0.5 m over a limit counts as rounding.');
   if (lacks.length) steps.push(`Not entered: ${list(lacks)}.`);
   const g = least(items);
-  const nums = g ? { actual: num(g.v, ' m', 1), allowed: `${g.max} m`, margin: left(g.spare, ' m', 1), spare: g.spare, used: Math.max(...items.map((i) => (i.v <= 0 ? 0 : i.max > 0 ? i.v / i.max : Infinity))), governs: g.governs, source: `Type ${type.code}, ${basisSource(design, 'towers')}` } : {};
-  if (over.length) return mk('limits', 'fail', { what: `past the limits of type ${type.code}`, detail: joined(over), basis: over.join('|'), ...nums, steps });
+  const nums = g ? { actual: num(g.v, ' m', 1), allowed: `${g.max} m`, margin: left(g.spare, ' m', 1), spare: g.spare, used: Math.max(...items.map((i) => (i.v <= 0 ? 0 : i.max > 0 ? i.v / i.max : Infinity))), governs: g.governs, source: `Type ${towerName(type)}, ${basisSource(design, 'towers')}` } : {};
+  if (over.length) return mk('limits', 'fail', { what: `past the limits of type ${towerName(type)}`, detail: joined(over), basis: over.join('|'), ...nums, steps });
   if (lacks.length) return none(`Not entered: ${list(lacks)}.`, steps);
-  return mk('limits', 'pass', { what: `within the limits of type ${type.code}`, detail: `Nearest to its limit: ${g!.governs}.`, ...nums, steps });
+  return mk('limits', 'pass', { what: `within the limits of type ${towerName(type)}`, detail: `Nearest to its limit: ${g!.governs}.`, ...nums, steps });
 }
 
-function angleCheck(mk: Make, st: Structure, type: TowerType | null, row: OnLine, structures: CheckInput['structures'], spans: CheckInput['spans'], at: SpansAt, design: LineDesign, over: string[]): CheckRecord | null {
+function angleCheck(mk: Make, st: Structure, type: TowerType | null, fits: TowerType[], row: OnLine, structures: CheckInput['structures'], spans: CheckInput['spans'], at: SpansAt, design: LineDesign, over: string[]): CheckRecord | null {
   if (type) {
     if (row.load.angle == null) return null;
     const a = Math.abs(row.load.angle);
-    const source = `Type ${type.code}, ${basisSource(design, 'towers')}`;
+    const source = `Type ${towerName(type)}, ${basisSource(design, 'towers')}`;
     const under = type.angleMin != null && a < type.angleMin - 0.05;
     const max = under ? type.angleMin! : type.angleMax;
-    const steps = [`The line turns ${a.toFixed(2)}° here.`, `Type ${type.code}: ${type.angleMin != null ? `from ${type.angleMin}°` : 'no smallest angle'}, ${type.angleMax != null ? `up to ${type.angleMax}°` : 'no largest angle entered'}.`];
+    const steps = [`The line turns ${a.toFixed(2)}° here.`, `Type ${towerName(type)}: ${type.angleMin != null ? `from ${type.angleMin}°` : 'no smallest angle'}, ${type.angleMax != null ? `up to ${type.angleMax}°` : 'no largest angle entered'}.`];
     const sp = max == null ? undefined : under ? a - max : max - a;
     const nums = sp == null ? { actual: `${a.toFixed(1)}°` } : { actual: `${a.toFixed(1)}°`, allowed: under ? `${max}° or more` : `${max}°`, margin: left(sp, '°', 1), spare: sp, source };
     if (over.length) return mk('angle', 'fail', { what: `line angle ${a.toFixed(1)}°`, detail: joined(over), basis: over.join('|'), ...nums, steps });
-    if (type.angleMax == null) { const text = `Not entered: the largest line angle of type ${type.code}.`; return mk('angle', 'none', { what: 'line angle not evaluated', detail: text, ...nums, steps }); }
-    return mk('angle', 'pass', { what: `line angle ${a.toFixed(1)}°`, detail: `Within type ${type.code}.`, ...nums, steps });
+    if (type.angleMax == null) { const text = `Not entered: the largest line angle of type ${towerName(type)}.`; return mk('angle', 'none', { what: 'line angle not evaluated', detail: text, ...nums, steps }); }
+    return mk('angle', 'pass', { what: `line angle ${a.toFixed(1)}°`, detail: `Within type ${towerName(type)}.`, ...nums, steps });
+  }
+  if (fits.length) {
+    if (row.load.angle == null) return null;
+    const a = Math.abs(row.load.angle);
+    const text = noType(st, fits, design);
+    return mk('angle', 'none', { what: 'line angle not evaluated', detail: text, actual: `${a.toFixed(1)}°`, steps: [`The line turns ${a.toFixed(2)}° here.`, text] });
   }
   // without a type of the project it is judged by what is drawn
   const def = DEF_BY_ID[st.defId];
@@ -612,7 +635,7 @@ function angleCheck(mk: Make, st: Structure, type: TowerType | null, row: OnLine
   return mk('angle', remark ? 'fail' : 'pass', { what: `line angle ${a.toFixed(1)}°`, detail: remark ? `${def.short}. ${remark.replace(' — ', ', ')}.` : `Within what the ${def.short} is drawn for.`, ...nums, steps });
 }
 
-function upliftCheck(mk: Make, type: TowerType | null, row: OnLine, day: LoadSpan | null, beside: Span[], design: LineDesign, over: string[], hung: boolean): CheckRecord {
+function upliftCheck(mk: Make, st: Structure, type: TowerType | null, fits: TowerType[], row: OnLine, day: LoadSpan | null, beside: Span[], design: LineDesign, over: string[], hung: boolean): CheckRecord {
   const { load, level } = row;
   const items: Item[] = [];
   const lacks: string[] = [];
@@ -631,16 +654,19 @@ function upliftCheck(mk: Make, type: TowerType | null, row: OnLine, day: LoadSpa
     }
   }
   const g = least(items);
+  // held by some of the rows that fit, not by all
+  const open = fits.length > 0 && !load.suspension && items.some((i) => negativeSpan(i.v));
   const steps = [
     'The weight span is the distance between the low points of the wire on both sides. Below 0 the wire pulls up.',
     ...items.map((i) => `${i.text}.`),
-    load.suspension ? 'Suspension strings cannot hold any uplift.' : type?.uplift != null || type?.upliftGw != null ? `Type ${type.code} holds ${type.uplift ?? 0} m of conductor and ${type.upliftGw ?? 0} m of OPGW uplift.` : 'No uplift limit is entered, so any uplift counts.',
+    load.suspension ? 'Suspension strings cannot hold any uplift.' : type?.uplift != null || type?.upliftGw != null ? `${fits.length ? `The entries of type ${type.code} hold at most` : `Type ${towerName(type)} holds`} ${type.uplift ?? 0} m of conductor and ${type.upliftGw ?? 0} m of OPGW uplift.` : 'No uplift limit is entered, so any uplift counts.',
     ...(lacks.length && level ? [`Not entered: ${list(lacks)}.`] : []),
     ...(level && load.windy.cond == null ? ['With wind it is not looked at: no wind value is entered.'] : []),
   ];
-  const nums = g ? { actual: `${spanText(g.v)} m weight span`, allowed: g.max ? `${g.max} m uplift` : 'No uplift', margin: left(g.spare), spare: g.spare, governs: g.governs, source: g.max ? `Type ${type!.code}, ${basisSource(design, 'towers')}` : load.suspension ? 'Suspension strings' : 'No uplift limit entered' } : {};
+  const nums = g ? { actual: `${spanText(g.v)} m weight span`, allowed: g.max ? `${g.max} m uplift` : 'No uplift', margin: left(g.spare), spare: g.spare, governs: g.governs, source: g.max ? `Type ${towerName(type!)}, ${basisSource(design, 'towers')}` : load.suspension ? 'Suspension strings' : 'No uplift limit entered' } : {};
   if (over.length) return mk('uplift', 'fail', { what: hung ? 'uplift on a suspension tower' : 'uplift', detail: joined(over), basis: over.join('|'), ...nums, steps });
   const none = (detail: string, more: Partial<CheckRecord> = {}) => mk('uplift', 'none', { what: 'uplift not evaluated', detail, steps, ...more });
+  if (open) return none(noType(st, fits, design));
   if (!level) return none('A ground elevation here or beside it is missing.', { action: { do: 'terrain', text: 'Load terrain' } });
   if (!load.attachments.length) return none('No wires are drawn here.');
   if (lacks.length) return none(`Not entered: ${list(lacks)}. Uplift is worst when the wires are cold.`);
@@ -648,7 +674,7 @@ function upliftCheck(mk: Make, type: TowerType | null, row: OnLine, day: LoadSpa
 }
 
 /** The drawn structure, the typed code and the type the quantity rules choose: nothing is changed, only compared. */
-function agreeCheck(mk: Make, st: Structure, type: TowerType | null, row: OnLine, design: LineDesign): CheckRecord {
+function agreeCheck(mk: Make, st: Structure, type: TowerType | null, fits: TowerType[], row: OnLine, design: LineDesign): CheckRecord {
   const { take } = row;
   const def = DEF_BY_ID[st.defId];
   // a pole does not say how it holds the wires
@@ -662,7 +688,7 @@ function agreeCheck(mk: Make, st: Structure, type: TowerType | null, row: OnLine
   const all = `${cap(drawnText)}, ${typedText}, ${ruleText}.`;
   const steps = [
     `Drawn structure: ${def.short}${drawn ? `, with ${drawn} strings` : ', which does not say how it holds the wires'}.`,
-    `Typed: ${st.typeCode ? `${st.typeCode}${type ? `, which is type ${type.code}` : ', not in the tower type table'}` : 'no type code'}.`,
+    `Typed: ${st.typeCode ? `${st.typeCode}${type ? `, which is type ${towerName(type)}` : fits.length ? `, which fits ${fits.length} entries of type ${fits[0].code}` : ', not in the tower type table'}` : 'no type code'}.`,
     `Line angle ${take!.angle!.toFixed(2)}°: ${rule ? `the quantity rules choose type ${rule}${holds ? `, counted with ${holds} strings` : ', with no string counts entered'}` : 'no type is entered for this angle'}.`,
   ];
   const codes = take!.typeNote === 'differs';
@@ -671,7 +697,7 @@ function agreeCheck(mk: Make, st: Structure, type: TowerType | null, row: OnLine
   if (codes || strings) return mk('agree', 'warn', { what: codes ? `type ${st.typeCode} is not the one for its angle` : `drawn with ${drawn} strings, counted with ${holds}`, detail: `${all} Nothing was changed.`, ...nums });
   const none = (detail: string) => mk('agree', 'none', { what: 'tower type not compared', detail, ...nums });
   if (!rule) return none('No tower type is entered for this line angle.');
-  if (st.typeCode && !type) return none(`Type ${st.typeCode} is not in the tower type table.`);
+  if (st.typeCode && !type) return none(noType(st, fits, design));
   if (!st.typeCode && !(drawn && holds)) return none(`No type code is entered, and the drawing cannot be compared with type ${rule}.`);
   return mk('agree', 'pass', { what: 'tower type agrees', detail: all, ...nums });
 }

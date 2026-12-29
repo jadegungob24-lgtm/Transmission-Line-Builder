@@ -1,17 +1,18 @@
-import { DEF_BY_ID, defSupports, insulatorRange, STRUCTURE_DEFS, structureHeight } from '../../catalog/structures';
+import { canExtend, DEF_BY_ID, defSupports, insulatorRange, STRUCTURE_DEFS, structureHeight } from '../../catalog/structures';
 import { VOLTAGES } from '../../catalog/voltages';
 import { conductorName } from '../../core/criteria';
 import { CrsId, gridLine, projectSt } from '../../core/crs';
-import { hotKnown, type LineDesign } from '../../core/lineDesign';
+import { MAX_BODY, MAX_LEG, readLength } from '../../core/extensions';
+import { DUTY_LABEL, hotKnown, type LineDesign, type TowerType } from '../../core/lineDesign';
 import { roadId, roadsByStructure } from '../../core/roads';
-import { MAX_NAME, structureTag } from '../../core/store';
-import { detailsDraft, listPatch, MAX_HW, readDetails, readInsulator, setHw, typePatch } from '../../core/structureEdits';
+import { MAX_NAME, structureTag, useStore } from '../../core/store';
+import { detailsDraft, isNote, listPatch, MAX_HW, readDetails, readExtensionText, readInsulator, setHw, typePatch, unusedExtension } from '../../core/structureEdits';
 import { HW_COLUMNS } from '../../core/structureList';
 import { QTY_COLUMNS } from '../../core/takeoff';
 import { hasElev, surveyedElev } from '../../core/terrain';
 import type { Road, Span, Structure } from '../../core/types';
 import { angleRemark, lineAngle, SpansAt, spansAt } from '../../network/connectivity';
-import { negativeSpan, overWeight, towerTypeOf, WeightCase } from '../../network/loadSpans';
+import { negativeSpan, overWeight, towerKey, towerMatches, towerTypeOf, WeightCase } from '../../network/loadSpans';
 import { chainage } from '../../network/profile';
 import { angleText, OnLine, ScheduleData } from '../../network/scheduleData';
 import { readNum } from '../readNum';
@@ -39,7 +40,7 @@ export class Row {
   get place() { return (this.crsAt ??= projectSt(this.st, this.all.crs)); }
   /** Change of direction (°), without its side. */
   get angle() { return this.on?.load.angle != null ? Math.abs(this.on.load.angle) : this.on || this.several ? null : (this.ang ??= { v: lineAngle(this.st, this.all.structures, this.all.spans, near(this)) }).v; }
-  get remark() { return towerTypeOf(this.st.typeCode, this.all.design.towers) ? null : angleRemark(this.st, lineAngle(this.st, this.all.structures, this.all.spans, near(this))); }
+  get remark() { return towerTypeOf(this.st.typeCode, this.all.design.towers, this.st) ? null : angleRemark(this.st, lineAngle(this.st, this.all.structures, this.all.spans, near(this))); }
 }
 export interface Shared {
   structures: Record<string, Structure>;
@@ -104,18 +105,40 @@ const detail = (key: 'typeCode' | 'heightM' | 'elev') => ({
     return why ? { error: why } : { patch };
   },
 });
-const word = (key: 'body' | 'soil' | 'remarks', max: number) => ({
+const word = (key: 'soil' | 'remarks', max: number) => ({
   from: (r: Row) => r.st.list?.[key] ?? '',
   read: (st: Structure, text: string): Read => (text.trim().length > max ? { error: `Use up to ${max} characters` } : { patch: listPatch(st, { [key]: text.trim() || undefined }) }),
 });
-const leg = (i: number) => ({
-  from: (r: Row) => r.st.list?.legs?.[i] ?? '',
-  read: (st: Structure, text: string): Read => {
-    if (text.trim().length > 20) return { error: 'Use up to 20 characters' };
-    const legs = [0, 1, 2, 3].map((k) => (k === i ? text.trim() : st.list?.legs?.[k] ?? '')) as [string, string, string, string];
-    return { patch: listPatch(st, { legs: legs.some(Boolean) ? legs : undefined }) };
-  },
-});
+/** A body or leg extension: a text for the Structure List whose length raises the tower. */
+const extension = (which: 'body' | 0 | 1 | 2 | 3): Pick<Col, 'value' | 'doubt' | 'edit'> => {
+  const text = (r: Row) => (which === 'body' ? r.st.list?.body : r.st.list?.legs?.[which]) ?? '';
+  return {
+    value: (r) => text(r) || null,
+    doubt: (r) => {
+      // elsewhere it is a plain note
+      if (!text(r) || !canExtend(r.st.defId)) return undefined;
+      if (isNote(r.st, which)) return 'Not a length, so it does not change the height';
+      if (r.st.ext || !readLength(text(r), which === 'body' ? MAX_BODY : MAX_LEG)) return undefined;
+      return unusedExtension(r.st) ? 'Only a note so far, so it does not change the height. Properties has a button to use it'
+        : 'It does not change the height while another extension of this tower is not a length';
+    },
+    edit: { from: text, read: (st, typed) => { const { patch, error } = readExtensionText(st, which, typed); return patch ? { patch } : { error: error! }; } },
+  };
+};
+
+const choices = (st: Structure, towers: TowerType[]) => {
+  const fits = towerMatches(st.typeCode, towers, st);
+  if (fits.length < 2) return [];
+  const some = (k: 'project' | 'duty') => fits.some((t) => t[k]);
+  return fits.map((t) => ({
+    value: towerKey(t),
+    label: [t.project ?? (some('project') ? 'No project' : ''), t.kv ? VOLTAGES[t.kv].label : '', t.duty ? DUTY_LABEL[t.duty] : some('duty') ? 'Any duty' : ''].filter(Boolean).join(' · '),
+  }));
+};
+/** The entries of the tower type table to choose from, where the type code fits several; else none. */
+export const towerChoices = (r: Row) => choices(r.st, r.all.design.towers);
+const CHOOSE = 'Choose…';
+const chosen = (r: Row) => towerChoices(r).find((o) => o.value === r.st.towerId);
 const place = (axis: 'e' | 'n') => ({
   from: (r: Row) => (axis === 'e' ? r.place.easting : r.place.northing).toFixed(3),
   read: (_: Structure, text: string): Read => {
@@ -130,7 +153,7 @@ const weight = (when: WeightCase, wire: 'cond' | 'gw', label: string, title: str
   return {
     id: `w-${when}-${wire}`, group: 'Spans', label, width: 104, title: `${calc} ${title}`, ...show(2, (r) => round(v(r), 2)),
     bad: (r) => {
-      const type = towerTypeOf(r.st.typeCode, r.all.design.towers);
+      const type = towerTypeOf(r.st.typeCode, r.all.design.towers, r.st);
       if (negativeSpan(v(r))) return 'Below zero: the wires pull upwards here';
       return overWeight(v(r), when, wire, type, r.all.design.weightAt) ? `Over the ${wire === 'gw' ? type?.weightGw : type?.weight} m limit of ${type?.code}` : null;
     },
@@ -213,7 +236,7 @@ export const COLS: Col[] = [
     edit: { ...detail('elev'), auto: (r) => surveyedElev(r.st) == null },
   },
   {
-    id: 'height', group: 'Structure', label: 'Height (m)', width: 84, title: 'Total height above ground. While empty, the standard height is shown in grey', ...show(1, (r) => structureHeight(r.st)),
+    id: 'height', group: 'Structure', label: 'Height (m)', width: 84, title: 'Total height above ground, extensions included. While empty, the standard height is shown in grey', ...show(1, (r) => structureHeight(r.st)),
     edit: { ...detail('heightM'), auto: (r) => r.st.heightM == null, off: (r) => (r.isLine ? undefined : 'Stations keep their height') },
   },
   { id: 'angle', group: 'Alignment', label: 'Line angle (°)', width: 92, title: `${calc} Change of direction of the line`, ...measured(2, (r) => r.angle), bad: (r) => r.remark, blank: (r) => (r.angle == null ? lineOnly(r) ?? 'The line ends here' : undefined) },
@@ -257,8 +280,24 @@ export const COLS: Col[] = [
   { id: 'byAngle', group: 'Alignment', label: 'Type for the angle', width: 104, title: `${calc} The tower type the quantity rules choose for the line angle`, value: (r) => r.on?.take?.byAngle ?? null, blank: (r) => lineOnly(r) ?? (r.all.design.takeoff ? undefined : 'Set the quantity rules first, in Quantities') },
   { id: 'lat', group: 'Position', label: 'Latitude', width: 92, title: `${calc} WGS84, degrees`, ...show(6, (r) => r.st.lat) },
   { id: 'lng', group: 'Position', label: 'Longitude', width: 96, title: `${calc} WGS84, degrees`, ...show(6, (r) => r.st.lng) },
-  { id: 'body', group: 'Structure', label: 'Body extension', width: 104, title: typed, value: (r) => r.st.list?.body ?? null, edit: word('body', 30) },
-  ...[0, 1, 2, 3].map((i): Col => ({ id: `leg${i}`, group: 'Structure', label: `Leg ${'ABCD'[i]}`, width: 62, title: `${typed} Leg extension`, value: (r) => r.st.list?.legs?.[i] || null, edit: leg(i) })),
+  {
+    id: 'limits', group: 'Structure', label: 'Limits from', width: 180, title: 'Which entry of the tower types counts, where the type code fits several',
+    value: (r) => chosen(r)?.label ?? null,
+    blank: (r) => (towerChoices(r).length ? 'The type code fits several tower types. Choose one, or its limits are not checked' : undefined),
+    edit: {
+      from: (r) => chosen(r)?.value ?? '',
+      off: (r) => (towerChoices(r).length ? undefined : 'Nothing to choose: the type code does not fit several tower types'),
+      options: (r) => [{ value: '', label: CHOOSE }, ...towerChoices(r)],
+      read: (st, text) => {
+        const q = text.trim().toLowerCase();
+        if (!q || q === CHOOSE.toLowerCase()) return { patch: { towerId: undefined } };
+        const o = choices(st, useStore.getState().design.towers).find((c) => c.value.toLowerCase() === q || c.label.toLowerCase() === q);
+        return o ? { patch: { towerId: o.value } } : { error: `"${text.trim()}" is not one of the tower types to choose from` };
+      },
+    },
+  },
+  { id: 'body', group: 'Structure', label: 'Body extension', width: 104, title: `${typed} Raises a lattice tower and its wires by this length, such as 4.5. Other text is only a note`, ...extension('body') },
+  ...[0, 1, 2, 3].map((i): Col => ({ id: `leg${i}`, group: 'Structure', label: `Leg ${'ABCD'[i]}`, width: 62, title: `${typed} Leg extension in metres. The shortest of the four legs raises a lattice tower and its wires`, ...extension(i as 0 | 1 | 2 | 3) })),
   { id: 'soil', group: 'Structure', label: 'Soil class', width: 82, title: typed, value: (r) => r.st.list?.soil ?? null, edit: word('soil', 20) },
   { id: 'conductor', group: 'Wires', label: 'Conductor', width: 170, title: 'The conductor chosen for its voltage in the wire library, or else the usual one of the class', value: (r) => (r.def.voltages === 'any' ? null : conductorName(r.all.design, r.st.voltage)) },
   ...hardware,

@@ -52,10 +52,20 @@ export interface Zone {
   note?: string;
 }
 
+export const TOWER_DUTIES = ['suspension', 'tension', 'dead-end'] as const;
+export type TowerDuty = (typeof TOWER_DUTIES)[number];
+export const DUTY_LABEL: Record<TowerDuty, string> = { suspension: 'Suspension', tension: 'Tension', 'dead-end': 'Dead-end' };
+
 /** What a tower type may carry. Omitted = no limit set. */
 export interface TowerType {
   /** Start of the type codes it covers, e.g. "SC-C". */
   code: string;
+  /** Only for lines of this voltage; omitted = any. */
+  kv?: VoltageId;
+  /** The project the type was designed for, when types of several share a name. */
+  project?: string;
+  /** What these limits are for, when a tower has other ones in another use. */
+  duty?: TowerDuty;
   config?: string;
   use?: string;
   /** Chosen by itself where the line angle is above this (°), unless a type with a higher one fits. */
@@ -146,7 +156,9 @@ export function readConstants(w: any): WireConstants {
 function readTower(t: any): TowerType | null {
   if (!t || typeof t.code !== 'string' || !t.code.trim()) return null;
   const out: TowerType = { code: t.code.trim().slice(0, 20) };
-  for (const k of ['config', 'use'] as const) if (typeof t[k] === 'string' && t[k].trim()) out[k] = t[k].trim().slice(0, 30);
+  if (typeof t.kv === 'string' && Object.keys(VOLTAGES).includes(t.kv)) out.kv = t.kv as VoltageId;
+  if (TOWER_DUTIES.includes(t.duty)) out.duty = t.duty;
+  for (const k of ['project', 'config', 'use'] as const) if (typeof t[k] === 'string' && t[k].trim()) out[k] = t[k].trim().slice(0, 30);
   for (const k of TOWER_LIMITS) if (typeof t[k] === 'number' && isFinite(t[k]) && t[k] >= 0 && t[k] <= 10000) out[k] = t[k];
   return out;
 }

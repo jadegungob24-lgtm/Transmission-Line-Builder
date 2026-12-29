@@ -15,6 +15,7 @@ import { LineNote, readNotes } from '../network/lineNotes';
 import { traceLines } from '../network/lines';
 import { GroundPt, readGround, setActiveGround } from './surveyGround';
 import { surveyedElev } from './terrain';
+import { readExtension } from './extensions';
 import { typePatch } from './structureEdits';
 import { dropRevisions } from '../ui/revisionDb';
 import type { Overlay, ProjectMeta, Road, RoadClass, Selection, Span, Structure, Tool } from './types';
@@ -353,7 +354,8 @@ function readDetails(s: any): Partial<Structure> {
     legs: Array.isArray(l.legs) && l.legs.some((q: unknown) => word(q, 20)) ? [0, 1, 2, 3].map((i) => word(l.legs[i], 20) ?? '') as [string, string, string, string] : undefined,
     hw: l.hw && typeof l.hw === 'object' ? Object.fromEntries(Object.entries(l.hw).filter(([, v]) => typeof v === 'number' && isFinite(v) && v >= 0 && v < 1000).slice(0, 30)) as Record<string, number> : undefined,
   } : undefined;
-  return { list: list && Object.values(list).some((v) => v != null) ? list : undefined, typeCode: typeof s.typeCode === 'string' && s.typeCode.trim() ? s.typeCode.trim().slice(0, 40) : undefined, heightM: n(s.heightM, 300), attach, survey };
+  return { list: list && Object.values(list).some((v) => v != null) ? list : undefined, typeCode: typeof s.typeCode === 'string' && s.typeCode.trim() ? s.typeCode.trim().slice(0, 40) : undefined, heightM: n(s.heightM, 300), attach, survey,
+    ext: readExtension(s.ext), towerId: word(s.towerId, 120) };
 }
 
 function readJson(key: string): any {
@@ -509,7 +511,7 @@ export function nameProblem(id: string, name: string): string | null {
 }
 
 /** Fields an info-panel edit can change; Cancel puts these back. */
-const DIRTY_FIELDS = ['defId', 'lng', 'lat', 'rotation', 'manualRot', 'insLen', 'name', 'typeCode', 'heightM', 'attach', 'survey'] as const;
+const DIRTY_FIELDS = ['defId', 'lng', 'lat', 'rotation', 'manualRot', 'insLen', 'name', 'typeCode', 'heightM', 'attach', 'survey', 'ext', 'towerId'] as const;
 const EDIT_FIELDS = [...DIRTY_FIELDS, 'elev'] as const;
 
 function changedIds(base: Record<string, Structure>, now: Record<string, Structure>): string[] {
@@ -922,11 +924,10 @@ export const useStore = create<State>()((set, get) => ({
     if (!st || !def || def.role !== 'line' || !defSupports(def, st.voltage) || st.defId === defId) return;
     const change = typePatch(st, defId);
     if (!change) return;
-    const { insLen } = change;
     const next: Structure = { ...st, ...change };
     const structures = { ...s.structures, [id]: next };
     const edit = immediate && s.edit && s.edit.base[id]
-      ? { id: s.edit.id, base: { ...s.edit.base, [id]: { ...s.edit.base[id], defId, insLen } } }
+      ? { id: s.edit.id, base: { ...s.edit.base, [id]: { ...s.edit.base[id], ...change } } }
       : s.edit;
     set({ structures, network: computeNetwork(structures, s.spans), edit });
   },

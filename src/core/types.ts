@@ -23,6 +23,10 @@ export interface Structure {
   typeCode?: string;
   /** Total height above ground (m); omitted = the catalog height. */
   heightM?: number;
+  /** Extensions that raise the tower (m), on top of its basic height. The total height and typed wire heights already contain them. */
+  ext?: import('./extensions').Extension;
+  /** The entry of the tower type table chosen for it, by its key; omitted = found by the type code. */
+  towerId?: string;
   /** Heights above ground where the wires attach (m); omitted = from the catalog model. */
   attach?: AttachHeights;
   /** Surveyed ground elevation and where it was taken. It stops applying when the structure moves away. */
@@ -32,7 +36,7 @@ export interface Structure {
 }
 
 export interface ListDetails {
-  /** Body extension, e.g. "BTB+4.5BE". */
+  /** Body extension as written on the schedule, e.g. "BTB+4.5BE". `Structure.ext` has the length that counts. */
   body?: string;
   /** Leg extensions A to D. */
   legs?: [string, string, string, string];

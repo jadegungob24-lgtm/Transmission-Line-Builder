@@ -1,3 +1,4 @@
+import type { VoltageId } from '../catalog/voltages';
 import type { TowerType } from './lineDesign';
 
 // Quantities of one line, worked out from the coordinates of its structures and the counts
@@ -169,13 +170,28 @@ export function deviation(a: Place, b: Place, c: Place, pi = Math.PI): number | 
   return 180 - Math.acos(cos) * (180 / pi);
 }
 
+/** Codes are compared without case and punctuation, as in network/loadSpans.ts. */
+const plain = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+export const sameCode = (a: string, b: string) => plain(a) === plain(b);
+/** The types for structures of a voltage: a row of that voltage goes before one of any voltage with the same code. No voltage = all of them. */
+export function typesAt(towers: TowerType[], voltage?: VoltageId): TowerType[] {
+  if (!voltage) return towers;
+  const own = towers.filter((t) => t.kv === voltage);
+  return towers.filter((t) => t.kv === voltage || (!t.kv && !own.some((q) => sameCode(q.code, t.code))));
+}
+/** What is certain of rows with one code while none is chosen: the code, and that no row allows more than the largest angle. */
+export function commonType(rows: TowerType[]): TowerType {
+  if (rows.length === 1) return rows[0];
+  return { code: rows[0].code, ...(rows.every((t) => t.angleMax != null) ? { angleMax: Math.max(...rows.map((t) => t.angleMax!)) } : {}) };
+}
+
 /**
  * The type to use at a line angle: the one with the highest "chosen above" that the angle passes. Null = none.
- * One chosen above 0 also takes a line that runs straight on.
+ * One chosen above 0 also takes a line that runs straight on. With a voltage, types of another one are left out.
  */
-export function typeForAngle(angle: number | null, towers: TowerType[]): TowerType | null {
+export function typeForAngle(angle: number | null, towers: TowerType[], voltage?: VoltageId): TowerType | null {
   if (angle == null) return null;
-  return towers.filter((t) => t.over != null && (angle > t.over || t.over === 0)).sort((a, b) => b.over! - a.over!)[0] ?? null;
+  return typesAt(towers, voltage).filter((t) => t.over != null && (angle > t.over || t.over === 0)).sort((a, b) => b.over! - a.over!)[0] ?? null;
 }
 
 /** Round up, without a full step for what a span of exactly so many metres is off by in its last digits (under a hundredth of a millimetre). */
@@ -187,6 +203,9 @@ export interface TakeoffPoint extends Place {
   id: string;
   /** Type code typed for the structure. */
   code?: string;
+  voltage?: VoltageId;
+  /** The entry of the tower types chosen for it. */
+  towerId?: string;
   /** Counts typed for it, by column key. */
   typed: Counts;
   /** Counts known in another way, used while nothing is typed. */
@@ -246,7 +265,7 @@ export interface Takeoff {
 /** `matchType` finds the entry of `towers` that a typed code belongs to. */
 export function takeoff(
   points: TakeoffPoint[], rules: TakeoffRules, towers: TowerType[],
-  matchType: (code: string | undefined, towers: TowerType[]) => TowerType | null,
+  matchType: (code: string | undefined, towers: TowerType[], of: Pick<TakeoffPoint, 'voltage' | 'towerId'>) => TowerType | null,
   opts: { used?: number; insulators?: LineInsulators; pi?: number } = {},
 ): Takeoff {
   const last = points.length - 1;
@@ -256,12 +275,12 @@ export function takeoff(
     if (i) station += spans[i - 1];
     const inner = i > 0 && i < last;
     const angle = inner ? deviation(points[i - 1], p, points[i + 1], opts.pi) : null;
-    const rule = typeForAngle(angle, towers);
-    const own = matchType(p.code, towers);
-    const type = p.code ? own : rule;
+    const rule = typeForAngle(angle, towers, p.voltage);
+    const own = matchType(p.code, towers, p);
+    const type = p.code ? own : rule && commonType(typesAt(towers, p.voltage).filter((t) => sameCode(t.code, rule.code)));
     // the same leeway as the limits in the checks
     const aboveMax = angle != null && type?.angleMax != null && angle > type.angleMax + 0.05 ? type.angleMax : null;
-    const typeNote: TypeNote = p.code ? (!own ? (inner ? 'unknown' : null) : inner && rule && rule !== own ? 'differs' : null) : inner && !rule ? 'none' : null;
+    const typeNote: TypeNote = p.code ? (!own ? (inner ? 'unknown' : null) : inner && rule && !sameCode(rule.code, own.code) ? 'differs' : null) : inner && !rule ? 'none' : null;
     const auto: TakeoffRow['auto'] = {};
     const qty: TakeoffRow['qty'] = {};
     for (const c of QTY_COLUMNS) {
@@ -329,7 +348,8 @@ export function takeoff(
   };
   const conductor = wires(rules.phases * rules.bundle, rules.extraPct);
   const joints = conductor.length / rules.jointEvery;
-  const types = towers.map((t) => ({ code: t.code, count: rows.filter((r, i) => r.type === t.code && !points[i].again).length }));
+  // several rows can have one code: it is counted once
+  const types = towers.filter((t, k) => towers.findIndex((q) => sameCode(q.code, t.code)) === k).map((t) => ({ code: t.code, count: rows.filter((r, i) => r.type != null && sameCode(r.type, t.code) && !points[i].again).length }));
   return {
     rows, length, used, totals, empty,
     insulators: Object.fromEntries(INSULATORS.map((q) => {

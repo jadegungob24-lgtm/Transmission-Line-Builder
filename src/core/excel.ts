@@ -7,7 +7,7 @@ import { ownText, projectWidths, traceAlignmentChains } from './row';
 import { pathLengthM, roadConnections, roadId, ROAD_STYLE } from './roads';
 import { roadPath, structureTag } from './store';
 import type { TowerType } from './lineDesign';
-import type { InsulatorKey, Takeoff, TakeoffRules } from './takeoff';
+import { sameCode, typesAt, type InsulatorKey, type Takeoff, type TakeoffRules } from './takeoff';
 import type { Road, Span, Structure } from './types';
 import { angleRemark, lineAngle, neighbours } from '../network/connectivity';
 
@@ -314,7 +314,7 @@ function buildNgcpLineSheet(
     } else if (own && !(isConnectedLine && isInterior)) {
       typeCell = strCell(isStation ? 'GANTRY' : null, { fontWeight: 'bold' });
     } else if (own) {
-      typeCell = fmlCell(typeFormula(`G${r}`, own.towers), undefined, { align: 'center', fontWeight: 'bold' });
+      typeCell = fmlCell(typeFormula(`G${r}`, typesAt(own.towers, st.voltage)), undefined, { align: 'center', fontWeight: 'bold' });
     } else if (isStation) {
       typeCell = strCell('GANTRY', { fontWeight: 'bold' });
     } else if (isConnectedLine && isInterior) {
@@ -523,7 +523,12 @@ function buildNgcpLineSheet(
     // Rows ttStart..ttStart+5: OPGW length + DQ4–DV4 COUNTIF summary table
     const ttStart = opgwSagRow + 1;
     const range = (t: TowerType) => (t.angleMin == null && t.angleMax == null ? '-' : `${t.angleMin ?? 0}°-${t.angleMax ?? 180}°`);
-    const towerTypes: { range: string; code: string; symbol: string }[] = own ? own.towers.map((t) => ({ range: range(t), code: t.code, symbol: t.config ?? '-' })) : [
+    // one row for each code, as they are counted; its entries can differ in what they are for
+    const each = (code: string, text: (t: TowerType) => string) => {
+      const here = typesAt(own!.towers, vId).filter((t) => sameCode(t.code, code));
+      return [...new Set((here.length ? here : own!.towers.filter((t) => sameCode(t.code, code))).map(text))].join(' / ');
+    };
+    const towerTypes: { range: string; code: string; symbol: string }[] = own ? own.take.types.map(({ code }) => ({ range: each(code, range), code, symbol: each(code, (t) => t.config ?? '-') })) : [
       { range: '0°-1°', code: 'DQ4', symbol: 'Triangle' },
       { range: '0°-5°', code: 'DR4', symbol: 'Triangle' },
       { range: '0°-10°', code: 'DS4', symbol: 'Triangle' },

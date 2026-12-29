@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { VOLTAGES, VoltageId } from '../catalog/voltages';
 import type { LineDesign } from '../core/lineDesign';
 import { MAX_TOWERS, TOWER_COLS as COLS, towerDraft, TowerDraft, TowerErrors } from './towerDraft';
 import './lineSettings.css';
@@ -38,6 +39,7 @@ export function TowerTypes({ rows, errors, weightAt, onRows, onWeightAt }: {
     <>
       <p className="muted small">
         A structure belongs to the longest code its type code starts with: SC-C-BT belongs to SC-C.
+        Rows with the same code need another voltage, project or duty. If several fit a structure, choose one in its Properties.
         Empty = no limit, except that any uplift is pointed out until an uplift limit is set.
         Uplift is looked for hot, cold and with wind, and on each side of a tension structure.
       </p>
@@ -84,18 +86,26 @@ export function TowerTypes({ rows, errors, weightAt, onRows, onWeightAt }: {
 function TowerRow({ r, i, errors, focus, onChange, onRemove }: {
   r: TowerDraft; i: number; errors?: TowerErrors; focus: boolean; onChange: (r: TowerDraft) => void; onRemove: () => void;
 }) {
-  const name = r.code.trim() || `row ${i + 1}`;
+  const name = [r.code.trim() || `row ${i + 1}`, r.project.trim(), ...COLS.flatMap((c) => (r[c.key] && c.options?.find(([v]) => v === r[c.key])?.[1]) || [])].filter(Boolean).join(', ');
   return (
     <>
       <tr>
         {COLS.map((c, k) => (
           <td key={c.key} className={c.key === 'code' ? 'ls-name' : undefined}>
-            <input
-              data-row={i} data-col={k} autoFocus={focus && k === 0} className={c.max ? 'wide' : undefined}
-              inputMode={c.max ? 'text' : 'decimal'} maxLength={c.max ?? 12}
-              aria-label={`${c.title}, ${name}`} aria-invalid={!!errors?.[c.key]} value={r[c.key]}
-              onChange={(e) => onChange({ ...r, [c.key]: e.target.value })}
-            />
+            {c.options ? (
+              <select className="crs-select" aria-label={`${c.title}, ${name}`} value={r[c.key]} onChange={(e) => onChange({ ...r, [c.key]: e.target.value })}>
+                {c.options.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+                {/* a lower voltage can come from a file */}
+                {!c.options.some(([v]) => v === r[c.key]) && <option value={r[c.key]}>{VOLTAGES[r[c.key] as VoltageId]?.label ?? r[c.key]}</option>}
+              </select>
+            ) : (
+              <input
+                data-row={i} data-col={k} autoFocus={focus && k === 0} className={c.max ? 'wide' : undefined}
+                inputMode={c.max ? 'text' : 'decimal'} maxLength={c.max ?? 12}
+                aria-label={`${c.title}, ${name}`} aria-invalid={!!errors?.[c.key]} value={r[c.key]}
+                onChange={(e) => onChange({ ...r, [c.key]: e.target.value })}
+              />
+            )}
           </td>
         ))}
         <td><button className="proj-icon danger" onClick={onRemove} title="Remove" aria-label={`Remove ${name}`}><Icon name="close" /></button></td>

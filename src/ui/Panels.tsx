@@ -8,13 +8,13 @@ import { bearingDeg } from '../core/geo';
 import { conductorName } from '../core/criteria';
 import { ownText } from '../core/row';
 import { CrsId, enProblem, inputCrsOptions, placeEN, projectSt, gridLine } from '../core/crs';
-import { conditionSet, hasCondition, hotKnown, WireConstants } from '../core/lineDesign';
+import { conditionSet, DUTY_LABEL, hasCondition, hotKnown, WireConstants } from '../core/lineDesign';
 import './profile/coverage.css';
 import { autoTag, editDirty, MAX_NAME, nameProblem, structureTag, useHud, useStore } from '../core/store';
 import { hasElev, loadTerrain, pointsBetween, sampleTerrain } from '../core/terrain';
 import type { Span, Structure } from '../core/types';
 import { angleRemark, lineAngle, neighbours, spansAt } from '../network/connectivity';
-import { attachmentTotal, negativeSpan, overWeight, spanText, bySide, checkLimits, loadSpans, towerTypeOf, WEIGHT_CASES, WeightCase, withoutWeights } from '../network/loadSpans';
+import { attachmentTotal, negativeSpan, overWeight, spanText, bySide, checkLimits, loadSpans, towerMatches, towerTypeOf, WEIGHT_CASES, WeightCase, withoutWeights } from '../network/loadSpans';
 import { chainage, computeProfile, lineRoute } from '../network/profile';
 import { countOpen } from '../network/accepted';
 import { zonesOnSpans } from '../network/zones';
@@ -35,7 +35,7 @@ import { stationsOf } from '../core/structureList';
 import { ShortcutList } from './Shortcuts';
 import { flyToBounds } from './flyToBounds';
 import { openKmlImport } from './ImportDialog';
-import { elevText, readNum, StructureDetails } from './StructureDetails';
+import { elevText, ExtensionNote, readNum, StructureDetails } from './StructureDetails';
 import { Icon } from './Icons';
 
 // ------------------------------------------------------------------ info panel
@@ -64,7 +64,7 @@ export function InfoPanel() {
     const nb = neighbours(st.id, spans);
     const ang = lineAngle(st, structures, spans);
     // a structure of an entered tower type is judged by that type's own angle, in LoadRows
-    const remark = def.role === 'line' && towerTypeOf(st.typeCode, towers) ? null : angleRemark(st, ang);
+    const remark = def.role === 'line' && towerTypeOf(st.typeCode, towers, st) ? null : angleRemark(st, ang);
     return (
       <div className={`info panel${dirty && !moving ? ' dirty' : ''}`}>
         <div className="info-head">
@@ -132,7 +132,7 @@ export function InfoPanel() {
         {remark && <Row k="Remarks" v={<span className="bad"><Icon name="warning" /> {remark}</span>} />}
         {def.role === 'line' && <LoadRows st={st} />}
         </PropSection>
-        {!moving && <PropSection id="list" title="Extensions, soil and remarks" folded><ListFields id={st.id} /></PropSection>}
+        {!moving && <PropSection id="list" title="Extensions, soil and remarks" folded><ListFields st={st} /></PropSection>}
         {!moving && def.role === 'line' && <PropSection id="hardware" title="Hardware counts" folded><HardwareFields id={st.id} /></PropSection>}
         <PropSection id="place" title="Position" hold={moving}>
           <Coordinates key={st.id} id={st.id} lng={st.lng} lat={st.lat} editable={!moving} />
@@ -274,9 +274,10 @@ function LineRow({ st }: { st: Structure }) {
 }
 
 const LIST_COLS = ['body', 'leg0', 'leg1', 'leg2', 'leg3', 'soil', 'remarks'];
-function ListFields({ id }: { id: string }) {
-  const ids = useMemo(() => [id], [id]);
-  return <>{LIST_COLS.map((c) => <CellField key={c} ids={ids} col={c} />)}<p className="muted small pf-note">Saved as you type them. They go into the Structure List.</p></>;
+function ListFields({ st }: { st: Structure }) {
+  const ids = useMemo(() => [st.id], [st.id]);
+  const field = (c: string) => <CellField key={c} ids={ids} col={c} />;
+  return <>{LIST_COLS.slice(0, 5).map(field)}<ExtensionNote st={st} />{LIST_COLS.slice(5).map(field)}<p className="muted small pf-note">Saved as you type them. They go into the Structure List.</p></>;
 }
 const HW_COLS = COLS.filter((c) => c.group === 'Hardware').map((c) => c.id);
 function HardwareFields({ id }: { id: string }) {
@@ -361,6 +362,8 @@ function LoadRows({ st }: { st: Structure }) {
   const structures = useStore((s) => s.structures);
   const spans = useStore((s) => s.spans);
   const design = useStore((s) => s.design);
+  const moving = useStore((s) => s.movingId === st.id);
+  const ids = useMemo(() => [st.id], [st.id]);
   const data = useMemo(() => {
     const route = lineRoute({ kind: 'structure', id: st.id }, structures, spans, spansAt(spans));
     if (!route) return null;
@@ -376,7 +379,8 @@ function LoadRows({ st }: { st: Structure }) {
   }, [st.id, structures, spans, design]);
   if (!data) return null;
   const { load, level, noHot } = data;
-  const type = towerTypeOf(st.typeCode, design.towers);
+  const type = towerTypeOf(st.typeCode, design.towers, st);
+  const several = towerMatches(st.typeCode, design.towers, st).length > 1;
   const issues = checkLimits(load, type, design.weightAt);
   const over = (key: string) => (issues.some((q) => q.keys.includes(key)) ? 'bad' : undefined);
   const limit = (v: number | undefined) => (v == null ? <span className="muted">None set</span> : `${v} m`);
@@ -391,8 +395,9 @@ function LoadRows({ st }: { st: Structure }) {
   };
   return (
     <>
-      {type && <Row k="Tower type" v={[type.code, type.config, type.use].filter(Boolean).join(' · ')} />}
-      {!type && design.towers.length > 0 && <Row k="Tower type" v={<span className="muted">None for this type code</span>} />}
+      {type && <Row k="Tower type" v={[type.code, type.config, type.use, type.duty && DUTY_LABEL[type.duty]].filter(Boolean).join(' · ')} />}
+      {!type && design.towers.length > 0 && <Row k="Tower type" v={<span className="muted">{several ? 'Several fit. Choose one' : 'None for this type code'}</span>} />}
+      {several && !moving && <CellField ids={ids} col="limits" staged />}
       {type && (type.angleMin != null || type.angleMax != null) && (
         <Row k="Angle limit" v={<span className={over('angle')}>{type.angleMax == null ? `${type.angleMin}° or more` : `${type.angleMin ?? 0}° to ${type.angleMax}°`}</span>} />
       )}

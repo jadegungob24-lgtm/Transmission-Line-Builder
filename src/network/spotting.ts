@@ -188,10 +188,10 @@ export function routeWith(route: string[], plan: Insert[], spans: Net['spans']):
 
 /** What a new structure takes from another, or only its type. */
 export type Like = Pick<Structure, 'defId' | 'voltage'> & Partial<Structure>;
-/** Every field of a structure but those of its place, its number and what was typed for the lists. */
+/** Every field of a structure but those of its place, its number and what was typed for the lists. Extensions that count keep the words they are written with. */
 export function copyOf(st: Structure): Like {
-  const { id: _i, no: _n, name: _m, lng: _x, lat: _y, elev: _z, survey: _s, list: _l, rotation: _r, manualRot: _h, builtAt: _b, ...rest } = st;
-  return rest;
+  const { id: _i, no: _n, name: _m, lng: _x, lat: _y, elev: _z, survey: _s, list: l, rotation: _r, manualRot: _h, builtAt: _b, ...rest } = st;
+  return st.ext && (l?.body || l?.legs) ? { ...rest, list: { ...(l.body ? { body: l.body } : {}), ...(l.legs ? { legs: l.legs } : {}) } } : rest;
 }
 /** The line structures that can stand on a line of this voltage. */
 export const typesFor = (v: VoltageId): StructureDef[] => STRUCTURE_DEFS.filter((d) => d.role === 'line' && !d.hidden && defSupports(d, v));

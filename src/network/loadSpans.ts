@@ -141,11 +141,30 @@ export const bySide = (l: LoadSpan) => l.strain && l.ahead != null && l.angle !=
 /** A type code without case and punctuation, as they are compared. */
 export const plain = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-/** The tower type a structure's type code belongs to: the longest one the code starts with ("SC-C-BT" is an SC-C). */
-export function towerTypeOf(code: string | undefined, towers: TowerType[]): TowerType | null {
+/** What tells the entries of the table apart: project, voltage, code and duty. Worked out, not saved, so older projects need no change. */
+export const towerKey = (t: TowerType) => [plain(t.project ?? ''), t.kv ?? '', plain(t.code), t.duty ?? ''].join('|');
+/** What decides which entry counts for a structure, besides its type code. */
+export type TowerPick = Pick<Structure, 'voltage' | 'towerId'>;
+
+/**
+ * The entries a type code may belong to: those with the longest code it starts with ("SC-C-BT" is an SC-C),
+ * of its own voltage before those of any voltage. More than one = it has to be chosen for the structure.
+ */
+export function towerMatches(code: string | undefined, towers: TowerType[], of?: TowerPick): TowerType[] {
   const c = plain(code ?? '');
-  if (!c) return null;
-  return towers.filter((t) => plain(t.code) && c.startsWith(plain(t.code))).sort((a, b) => plain(b.code).length - plain(a.code).length)[0] ?? null;
+  if (!c) return [];
+  const fits = towers.filter((t) => plain(t.code) && c.startsWith(plain(t.code)) && (!of || !t.kv || t.kv === of.voltage));
+  const len = Math.max(0, ...fits.map((t) => plain(t.code).length));
+  const best = fits.filter((t) => plain(t.code).length === len);
+  const own = best.filter((t) => t.kv);
+  const seen = new Set<string>();
+  return (of && own.length ? own : best).filter((t) => { const k = towerKey(t); return !seen.has(k) && !!seen.add(k); });
+}
+
+/** The tower type of a structure: the one chosen for it, else the only one its type code fits. Null = none, or several to choose from. */
+export function towerTypeOf(code: string | undefined, towers: TowerType[], of?: TowerPick): TowerType | null {
+  const fits = towerMatches(code, towers, of);
+  return (of?.towerId && fits.find((t) => towerKey(t) === of.towerId)) || (fits.length === 1 ? fits[0] : null);
 }
 
 /** `keys` = the values it is about: "wind", "angle", or condition, wire and side as in "cold-gw-back". */

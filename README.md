@@ -79,6 +79,7 @@ src/
   network/connectivity.ts   graph search: energised lines, circuit-km, angle checks
   network/profile.ts        plan and profile of a line: ground, wires, clearance, chainage
   network/crossings.ts      gaps to other lines, entered by hand or found within the project
+  core/extensions.ts        body and leg extensions: how they are read, and how far they raise a tower
   core/lineDesign.ts        design values: hot / everyday / cold constants, clearances, tower types, crossing gaps
   core/criteria.ts          design criteria: sources, confirmed or assumed, weather cases, project record, wires
   core/wires.ts             the wire library: comparing, importing and exporting wires
@@ -340,6 +341,15 @@ kept in this browser; export it to a file to move it.
 
 **Backup:** Save backup lists what the file holds and what it does not. After Restore, the totals
 in the file are compared with what came back.
+
+**Body and leg extensions:** a length typed for a lattice tower in the Tower schedule or Properties
+(4.5, or BTB+4.5BE) raises the whole tower: the top and every wire go up by the body extension plus
+the shortest leg, and the spacing between the wires stays the same. Typed heights are totals, so they
+move by the difference. A text that is not a length is only a note. Projects saved before this keep
+their heights: Properties offers to use the extensions written there. Poles are not extended.
+
+**Tower types** can have a voltage, a project and a duty, so types with the same name keep their own
+limits. When several fit a structure, choose one in Properties; until then its limits are Not evaluated.
 
 **Line settings and Design criteria:** Line settings (Plan and profile) hold the names, heights and ground
 levels of the structures of one line, and its sag worked out from a tension. What counts for every line is

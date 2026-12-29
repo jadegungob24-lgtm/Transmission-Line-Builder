@@ -1,7 +1,7 @@
 import { DEF_BY_ID } from '../catalog/structures';
 import { VoltageId, VOLTAGES } from '../catalog/voltages';
 import { layoutSpan } from '../conductors/spanWires';
-import { towerTypeOf } from '../network/loadSpans';
+import { towerMatches, towerTypeOf } from '../network/loadSpans';
 import { Coverage, pctText } from '../network/surveyed';
 import { basisState, chosenWire, CriterionId } from './criteria';
 import { coldKnown, hotKnown, LineDesign } from './lineDesign';
@@ -108,7 +108,8 @@ function wires({ design, structures }: StepInput, real: Span[]): StepFact {
 function towers({ design, structures }: StepInput, real: Span[]): StepFact {
   if (!design.towers.length) return none('No tower types entered');
   const all = Object.values(structures).filter((s) => DEF_BY_ID[s.defId].role === 'line');
-  const typed = all.filter((s) => towerTypeOf(s.typeCode, design.towers)).length;
+  const typed = all.filter((s) => towerTypeOf(s.typeCode, design.towers, s)).length;
+  const several = all.filter((s) => !towerTypeOf(s.typeCode, design.towers, s) && towerMatches(s.typeCode, design.towers, s).length > 1).length;
   // the limits the checks can not do without
   const gw = real.some((s) => layoutSpan(s, structures[s.a], structures[s.b]).wires.some((w) => w.kind === 1));
   const bare = design.towers.filter((t) => t.wind == null || t.weight == null || t.angleMax == null || (gw && t.weightGw == null)).length;
@@ -116,7 +117,7 @@ function towers({ design, structures }: StepInput, real: Span[]): StepFact {
   if (!all.length) return { state: 'started', text: `${types} entered, no structures to use them yet` };
   return {
     state: typed === all.length && !bare ? 'done' : 'started',
-    text: `${typed} of ${n(all.length, 'structure')} ${typed === 1 ? 'has' : 'have'} a type from the table${bare ? `. ${bare} of ${types} without a wind span, weight span${gw ? ' (conductor and OPGW)' : ''} or angle limit` : ''}`,
+    text: `${typed} of ${n(all.length, 'structure')} ${typed === 1 ? 'has' : 'have'} a type from the table${several ? `. ${several} ${several === 1 ? 'fits' : 'fit'} several entries: choose one in Properties` : ''}${bare ? `. ${bare} of ${types} without a wind span, weight span${gw ? ' (conductor and OPGW)' : ''} or angle limit` : ''}`,
   };
 }
 
